@@ -1,10 +1,12 @@
 package app.aaps.ui.compose.overview
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -14,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.aaps.core.ui.compose.AapsTheme
@@ -26,24 +29,27 @@ fun ProfileChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = if (isModified) AapsTheme.generalColors.inProgress else MaterialTheme.colorScheme.surfaceVariant
-    val contentColor = if (isModified) AapsTheme.generalColors.onInProgress else MaterialTheme.colorScheme.onSurfaceVariant
+    val containerColor = if (isModified) AapsTheme.generalColors.inProgress.copy(alpha = 0.2f) else Color.Transparent
+    val contentColor = if (isModified) AapsTheme.generalColors.inProgress else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .height(35.dp)
     ) {
         Column {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Icon(
                     painter = painterResource(app.aaps.core.ui.R.drawable.ic_ribbon_profile),
                     contentDescription = null,
-                    tint = contentColor
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp)
                 )
                 Text(
                     text = profileName,
@@ -51,13 +57,19 @@ fun ProfileChip(
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
-            if (progress > 0f) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = contentColor.copy(alpha = 0.7f),
-                    trackColor = contentColor.copy(alpha = 0.2f)
-                )
+            Box(modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)) {
+                if (progress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = contentColor,
+                        trackColor = contentColor.copy(alpha = 0.3f)
+                    )
+                }
             }
         }
     }

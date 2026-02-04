@@ -1,0 +1,106 @@
+package app.aaps.ui.compose.overview
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import app.aaps.core.data.model.RM
+import app.aaps.core.ui.compose.AapsTheme
+
+@Composable
+fun RunningModeChip(
+    mode: RM.Mode,
+    text: String,
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val isTemporary = mode.mustBeTemporary()
+    val iconColor = mode.toColor()
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val containerColor = if (isTemporary) iconColor.copy(alpha = 0.2f) else Color.Transparent
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(35.dp)
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(mode.toIconRes()),
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = text,
+                    color = textColor,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            Box(modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)) {
+                if (progress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = iconColor,
+                        trackColor = iconColor.copy(alpha = 0.3f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RM.Mode.toColor(): Color = when (this) {
+    RM.Mode.CLOSED_LOOP       -> AapsTheme.generalColors.loopClosed
+    RM.Mode.CLOSED_LOOP_LGS   -> AapsTheme.generalColors.loopLgs
+    RM.Mode.OPEN_LOOP         -> AapsTheme.generalColors.loopOpened
+    RM.Mode.DISABLED_LOOP     -> AapsTheme.generalColors.loopDisabled
+    RM.Mode.SUPER_BOLUS       -> AapsTheme.generalColors.loopSuperBolus
+    RM.Mode.DISCONNECTED_PUMP -> AapsTheme.generalColors.loopDisconnected
+    RM.Mode.SUSPENDED_BY_PUMP,
+    RM.Mode.SUSPENDED_BY_USER,
+    RM.Mode.SUSPENDED_BY_DST  -> AapsTheme.generalColors.loopDisabled
+
+    RM.Mode.RESUME            -> AapsTheme.generalColors.loopClosed
+}
+
+private fun RM.Mode.toIconRes(): Int = when (this) {
+    RM.Mode.CLOSED_LOOP       -> app.aaps.core.objects.R.drawable.ic_loop_closed
+    RM.Mode.CLOSED_LOOP_LGS   -> app.aaps.core.ui.R.drawable.ic_loop_lgs
+    RM.Mode.OPEN_LOOP         -> app.aaps.core.ui.R.drawable.ic_loop_open
+    RM.Mode.DISABLED_LOOP     -> app.aaps.core.ui.R.drawable.ic_loop_disabled
+    RM.Mode.SUPER_BOLUS       -> app.aaps.core.ui.R.drawable.ic_loop_superbolus
+    RM.Mode.DISCONNECTED_PUMP -> app.aaps.core.ui.R.drawable.ic_loop_disconnected
+    RM.Mode.SUSPENDED_BY_PUMP,
+    RM.Mode.SUSPENDED_BY_USER,
+    RM.Mode.SUSPENDED_BY_DST  -> app.aaps.core.ui.R.drawable.ic_loop_paused
+
+    RM.Mode.RESUME            -> app.aaps.core.objects.R.drawable.ic_loop_closed
+}
