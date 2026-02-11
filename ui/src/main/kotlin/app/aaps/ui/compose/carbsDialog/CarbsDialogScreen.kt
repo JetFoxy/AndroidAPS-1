@@ -67,7 +67,6 @@ import java.text.DecimalFormat
 import kotlin.time.Instant
 import app.aaps.core.interfaces.R as InterfacesR
 import app.aaps.core.keys.R as KeysR
-import app.aaps.core.objects.R as ObjectsR
 import app.aaps.core.ui.R as CoreUiR
 import app.aaps.core.ui.compose.icons.Carbs as CarbsIcon
 
@@ -117,7 +116,14 @@ fun CarbsDialogScreen(
             OkCancelDialog(
                 title = stringResource(CoreUiR.string.carbs),
                 message = summaryLines.joinToString("<br/>"),
-                icon = ObjectsR.drawable.ic_cp_bolus_carbs,
+                iconContent = {
+                    Icon(
+                        imageVector = CarbsIcon,
+                        contentDescription = null,
+                        tint = AapsTheme.elementColors.carbs,
+                        modifier = Modifier.size(48.dp)
+                    )
+                },
                 onConfirm = {
                     viewModel.confirmAndSave()
                     onNavigateBack()
@@ -132,7 +138,14 @@ fun CarbsDialogScreen(
         OkCancelDialog(
             title = stringResource(CoreUiR.string.carbs),
             message = stringResource(CoreUiR.string.no_action_selected),
-            icon = ObjectsR.drawable.ic_cp_bolus_carbs,
+            iconContent = {
+                Icon(
+                    imageVector = CarbsIcon,
+                    contentDescription = null,
+                    tint = AapsTheme.elementColors.carbs,
+                    modifier = Modifier.size(48.dp)
+                )
+            },
             onConfirm = { showNoAction = false },
             onDismiss = { showNoAction = false }
         )
