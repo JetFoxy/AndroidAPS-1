@@ -1,0 +1,232 @@
+package app.aaps.plugins.periodcalendar.services
+
+import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.plugins.periodcalendar.model.CyclePhase
+import app.aaps.plugins.periodcalendar.model.CycleStartRecord
+import kotlinx.serialization.json.Json
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class CycleCounterService
+    @Inject
+    constructor(
+        private val sp: SP,
+        private val aapsLogger: AAPSLogger,
+    ) {
+        private val spKeyCycleStart = "period_calendar_cycle_start"
+        private val spKeyCycleHistory = "period_calendar_cycle_history"
+        private val spKeyPhases = "period_calendar_phases"
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        var cycleStartTimestamp: Long
+            get() {
+                val value = sp.getLong(spKeyCycleStart, 0L)
+                aapsLogger.debug(LTag.CORE, "Reading cycleStartTimestamp: $value")
+                return value
+            }
+            set(value) {
+                try {
+                    sp.putLong(spKeyCycleStart, value)
+                    aapsLogger.debug(LTag.CORE, "Saved cycleStartTimestamp: $value")
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.CORE, "Failed to save cycleStartTimestamp", e)
+                }
+            }
+
+        var cycleHistory: List<CycleStartRecord>
+            get() {
+                val jsonStr = sp.getString(spKeyCycleHistory, "")
+                return if (jsonStr.isEmpty()) {
+                    emptyList()
+                } else {
+                    try {
+                        json.decodeFromString<List<CycleStartRecord>>(jsonStr)
+                    } catch (e: Exception) {
+                        aapsLogger.error(LTag.CORE, "Failed to parse cycle history", e)
+                        emptyList()
+                    }
+                }
+            }
+            set(value) {
+                try {
+                    val jsonStr = json.encodeToString(value)
+                    sp.putString(spKeyCycleHistory, jsonStr)
+                    aapsLogger.debug(LTag.CORE, "Cycle history saved: ${value.size} entries")
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.CORE, "Failed to save cycle history", e)
+                }
+            }
+
+        var phases: List<CyclePhase>
+            get() {
+                val jsonStr = sp.getString(spKeyPhases, "")
+                return if (jsonStr.isEmpty()) {
+                    CyclePhase.defaultPhases()
+                } else {
+                    try {
+                        json.decodeFromString<List<CyclePhase>>(jsonStr)
+                    } catch (e: Exception) {
+                        aapsLogger.error(LTag.CORE, "Failed to parse cycle phases", e)
+                        CyclePhase.defaultPhases()
+                    }
+                }
+            }
+            set(value) {
+                aapsLogger.debug(LTag.CORE, "phases setter called with ${value.size} phases: $value")
+                try {
+                    val jsonStr = json.encodeToString(value)
+                    aapsLogger.debug(LTag.CORE, "JSON encoded phases (length=${jsonStr.length}): ${jsonStr.take(100)}")
+                    sp.putString(spKeyPhases, jsonStr)
+                    aapsLogger.debug(LTag.CORE, "Cycle phases saved: ${value.size} phases")
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.CORE, "Failed to save cycle phases", e)
+                }
+            }
+
+        fun getCurrentCycleDay(): Int {
+            val start = cycleStartTimestamp
+            if (start == 0L) return 0
+            val now = System.currentTimeMillis()
+            val diffDays = ((now - start) / (1000L * 60 * 60 * 24)).toInt() + 1
+            return diffDays.coerceIn(0, 99)
+        }
+
+        fun getCurrentPhase(): CyclePhase? {
+            val day = getCurrentCycleDay()
+            if (day == 0) return null
+            return phases.firstOrNull { it.containsDay(day) }
+        }
+
+        fun getFormattedDisplay(): String {
+            val day = getCurrentCycleDay()
+            if (day == 0) return "--"
+            val phase = getCurrentPhase()
+            return if (phase != null) {
+                String.format("%02d%s", day, phase.label)
+            } else {
+                String.format("%02d", day)
+            }
+        }
+
+        fun resetCycle() {
+            val now = System.currentTimeMillis()
+            val currentStart = cycleStartTimestamp
+            aapsLogger.debug(LTag.CORE, "resetCycle() called: currentStart=$currentStart, now=$now")
+            if (currentStart > 0L) {
+                val prevHistory = cycleHistory.toMutableList()
+                prevHistory.add(CycleStartRecord(currentStart))
+                if (prevHistory.size > 24) {
+                    prevHistory.subList(0, prevHistory.size - 24).clear()
+                }
+                aapsLogger.debug(LTag.CORE, "Adding $currentStart to history, new size=${prevHistory.size}")
+                cycleHistory = prevHistory
+            } else {
+                aapsLogger.debug(LTag.CORE, "Skipping history save because currentStart was 0L")
+            }
+            cycleStartTimestamp = now
+            val savedHistory = cycleHistory
+            aapsLogger.debug(LTag.CORE, "Cycle reset to day 1, history size: ${savedHistory.size}, cycleStartTimestamp now=$cycleStartTimestamp")
+        }
+
+        fun setCycleDay(day: Int) {
+            val clampedDay = day.coerceIn(1, 99)
+            val now = System.currentTimeMillis()
+            val newStart = now - (clampedDay - 1) * 24L * 60 * 60 * 1000
+            val currentStart = cycleStartTimestamp
+            aapsLogger.debug(LTag.CORE, "setCycleDay: day=$clampedDay, now=$now, newStart=$newStart, currentStart=$currentStart")
+            if (currentStart > 0L && newStart != currentStart) {
+                val prevHistory = cycleHistory.toMutableList()
+                prevHistory.add(CycleStartRecord(currentStart))
+                if (prevHistory.size > 24) {
+                    prevHistory.subList(0, prevHistory.size - 24).clear()
+                }
+                cycleHistory = prevHistory
+                aapsLogger.debug(LTag.CORE, "Cycle history updated, size=${cycleHistory.size}")
+            }
+            cycleStartTimestamp = newStart
+            aapsLogger.debug(LTag.CORE, "Cycle set to day $clampedDay, saved timestamp=$newStart, verify read=${cycleStartTimestamp}")
+        }
+
+        fun isCycleStarted(): Boolean = cycleStartTimestamp > 0L
+
+        fun clearHistory() {
+            cycleHistory = emptyList()
+            aapsLogger.debug(LTag.CORE, "Cycle history cleared")
+        }
+
+        fun getAverageCycleLength(): Double {
+            val history = cycleHistory
+            if (history.size < 2) return 28.0
+            val sorted = history.sortedBy { it.timestamp }
+            var totalDays = 0L
+            for (i in 1 until sorted.size) {
+                val diff = (sorted[i].timestamp - sorted[i - 1].timestamp) / (1000L * 60 * 60 * 24)
+                totalDays += diff
+            }
+            return totalDays.toDouble() / (sorted.size - 1)
+        }
+
+        fun getPredictedNextStart(): Long? {
+            val history = cycleHistory
+            if (history.isEmpty()) return null
+            val avgLength = getAverageCycleLength()
+            val lastStart = history.last().timestamp
+            return lastStart + (avgLength * 1000L * 60 * 60 * 24).toLong()
+        }
+
+        fun getPredictedCycleDayForDate(dateTimestamp: Long): Int {
+            val start = cycleStartTimestamp
+            if (start == 0L) return 0
+            val diffMs = dateTimestamp - start
+            if (diffMs < 0) return 0
+            val diffDays = (diffMs / (1000L * 60 * 60 * 24)).toInt() + 1
+            val avgLength = getAverageCycleLength()
+            if (avgLength <= 0) return 1
+            val dayInCycle = ((diffDays - 1) % avgLength.toInt().coerceAtLeast(1)) + 1
+            return dayInCycle.coerceIn(1, 99)
+        }
+
+        fun getPhaseForDay(day: Int): CyclePhase? {
+            if (day == 0) return null
+            return phases.firstOrNull { it.containsDay(day) }
+        }
+
+        fun getPhaseForDate(dateTimestamp: Long): CyclePhase? {
+            val day = getPredictedCycleDayForDate(dateTimestamp)
+            return getPhaseForDay(day)
+        }
+
+        fun getHistoricalCycleDays(): Map<Long, Int> {
+            val result = mutableMapOf<Long, Int>()
+            val history = cycleHistory
+            if (history.isEmpty()) return result
+
+            val avgLength = getAverageCycleLength()
+            val maxCyclesToShow = 3
+
+            val recentHistory = if (history.size > maxCyclesToShow) {
+                history.takeLast(maxCyclesToShow)
+            } else {
+                history
+            }
+
+            for (i in recentHistory.indices) {
+                val cycleStart = recentHistory[i].timestamp
+                val cycleLength =
+                    if (i < recentHistory.size - 1) {
+                        (recentHistory[i + 1].timestamp - cycleStart) / (1000L * 60 * 60 * 24)
+                    } else {
+                        avgLength.toLong()
+                    }
+                for (dayOffset in 0 until cycleLength) {
+                    val dayTimestamp = cycleStart + dayOffset * 24L * 60 * 60 * 1000
+                    result[dayTimestamp] = (dayOffset.toInt() + 1).coerceIn(1, 99)
+                }
+            }
+            return result
+        }
+    }

@@ -1,0 +1,32 @@
+package app.aaps.plugins.periodcalendar
+
+import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.periodcalendar.PeriodCalendar
+import app.aaps.core.interfaces.plugin.PluginBase
+import app.aaps.core.interfaces.plugin.PluginDescription
+import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.ui.compose.icons.IcGenericIcon
+import app.aaps.plugins.periodcalendar.compose.PeriodCalendarComposeContent
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class PeriodCalendarPlugin
+    @Inject
+    constructor(
+        aapsLogger: AAPSLogger,
+        rh: ResourceHelper,
+    ) : PluginBase(
+            PluginDescription()
+                .mainType(PluginType.GENERAL)
+                .composeContent { PeriodCalendarComposeContent() }
+                .icon(IcGenericIcon)
+                .pluginName(R.string.period_calendar)
+                .shortName(R.string.period_calendar_short)
+                .description(R.string.description_period_calendar)
+                .enableByDefault(true),
+            aapsLogger,
+            rh,
+        ),
+        PeriodCalendar
