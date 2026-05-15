@@ -2,6 +2,7 @@ package app.aaps.pump.apex.utils.keys
 
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.StringPreferenceKey
+import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.misc.BatteryType
@@ -9,6 +10,8 @@ import app.aaps.pump.apex.misc.BatteryType
 enum class ApexStringKey(
     override val key: String,
     override val defaultValue: String,
+    override val titleResId: Int = 0,
+    override val summaryResId: Int? = null,
     override val defaultedBySM: Boolean = false,
     override val showInApsMode: Boolean = true,
     override val showInNsClientMode: Boolean = true,
@@ -20,10 +23,10 @@ enum class ApexStringKey(
     override val isPin: Boolean = false,
     override val exportable: Boolean = true
 ) : StringPreferenceKey {
-    SerialNumber("apex_serial_number", ""),
-    LastConnectedSerialNumber("apex_last_connected_serial_number", ""),
-    BluetoothAddress("apex_bt_address", ""),
-    AlarmSoundLength("apex_alarm_length", AlarmLength.Short.name),
-    CalcBatteryType("apex_battery_type", BatteryType.Custom.name),
-    FirmwareVer("apex_fw_ver", FirmwareVersion.AUTO.name),
+    SerialNumber("apex_serial_number", "", titleResId = R.string.apex_serial_number),
+    LastConnectedSerialNumber("apex_last_connected_serial_number", "", titleResId = R.string.apex_last_connected_serial),
+    BluetoothAddress("apex_bt_address", "", titleResId = R.string.apex_bluetooth_address),
+    AlarmSoundLength("apex_alarm_length", AlarmLength.Short.name, titleResId = R.string.apex_alarm_sound_length),
+    CalcBatteryType("apex_battery_type", BatteryType.Custom.name, titleResId = R.string.apex_calc_battery_type),
+    FirmwareVer("apex_fw_ver", FirmwareVersion.AUTO.name, titleResId = R.string.apex_firmware_ver),
 }

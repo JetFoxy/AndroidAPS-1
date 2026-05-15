@@ -21,11 +21,12 @@ import android.os.SystemClock
 import androidx.core.app.ActivityCompat
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.notifications.Notification
+import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.ui.toast.ToastUtils
 import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.ApexDriverStatus
 import app.aaps.pump.apex.R
@@ -45,6 +46,7 @@ class ApexBluetooth @Inject constructor(
     val context: Context,
     val uiInteraction: UiInteraction,
     val apexDriverStatus: ApexDriverStatus,
+    val notificationManager: NotificationManager,
 ) {
     companion object {
         private val READ_SERVICE = ParcelUuid.fromString("0000FFE0-0000-1000-8000-00805F9B34FB")
@@ -166,22 +168,22 @@ class ApexBluetooth @Inject constructor(
 
     private fun checkBT(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ActivityCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            ToastUtils.errorToast(context, context.getString(app.aaps.core.ui.R.string.need_connect_permission))
-            uiInteraction.addNotification(
-                Notification.PERMISSION_BT,
-                context.getString(app.aaps.core.ui.R.string.need_connect_permission),
-                Notification.URGENT)
+            val msg = context.getString(app.aaps.core.ui.R.string.need_connect_permission)
+            notificationManager.post(
+                NotificationId.PERMISSION_BT,
+                msg,
+                level = NotificationLevel.URGENT)
             aapsLogger.error(LTag.PUMPBTCOMM, "No Bluetooth permission!")
             return true
         }
 
         if (ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED ||
             ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            ToastUtils.errorToast(context, context.getString(app.aaps.core.ui.R.string.location_permission_not_granted))
-            uiInteraction.addNotification(
-                Notification.PERMISSION_LOCATION,
-                context.getString(app.aaps.core.ui.R.string.location_permission_not_granted),
-                Notification.URGENT)
+            val msg = context.getString(app.aaps.core.ui.R.string.location_permission_not_granted)
+            notificationManager.post(
+                NotificationId.PERMISSION_LOCATION,
+                msg,
+                level = NotificationLevel.URGENT)
             aapsLogger.error(LTag.PUMPBTCOMM, "No coarse/fine location permission!")
             return true
         }

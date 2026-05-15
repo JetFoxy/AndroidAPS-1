@@ -11,8 +11,12 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.notifications.Notification
+import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationManager
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
+import app.aaps.core.interfaces.pump.PumpInsulin
+import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.Command
 import app.aaps.core.interfaces.queue.CommandQueue
@@ -20,10 +24,6 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventBTChange
-import app.aaps.core.interfaces.rx.events.EventDismissNotification
-import app.aaps.core.interfaces.pump.BolusProgressData
-import app.aaps.core.interfaces.rx.events.EventOverviewBolusProgress
-import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
@@ -71,6 +71,8 @@ import dagger.android.DaggerService
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.GlobalScope
 import org.joda.time.DateTime
 import java.util.Timer
 import java.util.TimerTask
@@ -98,6 +100,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Inject lateinit var pump: ApexPump
     @Inject lateinit var config: Config
     @Inject lateinit var status: ApexDriverStatus
+    @Inject lateinit var notificationManager: NotificationManager
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
@@ -331,19 +334,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMP, "Service created")
         apexBluetooth.setCallback(this)
 
-        disposable += rxBus
-            .toObservable(EventPreferenceChange::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({
-                        when (it.changedKey) {
-                            ApexStringKey.FirmwareVer.key -> onFwVerChanged()
-                            ApexStringKey.SerialNumber.key -> onSerialChanged()
-                            ApexStringKey.CalcBatteryType.key, ApexDoubleKey.BatteryLowVoltage.key, ApexDoubleKey.BatteryHighVoltage.key, ApexBooleanKey.CalculateBatteryPercentage.key -> onBatteryStuffChanged()
-                            ApexDoubleKey.MaxBolus.key -> if (pump.maxBolus != preferences.get(ApexDoubleKey.MaxBolus)) updateSettings("ApexService-PreferencesListener-MaxBolus")
-                            ApexDoubleKey.MaxBasal.key -> if (pump.maxBasal != preferences.get(ApexDoubleKey.MaxBasal)) updateSettings("ApexService-PreferencesListener-MaxBasal")
-                            ApexStringKey.AlarmSoundLength.key -> if (pump.lastV2?.alarmLength?.name != preferences.get(ApexStringKey.AlarmSoundLength)) updateSettings("ApexService-PreferencesListener-AlarmSoundLength")
-                        }
-                       }, fabricPrivacy::logException)
+        // TODO: EventPreferenceChange is not available in 4.0 - preference change handling to be implemented via Preferences listener
+        // Preference change handling was: FirmwareVer→onFwVerChanged, SerialNumber→onSerialChanged, BatteryStuff changes, MaxBolus/Basal/AlarmLength→updateSettings
 
         // Handle system-level BT disconnect broadcasts that may not fire GATT callback
         disposable += rxBus
@@ -522,18 +514,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return false
         }
 
-        val syncResult = pumpSync.addBolusWithTempId(
-            timestamp = dbi.timestamp,
-            amount = dbi.insulin,
-            temporaryId = temporaryId,
-            type = dbi.bolusType,
-            pumpSerial = apexDeviceInfo.serialNumber,
-            pumpType = PumpType.APEX_TRUCARE_III,
-        )
-        aapsLogger.debug(LTag.PUMP, "Initial bolus [${dbi.insulin}U] sync succeeded? $syncResult")
+        var syncResult = false
+        GlobalScope.launch {
+            syncResult = pumpSync.addBolusWithTempId(
+                timestamp = dbi.timestamp,
+                amount = PumpInsulin(dbi.insulin),
+                temporaryId = temporaryId,
+                type = dbi.bolusType,
+                pumpSerial = apexDeviceInfo.serialNumber,
+                pumpType = PumpType.APEX_TRUCARE_III,
+            )
+            aapsLogger.debug(LTag.PUMP, "Initial bolus [${dbi.insulin}U] sync succeeded? $syncResult")
+        }
 
-        BolusProgressData.set(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB, id = dbi.id)
-        BolusProgressData.closeable = true
+        // TODO: BolusProgressData.set/closeable removed in 4.0 - bolus progress handled by pumpSync
+        // BolusProgressData.set(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB, id = dbi.id)
+        // BolusProgressData.closeable = true
         pump.inProgressBolus = ApexPump.InProgressBolus(
             requestedDose = dbi.insulin,
             temporaryId = temporaryId,
@@ -605,16 +601,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         val id = System.currentTimeMillis()
-        pumpSync.syncTemporaryBasalWithPumpId(
-            timestamp = id,
-            pumpId = id,
-            pumpType = PumpType.APEX_TRUCARE_III,
-            pumpSerial = apexDeviceInfo.serialNumber,
-            rate = dose,
-            duration = durationMinutes.toLong() * 60 * 1000,
-            isAbsolute = true,
-            type = type,
-        )
+        GlobalScope.launch {
+            pumpSync.syncTemporaryBasalWithPumpId(
+                timestamp = id,
+                pumpId = id,
+                pumpType = PumpType.APEX_TRUCARE_III,
+                pumpSerial = apexDeviceInfo.serialNumber,
+                rate = PumpRate(dose),
+                duration = durationMinutes.toLong() * 60 * 1000,
+                isAbsolute = true,
+                type = type,
+            )
+        }
 
         if (type == PumpSync.TemporaryBasalType.EMULATED_PUMP_SUSPEND) {
             aapsLogger.debug(LTag.PUMP, "Emulated pump suspend detected - disconnecting pump after the queue ends.")
@@ -676,12 +674,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         val stop = System.currentTimeMillis()
-        pumpSync.syncStopTemporaryBasalWithPumpId(
-            timestamp = stop,
-            endPumpId = stop,
-            pumpType = PumpType.APEX_TRUCARE_III,
-            pumpSerial = apexDeviceInfo.serialNumber,
-        )
+        GlobalScope.launch {
+            pumpSync.syncStopTemporaryBasalWithPumpId(
+                timestamp = stop,
+                endPumpId = stop,
+                pumpType = PumpType.APEX_TRUCARE_III,
+                pumpSerial = apexDeviceInfo.serialNumber,
+            )
+        }
 
         getStatus("ApexService-cancelTBR")
         return true
@@ -980,8 +980,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 )
             )
 
-            BolusProgressData.delivered = dose
-            rxBus.send(EventOverviewBolusProgress(rh, delivered = dose, id = it.detailedBolusInfo.id))
+            // TODO: BolusProgressData and EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
+            // BolusProgressData.delivered = dose
+            // rxBus.send(EventOverviewBolusProgress(rh, delivered = dose, id = it.detailedBolusInfo.id))
         }
     }
 
@@ -997,8 +998,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 else
                     ApexDriverStatus.Action.Bolusing
             )
-            BolusProgressData.delivered = BolusProgressData.insulin
-            rxBus.send(EventOverviewBolusProgress(rh, percent = 100, id = it.detailedBolusInfo.id))
+            // TODO: BolusProgressData and EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
+            // BolusProgressData.delivered = BolusProgressData.insulin
+            // rxBus.send(EventOverviewBolusProgress(rh, percent = 100, id = it.detailedBolusInfo.id))
 
             // Request new bolus history to fixup bolus ID.
             Thread { getBoluses("ApexService-onBolusCompleted") }.start()
@@ -1019,7 +1021,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
             if (cancelled) {
                 it.cancelled = true
-                rxBus.send(EventOverviewBolusProgress(status = rh.gs(R.string.status_bolus_cancelled), id = it.detailedBolusInfo.id))
+                // TODO: EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
+                // rxBus.send(EventOverviewBolusProgress(status = rh.gs(R.string.status_bolus_cancelled), id = it.detailedBolusInfo.id))
             }
 
             if (it.currentDose >= 0.025) {
@@ -1059,8 +1062,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         val prev = update.previous?.alarms
         // Alarm was dismissed
         if (!prev.isNullOrEmpty() && update.current.alarms.isEmpty()) {
-            rxBus.send(EventDismissNotification(Notification.PUMP_ERROR))
-            rxBus.send(EventDismissNotification(Notification.PUMP_WARNING))
+            notificationManager.dismiss(NotificationId.PUMP_ERROR)
+            notificationManager.dismiss(NotificationId.PUMP_WARNING)
         }
 
         // New alarms
@@ -1087,10 +1090,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 }
                 if (isUrgent) anyUrgent = true
 
-                uiInteraction.addNotification(
-                    if (isUrgent) Notification.PUMP_ERROR else Notification.PUMP_WARNING,
+                notificationManager.post(
+                    if (isUrgent) NotificationId.PUMP_ERROR else NotificationId.PUMP_WARNING,
                     rh.gs(R.string.alarm_label, name),
-                    if (isUrgent) Notification.URGENT else Notification.NORMAL,
+                    level = if (isUrgent) NotificationLevel.URGENT else NotificationLevel.NORMAL
                 )
                 pumpSync.insertAnnouncement(
                     error = rh.gs(R.string.alarm_label, name),
@@ -1109,15 +1112,15 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private fun onBasalChanged(update: ApexPump.StatusUpdate) {
         if (update.current.basal == null) {
-            uiInteraction.addNotification(
-                Notification.PUMP_SUSPENDED,
+            notificationManager.post(
+                NotificationId.PUMP_SUSPENDED,
                 rh.gs(R.string.notification_pump_is_suspended),
-                if (pump.isBolusing) Notification.URGENT else Notification.NORMAL,
+                level = if (pump.isBolusing) NotificationLevel.URGENT else NotificationLevel.NORMAL
             )
             commandQueue.loadEvents(null)
             return
         } else {
-            rxBus.send(EventDismissNotification(Notification.PUMP_SUSPENDED))
+            notificationManager.dismiss(NotificationId.PUMP_SUSPENDED)
         }
     }
 
@@ -1168,13 +1171,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private fun onSystemStateChanged(v1: StatusV1) {
         if (v1.isLocked == true) {
-            uiInteraction.addNotification(
-                Notification.PUMP_IS_LOCKED,
+            notificationManager.post(
+                NotificationId.PUMP_IS_LOCKED,
                 rh.gs(R.string.pump_is_locked),
-                Notification.URGENT,
+                level = NotificationLevel.URGENT
             )
         } else {
-            uiInteraction.dismissNotification(Notification.PUMP_IS_LOCKED)
+            notificationManager.dismiss(NotificationId.PUMP_IS_LOCKED)
         }
     }
 
@@ -1386,10 +1389,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             val version = pump.firmwareVersion!!
             if (!version.isSupported(FIRST_SUPPORTED_PROTO, LAST_SUPPORTED_PROTO)) {
                 aapsLogger.error(LTag.PUMPCOMM, "Unsupported protocol v${version.protocolMajor}.${version.protocolMinor} for pump ${apexDeviceInfo.serialNumber}")
-                uiInteraction.addNotification(
-                    Notification.PUMP_ERROR,
+                notificationManager.post(
+                    NotificationId.PUMP_ERROR,
                     rh.gs(R.string.notification_pump_unsupported),
-                    Notification.URGENT,
+                    level = NotificationLevel.URGENT
                 )
                 return disconnect()
             }
@@ -1520,10 +1523,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         if (unreachableTimerTask == null)
             unreachableTimerTask = timer.schedule(120000) {
-                uiInteraction.addNotification(
-                    Notification.PUMP_UNREACHABLE,
+                notificationManager.post(
+                    NotificationId.PUMP_UNREACHABLE,
                     rh.gs(R.string.error_pump_unreachable),
-                    Notification.URGENT,
+                    level = NotificationLevel.URGENT
                 )
                 aapsLogger.error(LTag.PUMP, "Pump unreachable!")
             }
@@ -1580,10 +1583,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }
             aapsLogger.error(LTag.PUMPCOMM, "Got invalid (reason: $validationMsg) object of type $type - ${command.objectData.toHex()}")
             if (config.isEngineeringMode()) {
-                uiInteraction.addNotification(
-                    Notification.APEX_SERVICE_MSG,
+                notificationManager.post(
+                    NotificationId.APEX_SERVICE_MSG,
                     "Invalid object data ($type, $validationMsg) - please send log to developers!",
-                    Notification.URGENT,
+                    level = NotificationLevel.URGENT
                 )
             }
             return

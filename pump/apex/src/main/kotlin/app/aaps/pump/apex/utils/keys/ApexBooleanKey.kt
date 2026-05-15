@@ -1,10 +1,13 @@
 package app.aaps.pump.apex.utils.keys
 
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
+import app.aaps.pump.apex.R
 
 enum class ApexBooleanKey(
     override val key: String,
     override val defaultValue: Boolean,
+    override val titleResId: Int = 0,
+    override val summaryResId: Int? = null,
     override val calculatedDefaultValue: Boolean = false,
     override val engineeringModeOnly: Boolean = false,
     override val defaultedBySM: Boolean = false,
@@ -16,8 +19,8 @@ enum class ApexBooleanKey(
     override val hideParentScreenIfHidden: Boolean = false,
     override val exportable: Boolean = true
 ) : BooleanPreferenceKey {
-    LogInsulinChange("apex_log_insulin_change", true, defaultedBySM = true),
-    LogBatteryChange("apex_log_battery_change", true, defaultedBySM = true),
-    CalculateBatteryPercentage("apex_calc_battery_percentage", true, defaultedBySM = true),
-    HideSerial("apex_hide_serial", true, defaultedBySM = true),
+    LogInsulinChange("apex_log_insulin_change", true, titleResId = R.string.apex_log_insulin_change, defaultedBySM = true),
+    LogBatteryChange("apex_log_battery_change", true, titleResId = R.string.apex_log_battery_change, defaultedBySM = true),
+    CalculateBatteryPercentage("apex_calc_battery_percentage", true, titleResId = R.string.apex_calc_battery_percentage, defaultedBySM = true),
+    HideSerial("apex_hide_serial", true, titleResId = R.string.apex_hide_serial, defaultedBySM = true),
 }

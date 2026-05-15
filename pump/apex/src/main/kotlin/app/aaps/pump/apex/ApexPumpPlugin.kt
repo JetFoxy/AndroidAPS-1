@@ -5,10 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
-import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceFragmentCompat
-import androidx.preference.PreferenceManager
-import androidx.preference.PreferenceScreen
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.DoseStepSize
 import app.aaps.core.data.pump.defs.ManufacturerType
@@ -41,16 +37,13 @@ import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.utils.waitMillis
-import app.aaps.core.validators.preferences.AdaptiveDoublePreference
-import app.aaps.core.validators.preferences.AdaptiveListPreference
-import app.aaps.core.validators.preferences.AdaptiveStringPreference
-import app.aaps.core.validators.preferences.AdaptiveSwitchPreference
 import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.misc.BatteryType
-import app.aaps.pump.apex.ui.ApexFragment
+import app.aaps.pump.apex.compose.ApexComposeContent
+import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
@@ -86,12 +79,10 @@ class ApexPumpPlugin @Inject constructor(
 ): PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
-        .fragmentClass(ApexFragment::class.java.name)
-        .pluginIcon(R.drawable.ic_apex_detailed)
+        .composeContent { _ -> ApexComposeContent() }
         .pluginName(R.string.apex_plugin_name)
         .shortName(R.string.apex_plugin_shortname)
-        .description(R.string.apex_plugin_description)
-        .preferencesId(PluginDescription.PREFERENCE_SCREEN),
+        .description(R.string.apex_plugin_description),
     ownPreferences = listOf(ApexBooleanKey::class.java, ApexDoubleKey::class.java, ApexStringKey::class.java),
     aapsLogger, rh, preferences, commandQueue
 ), Pump, PluginConstraints {
