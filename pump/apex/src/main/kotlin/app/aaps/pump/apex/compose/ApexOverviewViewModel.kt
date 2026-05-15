@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -94,22 +95,31 @@ class ApexOverviewViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    val uiState: StateFlow<PumpOverviewUiState> = combine(
+    private val pumpStateFlow = combine(
         apexPump.batteryLevelFlow,
         apexPump.reservoirLevelFlow,
         apexPump.basalRateFlow,
         apexPump.lastBolusTimeFlow,
-        apexPump.lastBolusAmountFlow,
+        apexPump.lastBolusAmountFlow
+    ) { battery, reservoir, basal, lastBolusTime, lastBolusAmount ->
+        Tuple5(battery, reservoir, basal, lastBolusTime, lastBolusAmount)
+    }
+
+    val uiState: StateFlow<PumpOverviewUiState> = combine(
+        pumpStateFlow,
         rxTrigger
-    ) { values ->
-        val battery = values[0] as Int?
-        val reservoir = values[1] as Double
-        val basal = values[2] as Double
-        val lastBolusTime = values[3] as Long?
-        val lastBolusAmount = values[4] as Double?
-        buildUiState(battery, reservoir, basal, lastBolusTime, lastBolusAmount)
+    ) { pumpState, _ ->
+        buildUiState(
+            pumpState.a,
+            pumpState.b,
+            pumpState.c,
+            pumpState.d,
+            pumpState.e
+        )
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), buildInitialState())
+
+    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 
     override fun onCleared() {
         super.onCleared()

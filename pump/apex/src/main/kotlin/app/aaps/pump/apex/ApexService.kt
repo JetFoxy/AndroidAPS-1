@@ -24,7 +24,6 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventBTChange
-import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
@@ -800,8 +799,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         if (!commandQueue.isRunning(Command.CommandType.BASAL_PROFILE) && "ApexPumpPlugin" !in caller) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Firing profile switch changed event")
-            rxBus.send(EventProfileSwitchChanged())
+            aapsLogger.debug(LTag.PUMPCOMM, "Basal profile updated")
         }
         return true
     }
@@ -1095,11 +1093,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     rh.gs(R.string.alarm_label, name),
                     level = if (isUrgent) NotificationLevel.URGENT else NotificationLevel.NORMAL
                 )
-                pumpSync.insertAnnouncement(
-                    error = rh.gs(R.string.alarm_label, name),
-                    pumpType = PumpType.APEX_TRUCARE_III,
-                    pumpSerial = apexDeviceInfo.serialNumber,
-                )
+                GlobalScope.launch {
+                    pumpSync.insertAnnouncement(
+                        error = rh.gs(R.string.alarm_label, name),
+                        pumpType = PumpType.APEX_TRUCARE_III,
+                        pumpSerial = apexDeviceInfo.serialNumber,
+                    )
+                }
             }
 
             if (anyUrgent && pump.isBolusing) {
@@ -1142,12 +1142,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         update.previous?.let { old ->
             // Percentage became higher - battery was changed.
             if (cur.batteryLevel.percentage - 26 > old.batteryLevel.percentage && preferences.get(ApexBooleanKey.LogBatteryChange)) {
-                pumpSync.insertTherapyEventIfNewWithTimestamp(
-                    timestamp = System.currentTimeMillis(),
-                    pumpType = PumpType.APEX_TRUCARE_III,
-                    pumpSerial = apexDeviceInfo.serialNumber,
-                    type = TE.Type.PUMP_BATTERY_CHANGE,
-                )
+                GlobalScope.launch {
+                    pumpSync.insertTherapyEventIfNewWithTimestamp(
+                        timestamp = System.currentTimeMillis(),
+                        pumpType = PumpType.APEX_TRUCARE_III,
+                        pumpSerial = apexDeviceInfo.serialNumber,
+                        type = TE.Type.PUMP_BATTERY_CHANGE,
+                    )
+                }
                 aapsLogger.debug(LTag.PUMP, "Logged battery change")
             }
         }
@@ -1158,12 +1160,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         update.previous?.let { old ->
             // Reservoir level became higher - insulin was changed.
             if (cur.reservoirLevel - 2 > old.reservoirLevel && preferences.get(ApexBooleanKey.LogInsulinChange)) {
-                pumpSync.insertTherapyEventIfNewWithTimestamp(
-                    timestamp = System.currentTimeMillis(),
-                    pumpType = PumpType.APEX_TRUCARE_III,
-                    pumpSerial = apexDeviceInfo.serialNumber,
-                    type = TE.Type.INSULIN_CHANGE,
-                )
+                GlobalScope.launch {
+                    pumpSync.insertTherapyEventIfNewWithTimestamp(
+                        timestamp = System.currentTimeMillis(),
+                        pumpType = PumpType.APEX_TRUCARE_III,
+                        pumpSerial = apexDeviceInfo.serialNumber,
+                        type = TE.Type.INSULIN_CHANGE,
+                    )
+                }
                 aapsLogger.debug(LTag.PUMP, "Logged insulin change")
             }
         }
@@ -1272,16 +1276,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 // the SAME bolus across reads) plus standardDose to disambiguate two different
                 // boluses that started in the same minute (same pump-recorded :59 timestamp).
                 val bolusNormalizedPumpId = (entry.dateTime.millis / 2000) * 2000 + entry.standardDose
-                val syncResult = pumpSync.syncBolusWithTempId(
-                    timestamp = entry.dateTime.millis,
-                    temporaryId = it.temporaryId,
-                    amount = entry.standardPerformed * 0.025,
-                    pumpId = bolusNormalizedPumpId,
-                    pumpType = PumpType.APEX_TRUCARE_III,
-                    pumpSerial = apexDeviceInfo.serialNumber,
-                    type = it.detailedBolusInfo.bolusType,
-                )
-                aapsLogger.debug(LTag.PUMP, "Final bolus [${entry.standardDose * 0.025}U -> ${entry.standardPerformed * 0.025}U] sync succeeded? $syncResult")
+                GlobalScope.launch {
+                    val syncResult = pumpSync.syncBolusWithTempId(
+                        timestamp = entry.dateTime.millis,
+                        temporaryId = it.temporaryId,
+                        amount = PumpInsulin(entry.standardPerformed * 0.025),
+                        pumpId = bolusNormalizedPumpId,
+                        pumpType = PumpType.APEX_TRUCARE_III,
+                        pumpSerial = apexDeviceInfo.serialNumber,
+                        type = it.detailedBolusInfo.bolusType,
+                    )
+                    aapsLogger.debug(LTag.PUMP, "Final bolus [${entry.standardDose * 0.025}U -> ${entry.standardPerformed * 0.025}U] sync succeeded? $syncResult")
+                }
                 synchronized(pump.inProgressBolus!!) {
                     pump.inProgressBolus!!.notifyAll()
                 }
@@ -1298,15 +1304,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // pumpId = 2-second bucket + standardDose: disambiguates same-minute boluses while
         // tolerating ±1s pump timestamp variation for the same bolus across reads.
         val normalizedPumpId = (entry.dateTime.millis / 2000) * 2000 + entry.standardDose
-        pumpSync.syncBolusWithPumpId(
-            timestamp = entry.dateTime.millis,
-            pumpId = normalizedPumpId,
-            amount = entry.standardPerformed * 0.025,
-            pumpType = PumpType.APEX_TRUCARE_III,
-            pumpSerial = apexDeviceInfo.serialNumber,
-            type = null,
-        )
-        aapsLogger.debug(LTag.PUMP, "Synced bolus ${entry.standardPerformed * 0.025}U on ${entry.dateTime}")
+        GlobalScope.launch {
+            pumpSync.syncBolusWithPumpId(
+                timestamp = entry.dateTime.millis,
+                pumpId = normalizedPumpId,
+                amount = PumpInsulin(entry.standardPerformed * 0.025),
+                pumpType = PumpType.APEX_TRUCARE_III,
+                pumpSerial = apexDeviceInfo.serialNumber,
+                type = null,
+            )
+            aapsLogger.debug(LTag.PUMP, "Synced bolus ${entry.standardPerformed * 0.025}U on ${entry.dateTime}")
+        }
     }
 
     // !! Unreliable on 6.25 firmware, TODO: think about solution
@@ -1314,16 +1322,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // Ignore unreliable TDDs on 6.25 and older FWs
         if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return
 
-        pumpSync.createOrUpdateTotalDailyDose(
-            timestamp = entry.dateTime.millis,
-            pumpId = entry.dateTime.millis,
-            pumpType = PumpType.APEX_TRUCARE_III,
-            pumpSerial = apexDeviceInfo.serialNumber,
-            bolusAmount = entry.bolus * 0.025,
-            basalAmount = entry.basal * 0.025 + entry.temporaryBasal * 0.025,
-            totalAmount = entry.total * 0.025,
-        )
-        aapsLogger.debug(LTag.PUMP, "Synced TDD ${entry.total * 0.025}U on ${entry.dateTime}")
+        GlobalScope.launch {
+            pumpSync.createOrUpdateTotalDailyDose(
+                timestamp = entry.dateTime.millis,
+                pumpId = entry.dateTime.millis,
+                pumpType = PumpType.APEX_TRUCARE_III,
+                pumpSerial = apexDeviceInfo.serialNumber,
+                bolusAmount = entry.bolus * 0.025,
+                basalAmount = entry.basal * 0.025 + entry.temporaryBasal * 0.025,
+                totalAmount = entry.total * 0.025,
+            )
+            aapsLogger.debug(LTag.PUMP, "Synced TDD ${entry.total * 0.025}U on ${entry.dateTime}")
+        }
     }
 
     //////// BLE

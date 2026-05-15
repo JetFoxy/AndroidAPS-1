@@ -1,6 +1,8 @@
 package app.aaps.pump.apex
 
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
+import app.aaps.core.interfaces.pump.PumpInsulin
+import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.apex.connectivity.commands.pump.Alarm
@@ -13,6 +15,10 @@ import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Dispatchers
 import org.joda.time.DateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -92,6 +98,8 @@ class ApexPump @Inject constructor(
     val basalRateFlow = MutableStateFlow(0.0)
     val lastBolusTimeFlow = MutableStateFlow<Long?>(null)
     val lastBolusAmountFlow = MutableStateFlow<Double?>(null)
+    val lastDataTimeFlow = MutableStateFlow(0L)
+
 
     fun updateFromV1(obj: StatusV1): StatusUpdate {
         val updates = arrayListOf<Update>()

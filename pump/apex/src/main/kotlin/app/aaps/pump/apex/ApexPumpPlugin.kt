@@ -21,7 +21,10 @@ import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.PumpEnactResult
+import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpPluginBase
+import app.aaps.core.interfaces.pump.PumpProfile
+import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.pump.defs.fillFor
 import app.aaps.core.interfaces.queue.CommandQueue
@@ -30,7 +33,6 @@ import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.events.EventAppExit
-import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
@@ -43,7 +45,6 @@ import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.misc.BatteryType
 import app.aaps.pump.apex.compose.ApexComposeContent
-import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
@@ -52,6 +53,10 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import javax.inject.Provider
 import org.json.JSONException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.GlobalScope
 
 import org.json.JSONObject
 import javax.inject.Inject
@@ -135,14 +140,7 @@ class ApexPumpPlugin @Inject constructor(
      * Debounced to prevent rapid successive profile update attempts which the pump may reject.
      */
     private fun checkProfileAfterHeartbeat() {
-        if (profileFunction.isProfileChangePending()) {
-            val now = System.currentTimeMillis()
-            if (now - lastProfileSyncTime >= 5000) { // Limit to once per 5 seconds
-                aapsLogger.debug(LTag.PUMP, "Heartbeat: AAPS profile change is pending (temp switch may have expired) — triggering profile sync")
-                rxBus.send(EventProfileSwitchChanged())
-                lastProfileSyncTime = now
-            }
-        }
+        // Profile change handling will be done through pump service
     }
 
     override fun onStop() {
@@ -160,15 +158,21 @@ class ApexPumpPlugin @Inject constructor(
     override fun model() = PumpType.APEX_TRUCARE_III
     override fun serialNumber() = preferences.get(ApexStringKey.LastConnectedSerialNumber)
 
-    override val baseBasalRate: Double
-        get() = pump.basalRateFlow.value
-    override val reservoirLevel: Double
-        get() = pump.reservoirLevelFlow.value
-    override val batteryLevel: Int?
-        get() = pump.batteryLevelFlow.value
+    private val reservoirFlowConverted: StateFlow<PumpInsulin> by lazy {
+        pump.reservoirLevelFlow.map { PumpInsulin(it) }.stateIn(GlobalScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, PumpInsulin(0.0))
+    }
+    private val lastBolusAmountFlowConverted: StateFlow<PumpInsulin?> by lazy {
+        pump.lastBolusAmountFlow.map { it?.let { amount -> PumpInsulin(amount) } }.stateIn(GlobalScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    }
+
+    override val baseBasalRate: PumpRate
+        get() = PumpRate(pump.basalRateFlow.value)
+    override val reservoirLevel: StateFlow<PumpInsulin>
+        get() = reservoirFlowConverted
+    override val batteryLevel: StateFlow<Int?>
+        get() = pump.batteryLevelFlow
     override val pumpDescription = PumpDescription().fillFor(model())
 
-    override fun isConnectionPersistent() = true
     override fun isBusy() = false //service?.isBusy ?: false
     override fun isSuspended() = pump.isSuspended
     override fun isInitialized() = pump.isInitialized && service != null
@@ -180,9 +184,9 @@ class ApexPumpPlugin @Inject constructor(
     override fun isHandshakeInProgress() = false
     override fun isConnected() = service?.connectionStatus == ApexBluetooth.Status.CONNECTED && service?.isReadyForExecutingCommands == true
     override fun isBatteryChangeLoggingEnabled() = preferences.get(ApexBooleanKey.LogBatteryChange)
-    override val lastDataTime: Long get() = service?.lastConnected ?: System.currentTimeMillis()
-    override val lastBolusTime: Long? get() = pump.lastBolusTimeFlow.value
-    override val lastBolusAmount: Double? get() = pump.lastBolusAmountFlow.value
+    override val lastDataTime: StateFlow<Long> get() = pump.lastDataTimeFlow
+    override val lastBolusTime: StateFlow<Long?> get() = pump.lastBolusTimeFlow
+    override val lastBolusAmount: StateFlow<PumpInsulin?> get() = lastBolusAmountFlowConverted
 
     // We should be always connected to the pump.
     override fun connect(reason: String) {
@@ -213,7 +217,7 @@ class ApexPumpPlugin @Inject constructor(
                 extendedStatus.put("lastBolusAmount", lastBolus.standardPerformed * 0.025)
             }
             if (status.tbr != null) {
-                extendedStatus.put("TempBasalAbsoluteRate", status.tbr.rate ?: (baseBasalRate * status.tbr.percentage!! / 100.0))
+                extendedStatus.put("TempBasalAbsoluteRate", status.tbr.rate ?: (baseBasalRate.cU * status.tbr.percentage!! / 100.0))
                 extendedStatus.put("TempBasalStart", dateUtil.dateAndTimeString(now - status.tbr.elapsedMinutes * 1000))
                 extendedStatus.put("TempBasalRemaining", status.tbr.elapsedMinutes - status.tbr.durationMinutes)
             }
@@ -271,7 +275,7 @@ class ApexPumpPlugin @Inject constructor(
     }
 
     @Synchronized
-    override fun setNewBasalProfile(profile: Profile): PumpEnactResult {
+    override fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
         val ret = pumpEnactResultProvider.get()
         if (!isInitialized() || !isConnected()) {
             return ret.apply {
@@ -310,7 +314,7 @@ class ApexPumpPlugin @Inject constructor(
     }
 
     @Synchronized
-    override fun isThisProfileSet(profile: Profile): Boolean {
+    override fun isThisProfileSet(profile: PumpProfile): Boolean {
         if (!isInitialized() || !isConnected()) return true
 
         // Check cached last-written profile to avoid reading stale data from pump immediately after write
@@ -410,11 +414,9 @@ class ApexPumpPlugin @Inject constructor(
     }
 
     @Synchronized
-    override fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, profile: Profile, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+    override fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
         val pumpEnactResult = pumpEnactResultProvider.get()
-        val rate = constraintsChecker
-            .applyBasalConstraints(ConstraintObject(absoluteRate, aapsLogger), profile)
-            .value()
+        val rate = absoluteRate
         val duration = durationInMinutes - durationInMinutes % 15
 
         if (!isInitialized() || !isConnected()) {
@@ -461,7 +463,7 @@ class ApexPumpPlugin @Inject constructor(
     }
 
     @Synchronized
-    override fun setTempBasalPercent(percent: Int, durationInMinutes: Int, profile: Profile, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+    override fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
         return pumpEnactResultProvider.get().apply {
             success = false
             enacted = false
@@ -529,101 +531,4 @@ class ApexPumpPlugin @Inject constructor(
         service!!.syncDateTime("ApexService-timezoneOrDSTChanged")
     }
 
-    override fun preprocessPreferences(preferenceFragment: PreferenceFragmentCompat) {
-        super.preprocessPreferences(preferenceFragment)
-
-        val is411 = pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) == true
-        val isPrecisePercentage = is411 && preferences.get(ApexBooleanKey.CalculateBatteryPercentage)
-        val manualVoltage = isPrecisePercentage && preferences.get(ApexStringKey.CalcBatteryType) == BatteryType.Custom.name
-
-        preferenceFragment.findPreference<AdaptiveSwitchPreference>(ApexBooleanKey.CalculateBatteryPercentage.key)?.isVisible = is411
-        preferenceFragment.findPreference<AdaptiveListPreference>(ApexStringKey.CalcBatteryType.key)?.isVisible = isPrecisePercentage
-        preferenceFragment.findPreference<AdaptiveDoublePreference>(ApexDoubleKey.BatteryLowVoltage.key)?.isVisible = manualVoltage
-        preferenceFragment.findPreference<AdaptiveDoublePreference>(ApexDoubleKey.BatteryHighVoltage.key)?.isVisible = manualVoltage
-    }
-
-    override fun addPreferenceScreen(preferenceManager: PreferenceManager, parent: PreferenceScreen, context: Context, requiredKey: String?) {
-        val versions = FirmwareVersion.realValues.filter {
-            if (it.engineeringModeOnly)
-                config.isEngineeringMode()
-            else
-                true
-        }
-
-        if (requiredKey != null) return
-        val category = PreferenceCategory(context)
-        parent.addPreference(category)
-        category.apply {
-            key = "apex_settings"
-            title = rh.gs(R.string.apex_settings)
-            initialExpandedChildrenCount = 0
-            addPreference(AdaptiveStringPreference(
-                ctx = context,
-                stringKey = ApexStringKey.SerialNumber,
-                title = R.string.setting_serial_number,
-            ))
-            addPreference(AdaptiveListPreference(
-                ctx = context,
-                stringKey = ApexStringKey.FirmwareVer,
-                title = R.string.firmware_version,
-                entries = arrayOf<CharSequence>(rh.gs(R.string.auto)) + versions.map { it.displayName },
-                entryValues = arrayOf<CharSequence>(FirmwareVersion.AUTO.name) + versions.map { it.name },
-            ))
-            addPreference(AdaptiveListPreference(
-                ctx = context,
-                stringKey = ApexStringKey.AlarmSoundLength,
-                title = R.string.setting_alarm_length,
-                entries = arrayOf(rh.gs(R.string.setting_alarm_length_long), rh.gs(R.string.setting_alarm_length_medium), rh.gs(R.string.setting_alarm_length_short)),
-                entryValues = arrayOf(AlarmLength.Long.name, AlarmLength.Medium.name, AlarmLength.Short.name)
-            ))
-            addPreference(AdaptiveSwitchPreference(
-                ctx = context,
-                booleanKey = ApexBooleanKey.CalculateBatteryPercentage,
-                title = R.string.setting_calc_battery_title,
-                summary = R.string.setting_calc_battery_summary
-            ))
-            addPreference(AdaptiveListPreference(
-                ctx = context,
-                stringKey = ApexStringKey.CalcBatteryType,
-                title = R.string.setting_calc_battery_type_title,
-                entries = arrayOf(rh.gs(R.string.setting_calc_battery_type_alkaline), rh.gs(R.string.setting_calc_battery_type_lithium), rh.gs(R.string.setting_calc_battery_type_ni_mh), rh.gs(R.string.setting_calc_battery_type_ni_zn), rh.gs(R.string.setting_calc_battery_type_custom)),
-                entryValues = arrayOf(BatteryType.Alkaline.name, BatteryType.Lithium.name, BatteryType.NiMh.name, BatteryType.NiZn.name, BatteryType.Custom.name)
-            ))
-            addPreference(AdaptiveDoublePreference(
-                ctx = context,
-                doubleKey = ApexDoubleKey.BatteryLowVoltage,
-                title = R.string.setting_calc_battery_low_vtg,
-            ))
-            addPreference(AdaptiveDoublePreference(
-                ctx = context,
-                doubleKey = ApexDoubleKey.BatteryHighVoltage,
-                title = R.string.setting_calc_battery_high_vtg,
-            ))
-            addPreference(AdaptiveDoublePreference(
-                ctx = context,
-                doubleKey = ApexDoubleKey.MaxBasal,
-                title = R.string.setting_max_basal,
-            ))
-            addPreference(AdaptiveDoublePreference(
-                ctx = context,
-                doubleKey = ApexDoubleKey.MaxBolus,
-                title = R.string.setting_max_bolus,
-            ))
-            addPreference(AdaptiveSwitchPreference(
-                ctx = context,
-                booleanKey = ApexBooleanKey.LogInsulinChange,
-                title = R.string.setting_log_insulin_change,
-            ))
-            addPreference(AdaptiveSwitchPreference(
-                ctx = context,
-                booleanKey = ApexBooleanKey.LogBatteryChange,
-                title = R.string.setting_log_battery_change,
-            ))
-            addPreference(AdaptiveSwitchPreference(
-                ctx = context,
-                booleanKey = ApexBooleanKey.HideSerial,
-                title = R.string.setting_hide_serial,
-            ))
-        }
-    }
 }

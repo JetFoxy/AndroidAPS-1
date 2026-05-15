@@ -114,4 +114,28 @@
     <string name="status_basal">Basal Rate</string>
     <string name="status_reservoir">Reservoir</string>
     <string name="status_battery">Battery</string>
+
+    <!-- Alarm and notification strings -->
+    <string name="alarm_occlusion">Occlusion</string>
+    <string name="alarm_reservoir_empty">Reservoir empty</string>
+    <string name="alarm_battery_dead">Battery dead</string>
+    <string name="alarm_w_battery_low">Warning: Low battery</string>
+    <string name="alarm_w_reservoir_low">Warning: Low reservoir</string>
+    <string name="alarm_hardware_fault">Hardware fault</string>
+    <string name="alarm_unknown_error">Unknown error</string>
+    <string name="alarm_unknown_error_name">Unknown</string>
+    <string name="alarm_check_bg">Check BG</string>
+    <string name="alarm_label">Alarm</string>
+    <string name="notification_pump_is_suspended">Pump suspended</string>
+    <string name="notification_pump_unsupported">Pump unsupported</string>
+    <string name="pump_is_locked">Pump is locked</string>
+    <string name="error_pump_unreachable">Pump unreachable</string>
+    <string name="bolus_error_pump_special_mode">Pump in special mode</string>
+    <string name="pump_special_mode">Special mode</string>
+    <string name="action_initializing">Initializing pump</string>
+    <string name="action_getting_version">Getting pump version</string>
+    <string name="action_heartbeat">Getting heartbeat</string>
+    <string name="overview_pump_last_bolus_h">Last bolus %1$d h ago</string>
+    <string name="overview_pump_last_bolus_min">Last bolus %1$d min ago</string>
+    <string name="overview_pump_fw">FW %1$s</string>
 </resources>

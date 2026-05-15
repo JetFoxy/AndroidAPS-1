@@ -182,6 +182,7 @@ dependencies {
     implementation(project(":plugins:configuration"))
     implementation(project(":plugins:constraints"))
     implementation(project(":plugins:main"))
+    implementation(project(":plugins:period-calendar"))
     implementation(project(":plugins:sensitivity"))
     implementation(project(":plugins:smoothing"))
     implementation(project(":plugins:source"))
@@ -194,6 +195,7 @@ dependencies {
 
     // Pump drivers — only for full + pumpcontrol flavors
     val pumpDependencies = listOf(
+        ":pump:apex",
         ":pump:combov2",
         ":pump:dana",
         ":pump:danars",
