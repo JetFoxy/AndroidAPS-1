@@ -141,7 +141,7 @@ class ApexCnService : DaggerService(), ApexCnBluetoothCallback {
 		}
 	}
 
-	private fun requestMainInfo() {
+	private fun sendMainInfoInquire() {
 		aapsLogger.debug(LTag.PUMP, "Requesting main info")
 		val cmd = CnBigMainInfoInquire()
 		apexCnBluetooth.send(cmd.encode())
@@ -182,6 +182,10 @@ class ApexCnService : DaggerService(), ApexCnBluetoothCallback {
 		aapsLogger.debug(LTag.PUMP, "Setting temp basal: $ratePercent% for $durationMinutes min")
 		val cmd = CnTempBasal(ratePercent, durationMinutes)
 		apexCnBluetooth.send(cmd.encode())
+	}
+
+	fun requestMainInfo() {
+		apexCnBluetooth.send(CnBigMainInfoInquire().encode())
 	}
 
 	fun setTime() {
