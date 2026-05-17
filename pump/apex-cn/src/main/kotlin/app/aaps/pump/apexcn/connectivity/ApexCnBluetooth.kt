@@ -24,11 +24,9 @@ class ApexCnBluetooth @Inject constructor(
 	private val bluetoothAdapter: BluetoothAdapter? = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 	private var callback: ApexCnBluetoothCallback? = null
 
-	// FIXME: Replace with real xindanna BLE UUIDs from APK decompilation
-	// These are temporary placeholders from apex pump
-	private val serviceUuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
-	private val txCharacteristicUuid = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
-	private val rxCharacteristicUuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+	private val serviceUuid = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
+	private val txCharacteristicUuid = UUID.fromString("0000ffe9-0000-1000-8000-00805f9b34fb")
+	private val rxCharacteristicUuid = UUID.fromString("0000ffe4-0000-1000-8000-00805f9b34fb")
 
 	private var gattConnection: android.bluetooth.BluetoothGatt? = null
 	private var isConnecting = false

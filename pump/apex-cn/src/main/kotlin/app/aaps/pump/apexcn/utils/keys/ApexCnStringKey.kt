@@ -1,21 +1,24 @@
 package app.aaps.pump.apexcn.utils.keys
 
-import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.keys.interfaces.StringKey
-import kotlin.properties.Delegates
+import app.aaps.core.keys.interfaces.StringPreferenceKey
 
-enum class ApexCnStringKey(override val key: String, override val default: String) : StringKey {
+enum class ApexCnStringKey(
+	override val key: String,
+	override val defaultValue: String,
+	override val titleResId: Int = 0,
+	override val summaryResId: Int? = null,
+	override val defaultedBySM: Boolean = false,
+	override val showInApsMode: Boolean = true,
+	override val showInNsClientMode: Boolean = true,
+	override val showInPumpControlMode: Boolean = true,
+	override val dependency: app.aaps.core.keys.interfaces.BooleanPreferenceKey? = null,
+	override val negativeDependency: app.aaps.core.keys.interfaces.BooleanPreferenceKey? = null,
+	override val hideParentScreenIfHidden: Boolean = false,
+	override val isPassword: Boolean = false,
+	override val isPin: Boolean = false,
+	override val exportable: Boolean = true
+) : StringPreferenceKey {
 	SerialNumber("apex_cn_serial_number", ""),
 	BluetoothAddress("apex_cn_bluetooth_address", ""),
 	LastConnectedSerialNumber("apex_cn_last_connected_serial", "");
-
-	companion object : StringKey.Companion {
-		private var resourceHelper: ResourceHelper by Delegates.notNull()
-
-		fun setResourceHelper(rh: ResourceHelper) {
-			resourceHelper = rh
-		}
-	}
-
-	override fun getResourceName() = ""
 }

@@ -18,7 +18,6 @@ import app.aaps.plugins.source.di.SourceModule
 import app.aaps.plugins.sync.di.OpenHumansModule
 import app.aaps.plugins.sync.di.SyncModule
 import app.aaps.pump.apex.di.ApexModule
-import app.aaps.pump.apexcn.di.ApexCnModule
 import app.aaps.pump.common.di.PumpCommonModule
 import app.aaps.pump.common.di.RileyLinkModule
 import app.aaps.pump.dana.di.DanaHistoryModule
@@ -95,7 +94,6 @@ import javax.inject.Singleton
         MedtrumModule::class,
         EquilModule::class,
         ApexModule::class,
-        ApexCnModule::class,
         VirtualPumpModule::class
     ]
 )
