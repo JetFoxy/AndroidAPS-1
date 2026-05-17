@@ -20,7 +20,7 @@ repositories {
 
 fun generateGitBuild(): String {
     try {
-        val processBuilder = ProcessBuilder("git", "describe", "--always")
+        val processBuilder = ProcessBuilder("git", "describe", "--always", "--tags")
         val output = File.createTempFile("git-build", "")
         processBuilder.redirectOutput(output)
         val process = processBuilder.start()
@@ -89,7 +89,7 @@ android {
         minSdk = Versions.minSdk
         targetSdk = Versions.targetSdk
 
-        buildConfigField("String", "VERSION", "\"$version\"")
+        buildConfigField("String", "VERSION", "\"${generateGitBuild()}\"")
         buildConfigField("String", "BUILDVERSION", "\"${generateGitBuild()}-${generateDate()}\"")
         buildConfigField("String", "REMOTE", "\"${generateGitRemote()}\"")
         buildConfigField("String", "HEAD", "\"${generateGitBuild()}\"")
@@ -196,6 +196,7 @@ dependencies {
     // Pump drivers — only for full + pumpcontrol flavors
     val pumpDependencies = listOf(
         ":pump:apex",
+        ":pump:apex-cn",
         ":pump:combov2",
         ":pump:dana",
         ":pump:danars",

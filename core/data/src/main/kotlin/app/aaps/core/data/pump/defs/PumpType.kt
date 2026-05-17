@@ -491,6 +491,23 @@ enum class PumpType(
         baseBasalSpecialSteps = DoseStepSize.Apex,
         pumpCapability = PumpCapability.ApexCapabilities,
         source = Source.Apex,
+    ),
+    APEX_CN(
+        description = "Apex TruCare III (CN)",
+        manufacturer = ManufacturerType.Apex,
+        model = "Apex CN",
+        bolusSize = 0.01,
+        specialBolusSize = DoseStepSize.Apex,
+        extendedBolusSettings = DoseSettings(0.01, 30, 8 * 60, 0.01),
+        pumpTempBasalType = PumpTempBasalType.Absolute,
+        tbrSettings = DoseSettings(0.01, 30, 12 * 60, 0.0, 25.0),
+        specialBasalDurations = arrayOf(Capability.BasalRate_Duration30minAllowed),
+        baseBasalMinValue = 0.01,
+        baseBasalMaxValue = 25.0,
+        baseBasalStep = 0.01,
+        baseBasalSpecialSteps = DoseStepSize.Apex,
+        pumpCapability = PumpCapability.ApexCapabilities,
+        source = Source.Apex,
     );
 
     fun manufacturer() = parent?.manufacturer ?: manufacturer ?: throw IllegalStateException()

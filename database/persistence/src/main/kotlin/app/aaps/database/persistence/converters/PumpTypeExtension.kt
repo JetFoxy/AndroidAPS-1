@@ -42,6 +42,8 @@ fun InterfaceIDs.PumpType.fromDb(): PumpType =
         InterfaceIDs.PumpType.MEDTRUM_UNTESTED            -> PumpType.MEDTRUM_UNTESTED
         InterfaceIDs.PumpType.CACHE                       -> PumpType.CACHE
         InterfaceIDs.PumpType.EQUIL                       -> PumpType.EQUIL
+        InterfaceIDs.PumpType.APEX_TRUCARE_III            -> PumpType.APEX_TRUCARE_III
+        InterfaceIDs.PumpType.APEX_CN                     -> PumpType.APEX_CN
     }
 
 fun PumpType.toDb(): InterfaceIDs.PumpType =
@@ -83,5 +85,6 @@ fun PumpType.toDb(): InterfaceIDs.PumpType =
         PumpType.MEDTRUM_UNTESTED          -> InterfaceIDs.PumpType.MEDTRUM_UNTESTED
         PumpType.CACHE                     -> InterfaceIDs.PumpType.CACHE
         PumpType.EQUIL                     -> InterfaceIDs.PumpType.EQUIL
-
+        PumpType.APEX_TRUCARE_III          -> InterfaceIDs.PumpType.APEX_TRUCARE_III
+        PumpType.APEX_CN                   -> InterfaceIDs.PumpType.APEX_CN
     }

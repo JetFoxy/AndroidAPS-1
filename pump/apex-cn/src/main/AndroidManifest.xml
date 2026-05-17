@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.aaps.pump.apexcn">
+
+    <application>
+        <service
+            android:name="app.aaps.pump.apexcn.ApexCnService"
+            android:enabled="true"
+            android:exported="false" />
+    </application>
+
+</manifest>
