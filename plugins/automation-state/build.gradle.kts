@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.compose.compiler)
     id("android-module-dependencies")
     id("test-module-dependencies")
     id("jacoco-module-dependencies")
@@ -19,6 +20,8 @@ dependencies {
     implementation(project(":core:utils"))
     implementation(project(":core:ui"))
     implementation(project(":plugins:automation"))
+
+    implementation("androidx.compose.foundation:foundation")
 
     ksp(libs.com.google.dagger.hilt.compiler)
     implementation(libs.com.google.dagger.hilt.android)

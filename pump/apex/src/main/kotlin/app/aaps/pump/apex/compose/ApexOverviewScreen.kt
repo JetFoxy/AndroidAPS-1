@@ -40,7 +40,7 @@ class ApexComposeContent : ComposablePluginContent {
                     actions = {
                         if (onSettings != null) {
                             IconButton(onClick = { onSettings.invoke() }) {
-                                Icon(Icons.Filled.Settings, contentDescription = stringResource(id = android.R.string.action_settings))
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
                             }
                         }
                     }
