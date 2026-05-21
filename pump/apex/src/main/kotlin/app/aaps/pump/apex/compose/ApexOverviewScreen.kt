@@ -14,7 +14,9 @@ import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import app.aaps.pump.apex.ApexPump
 
 class ApexComposeContent : ComposablePluginContent {
@@ -35,7 +37,13 @@ class ApexComposeContent : ComposablePluginContent {
                     navigationIcon = {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     },
-                    actions = {}
+                    actions = {
+                        if (onSettings != null) {
+                            IconButton(onClick = { onSettings.invoke() }) {
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(id = android.R.string.action_settings))
+                            }
+                        }
+                    }
                 )
             )
         }
