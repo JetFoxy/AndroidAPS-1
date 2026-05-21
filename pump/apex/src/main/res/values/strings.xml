@@ -25,6 +25,19 @@
     <string name="apex_calc_battery_type">Battery type for calculation</string>
     <string name="apex_firmware_ver">Firmware version</string>
 
+    <!-- Alarm Length options -->
+    <string name="apex_alarm_length_short">Short</string>
+    <string name="apex_alarm_length_medium">Medium</string>
+    <string name="apex_alarm_length_long">Long</string>
+
+    <!-- Firmware Version options -->
+    <string name="apex_fw_auto">Auto</string>
+    <string name="apex_fw_6_24">v6.24</string>
+    <string name="apex_fw_6_25">v6.25</string>
+    <string name="apex_fw_6_27">v6.27</string>
+    <string name="apex_fw_6_28">v6.28</string>
+    <string name="apex_fw_1_1">v1.1</string>
+
     <!-- Status screen strings -->
     <string name="overview_pump_status_alarm">⚠️ ALARM</string>
     <string name="overview_pump_status_suspended">⏸ SUSPENDED</string>

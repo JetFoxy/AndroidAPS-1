@@ -1,5 +1,6 @@
 package app.aaps.pump.apex.utils.keys
 
+import app.aaps.core.keys.PreferenceType
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.StringPreferenceKey
 import app.aaps.pump.apex.R
@@ -21,12 +22,37 @@ enum class ApexStringKey(
     override val hideParentScreenIfHidden: Boolean = false,
     override val isPassword: Boolean = false,
     override val isPin: Boolean = false,
-    override val exportable: Boolean = true
+    override val exportable: Boolean = true,
+    override val preferenceType: PreferenceType = PreferenceType.TEXT_FIELD,
+    override val entries: Map<String, Int> = emptyMap()
 ) : StringPreferenceKey {
     SerialNumber("apex_serial_number", "", titleResId = R.string.apex_serial_number),
     LastConnectedSerialNumber("apex_last_connected_serial_number", "", titleResId = R.string.apex_last_connected_serial),
     BluetoothAddress("apex_bt_address", "", titleResId = R.string.apex_bluetooth_address),
-    AlarmSoundLength("apex_alarm_length", AlarmLength.Short.name, titleResId = R.string.apex_alarm_sound_length),
+    AlarmSoundLength(
+        key = "apex_alarm_length",
+        defaultValue = AlarmLength.Short.name,
+        titleResId = R.string.apex_alarm_sound_length,
+        preferenceType = PreferenceType.LIST,
+        entries = mapOf(
+            AlarmLength.Short.name to R.string.apex_alarm_length_short,
+            AlarmLength.Medium.name to R.string.apex_alarm_length_medium,
+            AlarmLength.Long.name to R.string.apex_alarm_length_long
+        )
+    ),
     CalcBatteryType("apex_battery_type", BatteryType.Custom.name, titleResId = R.string.apex_calc_battery_type),
-    FirmwareVer("apex_fw_ver", FirmwareVersion.AUTO.name, titleResId = R.string.apex_firmware_ver),
+    FirmwareVer(
+        key = "apex_fw_ver",
+        defaultValue = FirmwareVersion.AUTO.name,
+        titleResId = R.string.apex_firmware_ver,
+        preferenceType = PreferenceType.LIST,
+        entries = mapOf(
+            FirmwareVersion.AUTO.name to R.string.apex_fw_auto,
+            FirmwareVersion.FW_6_24.name to R.string.apex_fw_6_24,
+            FirmwareVersion.FW_6_25.name to R.string.apex_fw_6_25,
+            FirmwareVersion.FW_6_27.name to R.string.apex_fw_6_27,
+            FirmwareVersion.FW_6_28.name to R.string.apex_fw_6_28,
+            FirmwareVersion.FW_1_1.name to R.string.apex_fw_1_1
+        )
+    ),
 }

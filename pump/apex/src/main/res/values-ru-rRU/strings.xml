@@ -1,8 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Plugin metadata -->
     <string name="apex_plugin_name">APEX TruCare III</string>
     <string name="apex_plugin_shortname">APEX</string>
     <string name="apex_plugin_description">Нативная интеграция с помпой APEX TruCare III</string>
+
+    <!-- ApexBooleanKey titles -->
+    <string name="apex_log_insulin_change">Записывать смену инсулина</string>
+    <string name="apex_log_battery_change">Записывать смену батареи</string>
+    <string name="apex_calc_battery_percentage">Рассчитывать процент заряда</string>
+    <string name="apex_hide_serial">Скрыть серийный номер</string>
+
+    <!-- ApexDoubleKey titles -->
+    <string name="apex_max_basal">Максимальный базал [Ед/ч]</string>
+    <string name="apex_max_bolus">Максимальный болюс [Ед]</string>
+    <string name="apex_battery_low_voltage">Низкое напряжение батареи [В]</string>
+    <string name="apex_battery_high_voltage">Высокое напряжение батареи [В]</string>
+
+    <!-- ApexStringKey titles -->
+    <string name="apex_serial_number">Серийный номер помпы</string>
+    <string name="apex_last_connected_serial">Последний подключённый серийный номер</string>
+    <string name="apex_bluetooth_address">Bluetooth адрес</string>
+    <string name="apex_alarm_sound_length">Длительность тревог</string>
+    <string name="apex_calc_battery_type">Тип батареи для расчёта</string>
+    <string name="apex_firmware_ver">Версия прошивки</string>
+
+    <!-- Alarm Length options -->
+    <string name="apex_alarm_length_short">Короткая</string>
+    <string name="apex_alarm_length_medium">Средняя</string>
+    <string name="apex_alarm_length_long">Длинная</string>
+
+    <!-- Firmware Version options -->
+    <string name="apex_fw_auto">Авто</string>
+    <string name="apex_fw_6_24">v6.24</string>
+    <string name="apex_fw_6_25">v6.25</string>
+    <string name="apex_fw_6_27">v6.27</string>
+    <string name="apex_fw_6_28">v6.28</string>
+    <string name="apex_fw_1_1">v1.1</string>
+
+    <!-- Settings -->
     <string name="apex_settings">Настройки помпы APEX</string>
     <string name="setting_alarm_length">Длительность тревог</string>
     <string name="setting_alarm_length_short">Короткая</string>
