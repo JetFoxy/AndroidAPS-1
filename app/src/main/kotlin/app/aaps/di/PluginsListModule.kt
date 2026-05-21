@@ -7,7 +7,7 @@ import app.aaps.plugins.aps.openAPSAMA.OpenAPSAMAPlugin
 import app.aaps.plugins.aps.openAPSAutoISF.OpenAPSAutoISFPlugin
 import app.aaps.plugins.aps.openAPSSMB.OpenAPSSMBPlugin
 import app.aaps.plugins.automation.AutomationPlugin
-// import app.aaps.plugins.automationstate.AutomationStatePlugin  // Module not properly set up in 4.0
+import app.aaps.plugins.automationstate.AutomationStatePlugin
 import app.aaps.plugins.periodcalendar.PeriodCalendarPlugin
 // import app.aaps.plugins.configuration.configBuilder.ConfigBuilderPlugin  // Removed in 4.0
 // import app.aaps.plugins.configuration.maintenance.MaintenancePlugin  // Removed in 4.0
@@ -289,11 +289,11 @@ abstract class PluginsListModule {
     @IntKey(250)
     abstract fun bindAutomationPlugin(plugin: AutomationPlugin): PluginBase
 
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(252)
-    // abstract fun bindAutomationStatePlugin(plugin: AutomationStatePlugin): PluginBase
+    @Binds
+    @AllConfigs
+    @IntoMap
+    @IntKey(252)
+    abstract fun bindAutomationStatePlugin(plugin: AutomationStatePlugin): PluginBase
 
     @Binds
     @AllConfigs
