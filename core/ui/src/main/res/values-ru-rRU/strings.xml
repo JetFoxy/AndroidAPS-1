@@ -594,7 +594,6 @@
     <!-- Graph configuration -->
     <!-- Graph series short names (used as graph labels, keep very short) -->
     <!-- Treatment actions -->
-    <string name="overview_treatment_label">Терапия</string>
     <string name="cgm_sensor_insert">Установка сенсора</string>
     <string name="careportal_cgm_site_management">Управление местом установки сенсора</string>
     <string name="careportal_cgm_sensor_stop">Остановка сенсора</string>
