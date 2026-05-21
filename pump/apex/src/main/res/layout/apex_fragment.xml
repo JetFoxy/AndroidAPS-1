@@ -43,7 +43,7 @@
                     android:textSize="14sp"
                     tools:ignore="HardcodedText" />
 
-                <com.joanzapata.iconify.widget.IconTextView
+                <TextView
                     android:id="@+id/connection_status"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -81,7 +81,7 @@
                     android:textSize="14sp"
                     tools:ignore="HardcodedText" />
 
-                <com.joanzapata.iconify.widget.IconTextView
+                <TextView
                     android:id="@+id/pump_status"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -166,7 +166,7 @@
                     android:textSize="14sp"
                     tools:ignore="HardcodedText" />
 
-                <com.joanzapata.iconify.widget.IconTextView
+                <TextView
                     android:id="@+id/battery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
