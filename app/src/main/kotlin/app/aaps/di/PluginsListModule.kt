@@ -7,10 +7,10 @@ import app.aaps.plugins.aps.openAPSAMA.OpenAPSAMAPlugin
 import app.aaps.plugins.aps.openAPSAutoISF.OpenAPSAutoISFPlugin
 import app.aaps.plugins.aps.openAPSSMB.OpenAPSSMBPlugin
 import app.aaps.plugins.automation.AutomationPlugin
-import app.aaps.plugins.automationstate.AutomationStatePlugin
+// import app.aaps.plugins.automationstate.AutomationStatePlugin  // Module not properly set up in 4.0
 import app.aaps.plugins.periodcalendar.PeriodCalendarPlugin
-import app.aaps.plugins.configuration.configBuilder.ConfigBuilderPlugin
-import app.aaps.plugins.configuration.maintenance.MaintenancePlugin
+// import app.aaps.plugins.configuration.configBuilder.ConfigBuilderPlugin  // Removed in 4.0
+// import app.aaps.plugins.configuration.maintenance.MaintenancePlugin  // Removed in 4.0
 import app.aaps.plugins.constraints.bgQualityCheck.BgQualityCheckPlugin
 import app.aaps.plugins.constraints.dstHelper.DstHelperPlugin
 import app.aaps.plugins.constraints.objectives.ObjectivesPlugin
@@ -23,14 +23,15 @@ import app.aaps.plugins.constraints.versionChecker.VersionCheckerPlugin
 // import app.aaps.plugins.insulin.InsulinOrefFreePeakPlugin
 // import app.aaps.plugins.insulin.InsulinOrefRapidActingPlugin
 // import app.aaps.plugins.insulin.InsulinOrefUltraRapidActingPlugin
-import app.aaps.plugins.main.general.actions.ActionsPlugin
-import app.aaps.plugins.main.general.food.FoodPlugin
-import app.aaps.plugins.main.general.overview.OverviewPlugin
+// OLD PLUGIN ARCHITECTURE (4.0 has removed/refactored most main plugins)
+// import app.aaps.plugins.main.general.actions.ActionsPlugin
+// import app.aaps.plugins.main.general.food.FoodPlugin
+// import app.aaps.plugins.main.general.overview.OverviewPlugin
 import app.aaps.plugins.main.general.persistentNotification.PersistentNotificationPlugin
-import app.aaps.plugins.main.general.smsCommunicator.SmsCommunicatorPlugin
-import app.aaps.plugins.main.general.themes.ThemeSwitcherPlugin
+// import app.aaps.plugins.main.general.smsCommunicator.SmsCommunicatorPlugin
+// import app.aaps.plugins.main.general.themes.ThemeSwitcherPlugin
 import app.aaps.plugins.main.iob.iobCobCalculator.IobCobCalculatorPlugin
-import app.aaps.plugins.main.profile.ProfilePlugin
+// import app.aaps.plugins.main.profile.ProfilePlugin
 import app.aaps.plugins.sensitivity.SensitivityAAPSPlugin
 import app.aaps.plugins.sensitivity.SensitivityOref1Plugin
 import app.aaps.plugins.sensitivity.SensitivityWeightedAveragePlugin
@@ -76,13 +77,17 @@ import app.aaps.pump.apexcn.ApexCnPumpPlugin
 import app.aaps.pump.virtual.VirtualPumpPlugin
 import dagger.Binds
 import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntKey
 import dagger.multibindings.IntoMap
+import dagger.multibindings.Multibinds
 import info.nightscout.pump.combov2.ComboV2Plugin
 import javax.inject.Qualifier
 
 @Suppress("unused")
 @Module
+@InstallIn(SingletonComponent::class)
 abstract class PluginsListModule {
 
     @Binds
@@ -91,11 +96,11 @@ abstract class PluginsListModule {
     @IntKey(0)
     abstract fun bindPersistentNotificationPlugin(plugin: PersistentNotificationPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(5)
-    abstract fun bindOverviewPlugin(plugin: OverviewPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(5)
+    // abstract fun bindOverviewPlugin(plugin: OverviewPlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -103,11 +108,11 @@ abstract class PluginsListModule {
     @IntKey(10)
     abstract fun bindIobCobCalculatorPlugin(plugin: IobCobCalculatorPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(20)
-    abstract fun bindActionsPlugin(plugin: ActionsPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(20)
+    // abstract fun bindActionsPlugin(plugin: ActionsPlugin): PluginBase
 
     // OLD INSULIN BINDINGS (4.0 uses core/implementation/insulin/InsulinImpl.kt)
     // @Binds
@@ -272,11 +277,11 @@ abstract class PluginsListModule {
     @IntKey(225)
     abstract fun bindOpenAPSAutoISFPlugin(plugin: OpenAPSAutoISFPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(240)
-    abstract fun bindLocalProfilePlugin(plugin: ProfilePlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(240)
+    // abstract fun bindLocalProfilePlugin(plugin: ProfilePlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -284,11 +289,11 @@ abstract class PluginsListModule {
     @IntKey(250)
     abstract fun bindAutomationPlugin(plugin: AutomationPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(252)
-    abstract fun bindAutomationStatePlugin(plugin: AutomationStatePlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(252)
+    // abstract fun bindAutomationStatePlugin(plugin: AutomationStatePlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -314,11 +319,11 @@ abstract class PluginsListModule {
     @IntKey(270)
     abstract fun bindVersionCheckerPlugin(plugin: VersionCheckerPlugin): PluginBase
 
-    @Binds
-    @NotNSClient
-    @IntoMap
-    @IntKey(280)
-    abstract fun bindSmsCommunicatorPlugin(plugin: SmsCommunicatorPlugin): PluginBase
+    // @Binds
+    // @NotNSClient
+    // @IntoMap
+    // @IntKey(280)
+    // abstract fun bindSmsCommunicatorPlugin(plugin: SmsCommunicatorPlugin): PluginBase
 
     @Binds
     @APS
@@ -338,11 +343,11 @@ abstract class PluginsListModule {
     @IntKey(310)
     abstract fun bindObjectivesPlugin(plugin: ObjectivesPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(320)
-    abstract fun bindFoodPlugin(plugin: FoodPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(320)
+    // abstract fun bindFoodPlugin(plugin: FoodPlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -392,11 +397,11 @@ abstract class PluginsListModule {
     @IntKey(369)
     abstract fun bindGarminPlugin(plugin: GarminPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(370)
-    abstract fun bindMaintenancePlugin(plugin: MaintenancePlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(370)
+    // abstract fun bindMaintenancePlugin(plugin: MaintenancePlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -488,17 +493,17 @@ abstract class PluginsListModule {
     @IntKey(479)
     abstract fun bindRandomBgPlugin(plugin: RandomBgPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(490)
-    abstract fun bindConfigBuilderPlugin(plugin: ConfigBuilderPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(490)
+    // abstract fun bindConfigBuilderPlugin(plugin: ConfigBuilderPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(500)
-    abstract fun bindThemeSwitcherPlugin(plugin: ThemeSwitcherPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(500)
+    // abstract fun bindThemeSwitcherPlugin(plugin: ThemeSwitcherPlugin): PluginBase
 
     @Binds
     @AllConfigs
