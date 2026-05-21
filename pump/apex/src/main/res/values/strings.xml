@@ -115,6 +115,18 @@
     <string name="status_reservoir">Reservoir</string>
     <string name="status_battery">Battery</string>
 
+    <!-- Missing layout resources -->
+    <string name="connection_status">Connection Status</string>
+    <string name="status_label">Status</string>
+    <string name="updated_at">Updated</string>
+    <string name="base_basal_rate_label">Base Basal</string>
+    <string name="battery_label">Battery</string>
+    <string name="last_bolus_label">Last Bolus</string>
+    <string name="refresh">Refresh</string>
+    <string name="reservoir_label">Reservoir</string>
+    <string name="tempbasal_label">Temp Basal</string>
+    <string name="uel_cancel_bolus">Cancel Bolus</string>
+
     <!-- Alarm and notification strings -->
     <string name="alarm_occlusion">Occlusion</string>
     <string name="alarm_reservoir_empty">Reservoir empty</string>

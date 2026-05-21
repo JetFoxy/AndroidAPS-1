@@ -18,10 +18,11 @@ import app.aaps.plugins.constraints.safety.SafetyPlugin
 import app.aaps.plugins.constraints.signatureVerifier.SignatureVerifierPlugin
 import app.aaps.plugins.constraints.storage.StorageConstraintPlugin
 import app.aaps.plugins.constraints.versionChecker.VersionCheckerPlugin
-import app.aaps.plugins.insulin.InsulinLyumjevPlugin
-import app.aaps.plugins.insulin.InsulinOrefFreePeakPlugin
-import app.aaps.plugins.insulin.InsulinOrefRapidActingPlugin
-import app.aaps.plugins.insulin.InsulinOrefUltraRapidActingPlugin
+// OLD INSULIN ARCHITECTURE (4.0 uses core/implementation/insulin/InsulinImpl.kt)
+// import app.aaps.plugins.insulin.InsulinLyumjevPlugin
+// import app.aaps.plugins.insulin.InsulinOrefFreePeakPlugin
+// import app.aaps.plugins.insulin.InsulinOrefRapidActingPlugin
+// import app.aaps.plugins.insulin.InsulinOrefUltraRapidActingPlugin
 import app.aaps.plugins.main.general.actions.ActionsPlugin
 import app.aaps.plugins.main.general.food.FoodPlugin
 import app.aaps.plugins.main.general.overview.OverviewPlugin
@@ -108,29 +109,30 @@ abstract class PluginsListModule {
     @IntKey(20)
     abstract fun bindActionsPlugin(plugin: ActionsPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(30)
-    abstract fun bindInsulinOrefRapidActingPlugin(plugin: InsulinOrefRapidActingPlugin): PluginBase
+    // OLD INSULIN BINDINGS (4.0 uses core/implementation/insulin/InsulinImpl.kt)
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(30)
+    // abstract fun bindInsulinOrefRapidActingPlugin(plugin: InsulinOrefRapidActingPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(40)
-    abstract fun bindInsulinOrefUltraRapidActingPlugin(plugin: InsulinOrefUltraRapidActingPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(40)
+    // abstract fun bindInsulinOrefUltraRapidActingPlugin(plugin: InsulinOrefUltraRapidActingPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(42)
-    abstract fun bindInsulinLyumjevPlugin(plugin: InsulinLyumjevPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(42)
+    // abstract fun bindInsulinLyumjevPlugin(plugin: InsulinLyumjevPlugin): PluginBase
 
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(50)
-    abstract fun bindInsulinOrefFreePeakPlugin(plugin: InsulinOrefFreePeakPlugin): PluginBase
+    // @Binds
+    // @AllConfigs
+    // @IntoMap
+    // @IntKey(50)
+    // abstract fun bindInsulinOrefFreePeakPlugin(plugin: InsulinOrefFreePeakPlugin): PluginBase
 
     @Binds
     @AllConfigs
