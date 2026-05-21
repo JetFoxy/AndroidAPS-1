@@ -38,6 +38,7 @@ import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.waitMillis
 import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.FirmwareVersion
@@ -530,5 +531,17 @@ class ApexPumpPlugin @Inject constructor(
         if (!isInitialized() || !isConnected()) return
         service!!.syncDateTime("ApexService-timezoneOrDSTChanged")
     }
+
+    override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
+        key = "apex_settings",
+        titleResId = R.string.apex_plugin_name,
+        items = listOf(
+            ApexBooleanKey.LogInsulinChange,
+            ApexBooleanKey.LogBatteryChange,
+            ApexBooleanKey.CalculateBatteryPercentage,
+            ApexBooleanKey.HideSerial
+        ),
+        icon = pluginDescription.icon
+    )
 
 }
