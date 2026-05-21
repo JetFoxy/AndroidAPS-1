@@ -98,4 +98,25 @@
     <!--    autoISF -->
     <string name="autoISF_settings_title">Настройки AutoISF</string>
     <string name="smb_delivery_settings_title">Настройки введения микроболюсов SMB</string>
+    <!-- Dynamic Carb Ratio -->
+    <string name="use_dynamic_carb_ratio_title">Включить динамическое углеводное соотношение</string>
+    <string name="use_dynamic_carb_ratio_summary">Динамическая корректировка углеводного соотношения на основе текущего уровня глюкозы с использованием логарифмической или сигмоидной формулы</string>
+    <string name="dynamic_cr_adjustment_factor_title">Коэффициент корректировки Dynamic CR</string>
+    <string name="dynamic_cr_adjustment_factor_summary" formatted="false">Управляет агрессивностью корректировки углеводного соотношения на основе отклонения глюкозы от целевого значения.\nПо умолчанию: 0.5 (диапазон 0.0–2.0)</string>
+    <string name="dynamic_cr_formula_title">Формула Dynamic CR</string>
+    <string name="dynamic_cr_formula_summary">Выберите формулу: 0 = Логарифмическая, 1 = Сигмоидная</string>
+    <!-- Dynamic ISF settings -->
+    <string name="dynisf_use_profile_sens_summary">Рассчитывать Dynamic ISF на базе ISF профиля, не основываясь на TDD.</string>
+    <string name="dyn_isf_adjust_summary" formatted="false">Коэффициент корректировки TDD в DynamicISF. Установите более 100% для агрессивных доз коррекции и менее 100% для менее агрессивной коррекции.</string>
+    <string name="dynisf_velocity">Коэффициент изменения ФЧИ DynamicISF</string>
+    <string name="dynisf_velocity_summary">Регулировка силы коэффициента базового ФЧИ в DynamicISF. Больше 100% для более агрессивных доз, меньше - для менее агрессивных.</string>
+    <string name="dynisf_settings_title">DynamicISF</string>
+    <!-- Carb related -->
+    <string name="openapsama_min_5m_carb_impact_summary">Значение по умолчанию: 3.0 (AMA) или 8.0 (SMB). Эта настройка на усвоение углеводов за 5 мин. По умолчанию ожидается 3мг/дл/5мин. Влияет на скорость учета поглощения углеводов COB и усвоения в расчетах прогнозируемой гликемии, когда ГК падает быстрее или не растет так как ожидается.</string>
+    <string name="enable_smb_after_carbs">Включать SMB после углеводов</string>
+    <string name="enable_smb_after_carbs_summary">Включать SMB на 6ч после приема пищи, даже при отсутствии COB. Возможно только на источниках СК с продвинутой фильтрацией данных</string>
+    <string name="carbs_req_threshold">Минимальный порог для напоминания о необходимых углеводах</string>
+    <string name="carbs_req_threshold_summary">Минимум граммов для активации предложения углеводов. Предложения ниже этой величины не будут инициировать уведомление.</string>
+    <string name="use_dynamic_sensitivity_title">Включить динамическую чувствительность</string>
+    <string name="use_dynamic_sensitivity_summary">Настроить алгоритм на использование динамической чувствительности вместо значений профиля</string>
 </resources>
