@@ -21,6 +21,6 @@ abstract class ApexModule {
     @Binds
     @PumpDriver
     @IntoMap
-    @IntKey(1010)
+    @IntKey(1140)
     abstract fun bindApexPumpPlugin(plugin: ApexPumpPlugin): PluginBase
 }
