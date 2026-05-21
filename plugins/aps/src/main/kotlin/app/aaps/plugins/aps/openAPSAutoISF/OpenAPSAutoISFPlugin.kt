@@ -113,7 +113,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         .pluginName(R.string.openaps_auto_isf)
         .shortName(R.string.autoisf_shortname)
         .preferencesVisibleInSimpleMode(false)
-        .showInList { config.APS && config.isEngineeringMode() && config.isDev() }
+        .showInList { config.APS }
         .description(R.string.description_auto_isf),
     ownPreferences = listOf(ApsIntentKey::class.java),
     aapsLogger, rh, preferences

@@ -593,4 +593,32 @@
     <!--    BLE Scan Step (shared pump pairing) -->
     <!-- Graph configuration -->
     <!-- Graph series short names (used as graph labels, keep very short) -->
+    <!-- Treatment actions -->
+    <string name="overview_treatment_label">Терапия</string>
+    <string name="cgm_sensor_insert">Установка сенсора</string>
+    <string name="careportal_cgm_site_management">Управление местом установки сенсора</string>
+    <string name="careportal_cgm_sensor_stop">Остановка сенсора</string>
+    <string name="treatment_desc">Общее примечание</string>
+    <string name="treatment_insulin_desc">Инсулин</string>
+    <string name="treatment_carbs_desc">Углеводы</string>
+    <string name="treatment_calculator_desc">Помощник</string>
+    <string name="treatment_note_desc">Заметка</string>
+    <string name="treatment_question_desc">Вопрос</string>
+    <string name="treatment_cgm_desc">CGM (датчик гликемии)</string>
+    <string name="treatment_calibration_desc">Калибровка</string>
+    <string name="treatment_bg_check_desc">Проверка ГК глюкометром</string>
+    <string name="treatment_exercise_desc">Упражнение</string>
+    <string name="treatment_announcement_desc">Объявление</string>
+    <string name="treatment_sensor_insert_desc">Запись установки сенсора CGM</string>
+    <string name="treatment_battery_change_desc">Смена батареи</string>
+    <string name="treatment_cannula_change_desc">Смена катетера</string>
+    <string name="treatment_fill_desc">Заправка</string>
+    <!-- Scene actions -->
+    <string name="scene_action_tt">Временная цель</string>
+    <string name="scene_action_profile">Профиль</string>
+    <string name="scene_action_smb_on">SMB ВКЛ</string>
+    <string name="scene_action_smb_off">SMB ВЫКЛ</string>
+    <string name="scene_action_running_mode">Режим работы</string>
+    <string name="scene_action_careportal">Записи</string>
+    <string name="scene_action_count">Количество действий</string>
 </resources>
