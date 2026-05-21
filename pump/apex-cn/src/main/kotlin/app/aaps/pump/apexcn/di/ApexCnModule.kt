@@ -20,6 +20,6 @@ abstract class ApexCnModule {
 	@Binds
 	@PumpDriver
 	@IntoMap
-	@IntKey(1040)
+	@IntKey(1150)
 	abstract fun bindApexCnPumpPlugin(plugin: ApexCnPumpPlugin): PluginBase
 }

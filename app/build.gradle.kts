@@ -182,8 +182,7 @@ dependencies {
     implementation(project(":plugins:configuration"))
     implementation(project(":plugins:constraints"))
     implementation(project(":plugins:main"))
-    // TODO: period-calendar has KSP errors (missing PeriodCalendar interface)
-    // implementation(project(":plugins:period-calendar"))
+    implementation(project(":plugins:period-calendar"))
     implementation(project(":plugins:sensitivity"))
     implementation(project(":plugins:smoothing"))
     implementation(project(":plugins:source"))
@@ -196,7 +195,7 @@ dependencies {
 
     // Pump drivers — only for full + pumpcontrol flavors
     val pumpDependencies = listOf(
-        // ":pump:apex",  // TODO: Has dependency issues, focus on apex-cn
+        ":pump:apex",
         ":pump:apex-cn",
         ":pump:combov2",
         ":pump:dana",
