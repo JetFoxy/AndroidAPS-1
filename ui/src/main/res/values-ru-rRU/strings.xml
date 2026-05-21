@@ -89,6 +89,17 @@
     <string name="overview_edit_quickwizard_button_text">Текст на кнопке</string>
     <string name="overview_edit_quickwizard_use_positive_iob_only">Только положительный активный инсулин IOB</string>
     <string name="overview_edit_quickwizard_superbolus">Суперболюс</string>
+    <!-- Wizard Dialog -->
+    <string name="wizard_carbs_type_bread_desc">100%% углеводов быстрого усвоения, без медленных углеводов</string>
+    <string name="wizard_carbs_type_desc">Углеводы уменьшены на %1$d%%, добавлены eCarbs %2$d%% отложены на %3$d мин из %4$dч</string>
+    <string name="wizard_include_info">Нажмите для включения/исключения из расчета:\n• ГК — гликемия (ВКЛЮЧЕНО с начала)\n• ВЦ — временная цель (ВКЛЮЧЕНО с начала)\n• Тренд — тренд гликемии (запомнено последнее состояние)\n• IOB — активный инсулин (ВКЛЮЧЕНО с начала)\n• COB — активные углеводы (запомнено последнее состояние)</string>
+    <string name="quick_wizard_mode_wizard">Помощник</string>
+    <string name="quick_wizard_mode_insulin">Инсулин</string>
+    <string name="quick_wizard_mode_carbs">Углеводы</string>
+    <string name="wizard_no_insulin_required">Инсулин не требуется</string>
+    <string name="quick_launch_category_quick_wizard">Быстрые предложения помощника</string>
+    <string name="quick_launch_no_quick_wizard">Добавьте записи быстрого помощника для их использования здесь</string>
+    <string name="use_temp_target">Использовать временную цель</string>
     <!--    History browser-->
     <string name="additional_ecarbs">Добавить eCarbs</string>
     <string name="confirm_treatment">Подтвердите терапию</string>
