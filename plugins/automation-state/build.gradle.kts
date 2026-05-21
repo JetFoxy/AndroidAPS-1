@@ -9,9 +9,6 @@ plugins {
 
 android {
     namespace = "app.aaps.plugins.automationstate"
-    buildFeatures {
-        compose = true
-    }
 }
 
 dependencies {
