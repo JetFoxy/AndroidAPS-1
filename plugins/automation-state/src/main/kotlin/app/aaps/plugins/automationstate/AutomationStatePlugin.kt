@@ -2,22 +2,27 @@ package app.aaps.plugins.automationstate
 
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.logging.AAPSLogger
-import app.aaps.core.interfaces.plugin.PluginBase
+import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.keys.Preferences
+import app.aaps.plugins.automationstate.compose.AutomationStateComposeContent
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class AutomationStatePlugin @Inject constructor(
     aapsLogger: AAPSLogger,
-    rh: ResourceHelper
-) : PluginBase(
+    rh: ResourceHelper,
+    preferences: Preferences
+) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.GENERAL)
+        .composeContent { AutomationStateComposeContent() }
         .pluginName(R.string.automation_states)
         .shortName(R.string.automation_states_short)
         .description(R.string.description_automation_states)
         .enableByDefault(true),
-    aapsLogger, rh
+    ownPreferences = emptyList(),
+    aapsLogger, rh, preferences
 ) 
