@@ -537,6 +537,7 @@ class ApexPumpPlugin @Inject constructor(
         titleResId = R.string.apex_plugin_name,
         items = listOf(
             ApexStringKey.SerialNumber,
+            ApexStringKey.AlarmSoundLength,
             ApexDoubleKey.MaxBasal,
             ApexDoubleKey.MaxBolus,
             ApexBooleanKey.LogInsulinChange,
