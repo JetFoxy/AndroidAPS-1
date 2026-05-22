@@ -357,6 +357,21 @@ open class DatabaseModule {
             // Drop extra index created by beta-3.4.2.2-apex migration31to32 when upgrading from that branch.
             // The 4.0 AutoIsfValues entity only declares index on timestamp, not id.
             db.execSQL("DROP INDEX IF EXISTS `index_autoIsfValues_id`")
+            // Add carbInsulin column if missing — beta-3.4.2.2-apex users skip migration31to32 (already at v32)
+            // which normally adds this column. Column may already exist on clean 4.0 installs, so check first.
+            val cursor = db.query("PRAGMA table_info($TABLE_TOTAL_DAILY_DOSES)")
+            var hasCarbInsulin = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(cursor.getColumnIndex("name")) == "carbInsulin") {
+                    hasCarbInsulin = true
+                    break
+                }
+            }
+            cursor.close()
+            if (!hasCarbInsulin) {
+                db.execSQL("DELETE FROM `$TABLE_TOTAL_DAILY_DOSES`")
+                db.execSQL("ALTER TABLE `$TABLE_TOTAL_DAILY_DOSES` ADD COLUMN `carbInsulin` REAL NOT NULL DEFAULT 0")
+            }
             dropCustomIndexes(db)
         }
     }
