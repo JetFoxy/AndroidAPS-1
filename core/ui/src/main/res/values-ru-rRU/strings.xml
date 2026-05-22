@@ -624,4 +624,26 @@
     <string name="concentration_disable_blocked">Невозможно отключить поддержку концентрации пока существуют инсулины отличные от U100. Удалите все конфигурации инсулина отличного от U100 и переключитесь на профиль U100.</string>
     <string name="simple_mode_blocked_by_concentration">Невозможно включить простой режим при использовании инсулина отличного от U100. Сначала переключитесь на инсулин U100.</string>
     <string name="uel_change_insulin_concentration">ИЗМЕНИТЬ КОНЦЕНТРАЦИЮ ИНСУЛИНА</string>
+    <string name="treatments">Назначения</string>
+    <string name="treatments_history">История назначений</string>
+    <string name="treatments_desc">Просмотр и управление историей назначений</string>
+    <string name="manage">Управление</string>
+    <string name="profile_management">Профиль</string>
+    <string name="pump_management">Помпа</string>
+    <string name="insulin_management">Инсулин</string>
+    <string name="food_management">Еда</string>
+    <string name="quickwizard_managemnt">Быстрый ассистент</string>
+    <string name="database_management">База данных</string>
+    <string name="file_management">Управление файлами</string>
+    <string name="scene_management">Сцены</string>
+    <string name="scene_management_desc">Создавать, редактировать и управлять сценами</string>
+    <string name="temp_target_management">Временная цель</string>
+    <string name="manage_insulin_desc">Управление и активация конфигураций инсулина</string>
+    <string name="manage_profile_desc">Управление и активация профилей</string>
+    <string name="manage_temp_target_desc">Управление и установка временных целей</string>
+    <string name="manage_temp_basal_desc">Начать временный базал</string>
+    <string name="manage_extended_bolus_desc">Начать подачу пролонгированного болюса</string>
+    <string name="manage_site_rotation_desc">Отслеживание и ротация мест установки инфузионного набора</string>
+    <string name="manage_quickwizard_desc">Управление предустановками быстрого ассистента</string>
+    <string name="manage_food_desc">Управление записями базы данных продуктов</string>
 </resources>
