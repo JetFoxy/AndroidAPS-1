@@ -284,6 +284,13 @@ class ApexBluetooth @Inject constructor(
                     _status = Status.DISCONNECTED
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnected (status=$status)")
 
+                    // Status 147 (0x93) typically means device already connected elsewhere.
+                    // Clear stored BT address to force rediscovery.
+                    if (status == 147 && preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) {
+                        aapsLogger.warn(LTag.PUMPBTCOMM, "Device already connected elsewhere (status 147). Clearing stored BT address and will rediscover pump.")
+                        preferences.put(ApexStringKey.BluetoothAddress, "")
+                    }
+
                     synchronized (connectionLock) { closeGatt() }
                     Thread { callback?.onDisconnect() }.start()
                 }
