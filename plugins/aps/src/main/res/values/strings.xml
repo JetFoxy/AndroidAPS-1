@@ -114,4 +114,32 @@
     <string name="autoISF_settings_title">AutoISF settings</string>
     <string name="smb_delivery_settings_title">SMB delivery settings</string>
 
+    <!--    DynamicCR & DynamicISF -->
+    <string name="use_dynamic_carb_ratio_title">Enable dynamic carb ratio</string>
+    <string name="use_dynamic_carb_ratio_summary">Dynamically adjust carb ratio based on current glucose level using logarithmic or sigmoid formula</string>
+    <string name="dynamic_cr_adjustment_factor_title">Dynamic CR adjustment factor</string>
+    <string name="dynamic_cr_adjustment_factor_summary" formatted="false">Controls the aggressiveness of carb ratio adjustment based on glucose deviation from target.\nDefault: 0.5 (range 0.0–2.0)</string>
+    <string name="dynamic_cr_formula_title">Dynamic CR formula</string>
+    <string name="dynamic_cr_formula_summary">Select formula: 0 = Logarithmic, 1 = Sigmoid</string>
+    <string name="use_dynamic_sensitivity_title">Enable dynamic sensitivity</string>
+    <string name="use_dynamic_sensitivity_summary">Configure algorithm to use dynamic sensitivity instead of profile values</string>
+    <string name="enable_smb_after_carbs">Enable SMB after carbs</string>
+    <string name="enable_smb_after_carbs_summary">Enable SMB for 6h after meals even without COB. Requires advanced glucose filtering in data source</string>
+    <string name="carbs_req_threshold">Minimum threshold for carb requirement reminder</string>
+    <string name="carbs_req_threshold_summary">Minimum grams to activate carb suggestion. Suggestions below this value will not trigger notifications</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_delivering">Delivering</string>
+    <string name="suspend">Suspend</string>
+    <string name="action_driver_error">Driver error</string>
+    <string name="action_getting_refills">Getting refills</string>
+    <string name="action_label">Label</string>
+    <string name="action_updating_settings_v">Updating settings</string>
+
+    <!--    DynamicISF -->
+    <string name="dynisf_settings_title">DynamicISF settings</string>
+    <string name="dynisf_use_profile_sens_summary">Use profile sensitivity instead of DynamicISF</string>
+    <string name="dynisf_velocity">Glucose velocity threshold</string>
+    <string name="dynisf_velocity_summary">Minimum glucose change rate to trigger ISF adjustment</string>
+    <string name="half_basal_exercise_target_summary" formatted="false">Half basal exercise target setting</string>
+
 </resources>
