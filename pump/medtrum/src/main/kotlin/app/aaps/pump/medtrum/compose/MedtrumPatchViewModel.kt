@@ -14,10 +14,9 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.profile.LocalProfileManager
 import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.pump.ble.ScannedDevice
-import app.aaps.core.interfaces.queue.Callback
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
@@ -71,7 +70,7 @@ class MedtrumPatchViewModel @Inject constructor(
     val medtrumPump: MedtrumPump,
     private val insulinManager: InsulinManager,
     private val profileFunction: ProfileFunction,
-    private val localProfileManager: LocalProfileManager,
+    private val profileRepository: ProfileRepository,
     private val preferences: Preferences,
     private val persistenceLayer: PersistenceLayer,
     private val bleTransport: MedtrumBleTransport
@@ -150,7 +149,7 @@ class MedtrumPatchViewModel @Inject constructor(
     private val _siteArrow = MutableStateFlow(TE.Arrow.NONE)
     override val siteArrow: StateFlow<TE.Arrow> = _siteArrow.asStateFlow()
 
-    private var siteRotationEntriesCache: List<TE> = emptyList()
+    private val _siteRotationEntries = MutableStateFlow<List<TE>>(emptyList())
 
     // One-time events
     private val _events = MutableSharedFlow<PatchEvent>(extraBufferCapacity = 5)
@@ -359,7 +358,7 @@ class MedtrumPatchViewModel @Inject constructor(
         _canGoBack.value = true
         _siteLocation.value = TE.Location.NONE
         _siteArrow.value = TE.Arrow.NONE
-        siteRotationEntriesCache = emptyList()
+        _siteRotationEntries.value = emptyList()
         _scannedDevices.value = emptyList()
         scanJob?.cancel()
         scanJob = null
@@ -447,16 +446,15 @@ class MedtrumPatchViewModel @Inject constructor(
             SystemClock.sleep(1000)
             medtrumPump.pumpState = MedtrumPumpState.STOPPED
         } else {
-            commandQueue.deactivate(object : Callback() {
-                override fun run() {
-                    if (this.result.success) {
-                        // Do nothing, state change will handle this
-                    } else {
-                        aapsLogger.info(LTag.PUMP, "deactivatePatch: failure!")
-                        updateSetupStep(SetupStep.ERROR)
-                    }
+            scope.launch {
+                val result = commandQueue.deactivate()
+                if (result.success) {
+                    // Do nothing, state change will handle this
+                } else {
+                    aapsLogger.info(LTag.PUMP, "deactivatePatch: failure!")
+                    updateSetupStep(SetupStep.ERROR)
                 }
-            })
+            }
         }
     }
 
@@ -490,13 +488,15 @@ class MedtrumPatchViewModel @Inject constructor(
 
     // region ProfileGateStepHost
 
-    /** Load profile names from LocalProfile store and pre-select the current one (if any). */
-    private fun loadAvailableProfiles() {
-        val names = localProfileManager.profiles.map { it.name }
+    /** Load profile names from LocalProfile store and pre-select the active profile (if any). */
+    private suspend fun loadAvailableProfiles() {
+        val names = profileRepository.profiles.value.map { it.name }
         _availableProfiles.value = names
         if (_selectedProfile.value !in names) {
-            val currentIndex = localProfileManager.currentProfileIndex
-            _selectedProfile.value = names.getOrNull(currentIndex) ?: names.firstOrNull()
+            // Default to the active profile — getOriginalProfileName() returns the clean
+            // name without %/timeshift decoration (matches names from the profile store).
+            val activeName = profileFunction.getOriginalProfileName()
+            _selectedProfile.value = activeName.takeIf { it in names } ?: names.firstOrNull()
         }
     }
 
@@ -506,7 +506,7 @@ class MedtrumPatchViewModel @Inject constructor(
 
     override fun activateSelectedProfile() {
         val name = _selectedProfile.value ?: return
-        val store = localProfileManager.profile ?: return
+        val store = profileRepository.profile.value ?: return
         val iCfg = insulinManager.insulins.firstOrNull() ?: return
         scope.launch {
             val result = profileFunction.createProfileSwitch(
@@ -600,11 +600,11 @@ class MedtrumPatchViewModel @Inject constructor(
     override fun bodyType(): BodyType =
         BodyType.fromPref(preferences.get(IntKey.SiteRotationUserProfile))
 
-    override fun siteRotationEntries(): List<TE> = siteRotationEntriesCache
+    override fun siteRotationEntries(): List<TE> = _siteRotationEntries.value
 
     private fun loadSiteRotationEntries() {
         scope.launch {
-            siteRotationEntriesCache = persistenceLayer.getTherapyEventDataFromTime(
+            _siteRotationEntries.value = persistenceLayer.getTherapyEventDataFromTime(
                 System.currentTimeMillis() - T.days(45).msecs(), false
             ).filter { it.type == TE.Type.CANNULA_CHANGE || it.type == TE.Type.SENSOR_CHANGE }
         }
