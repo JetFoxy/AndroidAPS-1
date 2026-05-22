@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 object Versions {
 
     const val appVersion = "4.0.0-dev"
-    const val versionCode = 1500
+    const val versionCode = 2000
 
     const val compileSdk = 36
     const val minSdk = 31

@@ -512,6 +512,13 @@ private fun seriesShortNameId(type: SeriesType): Int = when (type) {
     SeriesType.STEPS           -> app.aaps.core.ui.R.string.steps_shortname
     SeriesType.ACTIVITY        -> app.aaps.core.ui.R.string.activity_shortname
     SeriesType.PREDICTIONS     -> app.aaps.core.ui.R.string.predictions_shortname
+    SeriesType.ACCE_ISF        -> app.aaps.core.ui.R.string.acceIsf_shortname
+    SeriesType.BG_ISF          -> app.aaps.core.ui.R.string.bgIsf_shortname
+    SeriesType.PP_ISF          -> app.aaps.core.ui.R.string.ppIsf_shortname
+    SeriesType.DRIFT_ISF       -> app.aaps.core.ui.R.string.driftIsf_shortname
+    SeriesType.DURA_ISF        -> app.aaps.core.ui.R.string.duraIsf_shortname
+    SeriesType.FINAL_ISF       -> app.aaps.core.ui.R.string.finalIsf_shortname
+    SeriesType.IOB_TH_EFFECTIVE -> app.aaps.core.ui.R.string.iobThEffective_shortname
 }
 
 // =========================================================================

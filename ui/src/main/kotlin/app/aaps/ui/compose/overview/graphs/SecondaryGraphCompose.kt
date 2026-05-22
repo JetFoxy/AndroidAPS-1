@@ -117,6 +117,13 @@ fun SecondaryGraphCompose(
     val devSlopeData = if (primaryType == SeriesType.DEV_SLOPE) viewModel.devSlopeGraphFlow.collectAsStateWithLifecycle().value else null
     val hrData = if (primaryType == SeriesType.HEART_RATE) viewModel.heartRateGraphFlow.collectAsStateWithLifecycle().value else null
     val stepsData = if (primaryType == SeriesType.STEPS) viewModel.stepsGraphFlow.collectAsStateWithLifecycle().value else null
+    val acceIsfData = if (primaryType == SeriesType.ACCE_ISF) viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val bgIsfData = if (primaryType == SeriesType.BG_ISF) viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val ppIsfData = if (primaryType == SeriesType.PP_ISF) viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val driftIsfData = if (primaryType == SeriesType.DRIFT_ISF) viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val duraIsfData = if (primaryType == SeriesType.DURA_ISF) viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val finalIsfData = if (primaryType == SeriesType.FINAL_ISF) viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val iobThEffectiveData = if (primaryType == SeriesType.IOB_TH_EFFECTIVE) viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value else null
     // Activity data: either as primary series OR as overlay (on IOB graph)
     val needsActivity = primaryType == SeriesType.ACTIVITY || (activityOverlay && hasIob)
     val activityData = if (needsActivity) viewModel.activityGraphFlow.collectAsStateWithLifecycle().value else null
@@ -141,6 +148,13 @@ fun SecondaryGraphCompose(
         SeriesType.DEV_SLOPE       -> viewModel.devSlopeGraphFlow.collectAsStateWithLifecycle().value.dsMax
         SeriesType.HEART_RATE      -> viewModel.heartRateGraphFlow.collectAsStateWithLifecycle().value.heartRates
         SeriesType.STEPS           -> viewModel.stepsGraphFlow.collectAsStateWithLifecycle().value.steps
+        SeriesType.ACCE_ISF        -> viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value.acceIsf
+        SeriesType.BG_ISF          -> viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value.bgIsf
+        SeriesType.PP_ISF          -> viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value.ppIsf
+        SeriesType.DRIFT_ISF       -> viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value.driftIsf
+        SeriesType.DURA_ISF        -> viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value.duraIsf
+        SeriesType.FINAL_ISF       -> viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value.finalIsf
+        SeriesType.IOB_TH_EFFECTIVE -> viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value.iobThEffective
         SeriesType.ACTIVITY        -> viewModel.activityGraphFlow.collectAsStateWithLifecycle().value.activity
         SeriesType.PREDICTIONS     -> emptyList() // UI-only overlay flag, not a secondary series
         null                       -> emptyList()
@@ -158,7 +172,8 @@ fun SecondaryGraphCompose(
 
     // Simple line series processing (excludes BASAL — it's a fixed flipped overlay on IOB)
     val processedSimpleSeries = remember(
-        stableTimeRange, absIobData, bgiData, ratioData, varSensData, devSlopeData, hrData, stepsData, activityData
+        stableTimeRange, absIobData, bgiData, ratioData, varSensData, devSlopeData, hrData, stepsData, activityData,
+        acceIsfData, bgIsfData, ppIsfData, driftIsfData, duraIsfData, finalIsfData, iobThEffectiveData
     ) {
         if (!hasRealTimeRange) return@remember emptyList()
         buildList {
@@ -187,6 +202,27 @@ fun SecondaryGraphCompose(
             }
             stepsData?.steps?.takeIf { it.isNotEmpty() }?.let {
                 add(SeriesType.STEPS to processPoints(it, minTimestamp, minX, maxX))
+            }
+            acceIsfData?.acceIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.ACCE_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            bgIsfData?.bgIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.BG_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            ppIsfData?.ppIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.PP_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            driftIsfData?.driftIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.DRIFT_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            duraIsfData?.duraIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.DURA_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            finalIsfData?.finalIsf?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.FINAL_ISF to processPoints(it, minTimestamp, minX, maxX))
+            }
+            iobThEffectiveData?.iobThEffective?.takeIf { it.isNotEmpty() }?.let {
+                add(SeriesType.IOB_TH_EFFECTIVE to processPoints(it, minTimestamp, minX, maxX))
             }
             if (primaryType == SeriesType.ACTIVITY) {
                 activityData?.let {
@@ -767,7 +803,14 @@ data class SeriesColors(
     val devSlope: Color,
     val heartRate: Color,
     val steps: Color,
-    val activity: Color
+    val activity: Color,
+    val acceIsf: Color,
+    val bgIsf: Color,
+    val ppIsf: Color,
+    val driftIsf: Color,
+    val duraIsf: Color,
+    val finalIsf: Color,
+    val iobThEffective: Color
 ) {
 
     fun colorFor(type: SeriesType): Color = when (type) {
@@ -782,6 +825,13 @@ data class SeriesColors(
         SeriesType.HEART_RATE      -> heartRate
         SeriesType.STEPS           -> steps
         SeriesType.ACTIVITY        -> activity
+        SeriesType.ACCE_ISF        -> acceIsf
+        SeriesType.BG_ISF          -> bgIsf
+        SeriesType.PP_ISF          -> ppIsf
+        SeriesType.DRIFT_ISF       -> driftIsf
+        SeriesType.DURA_ISF        -> duraIsf
+        SeriesType.FINAL_ISF       -> finalIsf
+        SeriesType.IOB_TH_EFFECTIVE -> iobThEffective
         SeriesType.PREDICTIONS     -> activity // unused — PREDICTIONS is a BG overlay flag, not a secondary series
     }
 }
@@ -803,7 +853,14 @@ fun rememberSeriesColors(): SeriesColors {
             devSlope = Color(0xFFFFFF00),            // yellow (matches @color/devSlopePos)
             heartRate = Color(0xFFFFFF66),           // pale yellow (matches @color/heartRate #FFFFFF66)
             steps = Color(0xFF66FFB8),              // mint green (matches @color/steps)
-            activity = Color(0xFFD3F166)            // lime green (matches @color/activity)
+            activity = Color(0xFFD3F166),            // lime green (matches @color/activity)
+            acceIsf = Color(0xFFFF6B6B),             // red/coral for accelerometer ISF
+            bgIsf = Color(0xFF4ECDC4),              // teal for BG ISF
+            ppIsf = Color(0xFFFFBE5F),              // gold for post-prandial ISF
+            driftIsf = Color(0xFFB19CD9),           // lavender for drift ISF
+            duraIsf = Color(0xFFFFB6C1),            // light pink for duration ISF
+            finalIsf = Color(0xFF7FDBF7),           // light blue for final ISF
+            iobThEffective = Color(0xFFFFA500)      // orange for IOB threshold effective
         )
     }
 }
