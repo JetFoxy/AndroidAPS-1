@@ -357,9 +357,15 @@ open class DatabaseModule {
             // Drop extra index created by beta-3.4.2.2-apex migration31to32 when upgrading from that branch.
             // The 4.0 AutoIsfValues entity only declares index on timestamp, not id.
             db.execSQL("DROP INDEX IF EXISTS `index_autoIsfValues_id`")
+            dropCustomIndexes(db)
+        }
+    }
+
+    internal val migration36to37 = object : Migration(36, 37) {
+        override fun migrate(db: SupportSQLiteDatabase) {
             // Add carbInsulin column if missing — beta-3.4.2.2-apex users skip migration31to32 (already at v32)
             // which normally adds this column. Column may already exist on clean 4.0 installs, so check first.
-            val cursor = db.query("PRAGMA table_info($TABLE_TOTAL_DAILY_DOSES)")
+            val cursor = db.query("PRAGMA table_info(`$TABLE_TOTAL_DAILY_DOSES`)")
             var hasCarbInsulin = false
             while (cursor.moveToNext()) {
                 if (cursor.getString(cursor.getColumnIndex("name")) == "carbInsulin") {
@@ -378,5 +384,5 @@ open class DatabaseModule {
 
     /** List of all migrations for easy reply in tests. */
     @VisibleForTesting
-    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36)
+    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37)
 }
