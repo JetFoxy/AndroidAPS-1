@@ -2471,11 +2471,11 @@ class PersistenceLayerImpl @Inject constructor(
     }
 
     override suspend fun getApsResultCloseTo(timestamp: Long): APSResult? = withContext(Dispatchers.IO) {
-        repository.getApsResultCloseTo(timestamp)?.fromDb(apsResultProvider)
+        try { repository.getApsResultCloseTo(timestamp)?.fromDb(apsResultProvider) } catch (_: Exception) { null }
     }
 
     override suspend fun getApsResults(start: Long, end: Long): List<APSResult> = withContext(Dispatchers.IO) {
-        repository.getApsResults(start, end).map { it.fromDb(apsResultProvider) }
+        repository.getApsResults(start, end).mapNotNull { try { it.fromDb(apsResultProvider) } catch (_: Exception) { null } }
     }
 
     private val nonFiniteFieldRegex = Regex("(\\w+)=(NaN|Infinity|-Infinity)\\b")
