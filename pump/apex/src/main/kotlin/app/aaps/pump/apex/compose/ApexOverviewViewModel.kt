@@ -42,12 +42,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -127,12 +129,16 @@ class ApexOverviewViewModel @Inject constructor(
     }
 
     fun onRefreshClick() {
-        commandQueue.readStatus("ApexViewModel-manualRefresh", null)
+        GlobalScope.launch {
+            commandQueue.readStatus("ApexViewModel-manualRefresh")
+        }
     }
 
     fun onCancelBolusClick() {
         uel.log(Action.CANCEL_BOLUS, Sources.Pump)
-        commandQueue.cancelAllBoluses(null)
+        GlobalScope.launch {
+            commandQueue.cancelAllBoluses(null)
+        }
     }
 
     private fun buildInitialState(): PumpOverviewUiState = buildUiState(

@@ -113,7 +113,7 @@ class ApexPumpPlugin @Inject constructor(
     }
 
 
-    override fun onStart() {
+    override suspend fun onStart() {
         super.onStart()
         aapsLogger.debug(LTag.PUMP, "Starting APEX plugin")
         context.bindService(Intent(context, ApexService::class.java), connection, Context.BIND_AUTO_CREATE)
@@ -144,7 +144,7 @@ class ApexPumpPlugin @Inject constructor(
         // Profile change handling will be done through pump service
     }
 
-    override fun onStop() {
+    override suspend fun onStop() {
         aapsLogger.debug(LTag.PUMP, "Stopping APEX plugin")
         service?.disconnect()
         context.unbindService(connection)
@@ -250,8 +250,7 @@ class ApexPumpPlugin @Inject constructor(
         pumpDescription.basalMaximumRate = pump.maxBasal
     }
 
-    @Synchronized
-    override fun loadTDDs(): PumpEnactResult {
+    override suspend fun loadTDDs(): PumpEnactResult {
         val ret = pumpEnactResultProvider.get()
         if (!isInitialized() || !isConnected()) {
             return ret.apply {
@@ -268,15 +267,13 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun getPumpStatus(reason: String) {
+    override suspend fun getPumpStatus(reason: String) {
         if (!isInitialized() || !isConnected()) return
         aapsLogger.debug(LTag.PUMP, "Requested pump status cause of $reason")
         if (!service!!.getStatus("ApexPumpPlugin-getPumpStatus")) return
     }
 
-    @Synchronized
-    override fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
+    override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
         val ret = pumpEnactResultProvider.get()
         if (!isInitialized() || !isConnected()) {
             return ret.apply {
@@ -314,7 +311,6 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
     override fun isThisProfileSet(profile: PumpProfile): Boolean {
         if (!isInitialized() || !isConnected()) return true
 
@@ -347,7 +343,7 @@ class ApexPumpPlugin @Inject constructor(
         return true
     }
 
-    override fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
+    override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
         // Insulin value must be greater than 0
         require(detailedBolusInfo.carbs == 0.0) { detailedBolusInfo.toString() }
         require(detailedBolusInfo.insulin > 0) { detailedBolusInfo.toString() }
@@ -408,14 +404,12 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
     override fun stopBolusDelivering() {
         if (!isInitialized() || !isConnected()) return
         service!!.cancelBolus("ApexPumpPlugin-stopBolusDelivering")
     }
 
-    @Synchronized
-    override fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+    override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
         val pumpEnactResult = pumpEnactResultProvider.get()
         val rate = absoluteRate
         val duration = durationInMinutes - durationInMinutes % 15
@@ -463,8 +457,7 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+    override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
         return pumpEnactResultProvider.get().apply {
             success = false
             enacted = false
@@ -472,8 +465,7 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
+    override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
         val pumpEnactResult = pumpEnactResultProvider.get()
         if (!isInitialized() || !isConnected()) {
             return pumpEnactResult.apply {
@@ -506,8 +498,7 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
         // Not yet supported
         return pumpEnactResultProvider.get().apply {
             success = false
@@ -516,8 +507,7 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun cancelExtendedBolus(): PumpEnactResult {
+    override suspend fun cancelExtendedBolus(): PumpEnactResult {
         // Not yet supported
         return pumpEnactResultProvider.get().apply {
             success = false
@@ -526,8 +516,7 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
-    @Synchronized
-    override fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) {
+    override suspend fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) {
         if (!isInitialized() || !isConnected()) return
         service!!.syncDateTime("ApexService-timezoneOrDSTChanged")
     }

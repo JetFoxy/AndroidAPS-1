@@ -80,7 +80,7 @@ class ApexCnPumpPlugin @Inject constructor(
 		}
 	}
 
-	override fun onStart() {
+	override suspend fun onStart() {
 		super.onStart()
 		aapsLogger.debug(LTag.PUMP, "ApexCnPumpPlugin started")
 
@@ -94,7 +94,7 @@ class ApexCnPumpPlugin @Inject constructor(
 			.subscribe({ disconnect("App exit") }, fabricPrivacy::logException)
 	}
 
-	override fun onStop() {
+	override suspend fun onStop() {
 		aapsLogger.debug(LTag.PUMP, "ApexCnPumpPlugin stopped")
 		try {
 			context.unbindService(serviceConnection)
@@ -121,12 +121,12 @@ class ApexCnPumpPlugin @Inject constructor(
 		service?.disconnect()
 	}
 
-	override fun getPumpStatus(reason: String) {
+	override suspend fun getPumpStatus(reason: String) {
 		aapsLogger.debug(LTag.PUMP, "Get pump status: $reason")
 		service?.requestMainInfo()
 	}
 
-	override fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
+	override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
 		val result = pumpEnactResultProvider.get()
 		aapsLogger.debug(LTag.PUMP, "Bolus: ${detailedBolusInfo.insulin} units")
 		service?.bolus(detailedBolusInfo.insulin, detailedBolusInfo.timestamp)
@@ -137,18 +137,18 @@ class ApexCnPumpPlugin @Inject constructor(
 		aapsLogger.debug(LTag.PUMP, "Stop bolus delivering")
 	}
 
-	override fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+	override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
 		val result = pumpEnactResultProvider.get()
 		aapsLogger.debug(LTag.PUMP, "Set temp basal: $absoluteRate units/h for $durationInMinutes min")
 		service?.setTempBasal(absoluteRate, durationInMinutes)
 		return result.success(true)
 	}
 
-	override fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+	override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 
-	override fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+	override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 
@@ -158,7 +158,7 @@ class ApexCnPumpPlugin @Inject constructor(
 
 	override fun serialNumber() = pump.serialNumber
 
-	override fun loadTDDs(): PumpEnactResult {
+	override suspend fun loadTDDs(): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 
@@ -193,7 +193,7 @@ class ApexCnPumpPlugin @Inject constructor(
 
 	override fun isConnected() = service != null
 
-	override fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
+	override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 
@@ -201,11 +201,11 @@ class ApexCnPumpPlugin @Inject constructor(
 		return false
 	}
 
-	override fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
+	override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 
-	override fun cancelExtendedBolus(): PumpEnactResult {
+	override suspend fun cancelExtendedBolus(): PumpEnactResult {
 		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
 	}
 }

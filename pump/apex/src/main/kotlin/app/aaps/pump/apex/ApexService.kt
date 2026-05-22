@@ -1117,7 +1117,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 rh.gs(R.string.notification_pump_is_suspended),
                 level = if (pump.isBolusing) NotificationLevel.URGENT else NotificationLevel.NORMAL
             )
-            commandQueue.loadEvents(null)
+            // loadEvents is now suspend, so schedule it in viewModelScope or GlobalScope
+            GlobalScope.launch {
+                commandQueue.loadEvents()
+            }
             return
         } else {
             notificationManager.dismiss(NotificationId.PUMP_SUSPENDED)

@@ -142,14 +142,13 @@ class ApexBluetooth @Inject constructor(
         }
 
         aapsLogger.debug(LTag.PUMPBTCOMM, "Connect")
-        if (preferences.get(ApexStringKey.SerialNumber).isEmpty()) return
         if (checkBT()) return
         _status = Status.CONNECTING
         connectionId++
         if (preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) return reconnect()
 
         aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started")
-        bluetoothAdapter.bluetoothLeScanner.startScan(scanFilters(), scanSettings, scanCallback)
+        bluetoothAdapter.bluetoothLeScanner.startScan(genericScanFilters(), scanSettings, scanCallback)
     }
 
     @SuppressLint("MissingPermission")
@@ -412,6 +411,17 @@ class ApexBluetooth @Inject constructor(
             aapsLogger.debug(LTag.PUMPBTCOMM, "Found device ${result.device.name}")
             stopScan()
             preferences.put(ApexStringKey.BluetoothAddress, result.device.address)
+            // Extract serial number from device name if not already set
+            if (preferences.get(ApexStringKey.SerialNumber).isEmpty()) {
+                val deviceName = result.device.name ?: ""
+                if (deviceName.startsWith("APEX")) {
+                    val serial = deviceName.substring(4)
+                    if (serial.isNotEmpty()) {
+                        preferences.put(ApexStringKey.SerialNumber, serial)
+                        aapsLogger.debug(LTag.PUMPBTCOMM, "Extracted serial number from device name: $serial")
+                    }
+                }
+            }
             reconnect()
         }
 
@@ -431,6 +441,15 @@ class ApexBluetooth @Inject constructor(
         ScanFilter.Builder()
             .setDeviceName("APEX${preferences.get(ApexStringKey.SerialNumber)}")
             .build(),
+        ScanFilter.Builder()
+            .setServiceUuid(READ_SERVICE)
+            .build(),
+        ScanFilter.Builder()
+            .setServiceUuid(WRITE_SERVICE)
+            .build(),
+    )
+
+    private fun genericScanFilters() = listOf(
         ScanFilter.Builder()
             .setServiceUuid(READ_SERVICE)
             .build(),
