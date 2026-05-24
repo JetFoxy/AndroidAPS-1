@@ -31,10 +31,8 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
-import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.events.EventAppExit
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
@@ -80,7 +78,6 @@ class ApexPumpPlugin @Inject constructor(
     val dateUtil: DateUtil,
     val pump: ApexPump,
     val config: Config,
-    val profileFunction: ProfileFunction,
     private val constraintsChecker: ConstraintsChecker
 ): PumpPluginBase(
     pluginDescription = PluginDescription()
@@ -96,7 +93,6 @@ class ApexPumpPlugin @Inject constructor(
     private val disposable = CompositeDisposable()
 
     private var service: ApexService? = null
-    private var lastProfileSyncTime = 0L
     private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceDisconnected(name: ComponentName) {
             aapsLogger.debug(LTag.PUMP, "Service is disconnected")
@@ -121,27 +117,6 @@ class ApexPumpPlugin @Inject constructor(
             .toObservable(EventAppExit::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe({ context.unbindService(connection) }, fabricPrivacy::logException)
-        disposable += rxBus
-            .toObservable(EventApexPumpDataChanged::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ checkProfileAfterHeartbeat() }, fabricPrivacy::logException)
-    }
-
-    /**
-     * After each heartbeat, check if AAPS thinks a profile change is pending but hasn't been
-     * applied yet. This handles the case where a temporary profile switch (with a finite duration)
-     * expires — AAPS does not fire EventProfileSwitchChanged on expiry, so without this check
-     * the pump keeps delivering at the modified (e.g. 120%) rates indefinitely.
-     *
-     * We use profileFunction.isProfileChangePending() rather than comparing pump rates directly,
-     * because getProfile() returns the EffectiveProfileSwitch (still 120% in DB even after expiry),
-     * while isProfileChangePending() compares the BASE ProfileSwitch (100%) vs EPS (120%) and
-     * correctly detects the mismatch after expiry.
-     *
-     * Debounced to prevent rapid successive profile update attempts which the pump may reject.
-     */
-    private fun checkProfileAfterHeartbeat() {
-        // Profile change handling will be done through pump service
     }
 
     override suspend fun onStop() {
