@@ -382,7 +382,20 @@ open class DatabaseModule {
         }
     }
 
+    internal val migration37to38 = object : Migration(37, 38) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Remove ~100 duplicate "Database migration to v33" TherapyEvent notes created during
+            // crash-restart loop when upgrading from beta-3.4.2.2-apex. Mark invalid so NSClient
+            // pushes deletions to Nightscout on next sync.
+            db.execSQL(
+                "UPDATE `$TABLE_THERAPY_EVENTS` SET `isValid` = 0, `version` = `version` + 1 " +
+                    "WHERE `note` LIKE 'Database migration to v33%' AND `isValid` = 1"
+            )
+            dropCustomIndexes(db)
+        }
+    }
+
     /** List of all migrations for easy reply in tests. */
     @VisibleForTesting
-    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37)
+    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38)
 }
