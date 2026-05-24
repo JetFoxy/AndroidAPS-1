@@ -4,6 +4,7 @@ import androidx.collection.LongSparseArray
 import androidx.collection.forEach
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
+import app.aaps.core.data.model.AIV
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.time.T
@@ -153,6 +154,16 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
     val normalTarget = Constants.NORMAL_TARGET_MGDL
     private val minutesClass; get() = if (preferences.get(IntKey.ApsMaxSmbFrequency) == 1) 6L else 30L  // ga-zelle: later get correct 1 min CGM flag from glucoseStatus ? ... or from apsResults?
+    private var autoIsfValues = AIV(
+        timestamp = 0L,
+        acceIsf = 1.0,
+        bgIsf = 1.0,
+        ppIsf = 1.0,
+        driftIsf = 1.0,
+        duraIsf = 1.0,
+        finalIsf = 1.0,
+        iobThEffective = 0.0
+    )
 
     override suspend fun onStart() {
         super.onStart()
@@ -511,6 +522,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             aapsLogger.debug(LTag.APS, "Result: $it")
             rxBus.send(EventAPSCalculationFinished())
         }
+        autoIsfValues.timestamp = now
+        persistenceLayer.insertOrUpdateAutoIsfValues(listOf(autoIsfValues))
 
         rxBus.send(EventOpenAPSUpdateGui())
     }
@@ -718,9 +731,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 sens_modified = true
             }
         }
+        autoIsfValues.acceIsf = acce_ISF
 
         val bg_ISF = 1 + interpolate(100 - bg_off)
         consoleError.add("bg_ISF adaptation is ${round(bg_ISF, 2)}")
+        autoIsfValues.bgIsf = bg_ISF
         var liftISF: Double
         var final_ISF: Double
         if (bg_ISF < 1.0) {
@@ -755,6 +770,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             }
         }
+        autoIsfValues.ppIsf = pp_ISF
 
         var dura_ISF = 1.0
         val weightISF: Double = dura_ISF_weight
@@ -776,6 +792,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 consoleError.add("dura_ISF adaptation is ${round(dura_ISF, 2)} because ISF ${round(sens, 1)} did not do it for ${round(dura05, 1)}m")
             }
         }
+        autoIsfValues.duraIsf = dura_ISF
         if (sens_modified) {
             liftISF = max(dura_ISF, max(bg_ISF, max(acce_ISF, pp_ISF)))
             if (acce_ISF < 1.0) {
@@ -887,6 +904,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         consoleError.add("----------------------------------")
         consoleError.add("end AutoISF")
         consoleError.add("----------------------------------")
+        autoIsfValues.finalIsf = finalISF
         return finalISF
     }
 
@@ -903,6 +921,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         } else {
             consoleLog.add("User setting iobTH=100% disables iobTH method")
         }
+        autoIsfValues.iobThEffective = if (useIobTh) iobThEffective else profile.max_iob
 
         if (!microBolusAllowed) {
             return "AAPS"                                                 // see message in enable_smb
