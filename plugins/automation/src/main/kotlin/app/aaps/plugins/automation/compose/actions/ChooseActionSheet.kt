@@ -39,6 +39,7 @@ import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
 import app.aaps.plugins.automation.actions.ActionSettingsExport
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
+import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionStopProcessing
 import app.aaps.plugins.automation.actions.ActionStopTempTarget
 
@@ -73,6 +74,7 @@ private fun actionCategoryOf(cls: Class<*>): ActionCategory = when (cls) {
     ActionCarePortalEvent::class.java -> ActionCategory.Alerts
 
     ActionSettingsExport::class.java -> ActionCategory.System
+    ActionSetAutomationState::class.java -> ActionCategory.Other
     else -> ActionCategory.Other
 }
 

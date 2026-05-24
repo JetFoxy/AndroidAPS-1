@@ -112,6 +112,11 @@
     <string name="triggerStepsCountLabel">Количество шагов</string>
     <string name="triggerStepsCountDesc">Количество шагов за %1$s минут %2$s %3$.0f</string>
     <string name="triggerStepsCountDropdownLabel">Продолжительность измерения</string>
+    <!--    Automation state -->
+    <string name="set_state">Установить состояние</string>
+    <string name="set_state_description">Установить состояние %1$s=%2$s</string>
+    <string name="state_name_label">Имя состояния</string>
+    <string name="state_value_label">Значение состояния</string>
     <!--    SMB mode-->
     <string name="changeSmbState">Включить/выключить SMB</string>
     <string name="changeSmbTo">Изменить SMB на %1$s</string>

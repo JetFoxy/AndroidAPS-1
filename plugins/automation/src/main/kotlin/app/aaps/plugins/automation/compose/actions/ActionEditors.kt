@@ -27,6 +27,7 @@ import app.aaps.plugins.automation.actions.ActionRunScene
 import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
 import app.aaps.plugins.automation.actions.ActionSettingsExport
+import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
 import app.aaps.plugins.automation.compose.elements.AutomationDropdown
 import app.aaps.plugins.automation.compose.elements.InputDropdownOnOffEditor
@@ -74,6 +75,7 @@ fun ActionEditor(
             is ActionRunScene             -> ActionRunSceneEditor(action, sceneOptions, onChange)
             is ActionEnableScene          -> ActionEnableSceneEditor(action, sceneOptions, onChange)
             is ActionDisableScene         -> ActionDisableSceneEditor(action, sceneOptions, onChange)
+            is ActionSetAutomationState  -> ActionSetAutomationStateEditor(action, onChange)
             else                          -> Text(action.javaClass.simpleName)
         }
     }
@@ -327,4 +329,25 @@ fun ActionDisableSceneEditor(a: ActionDisableScene, sceneOptions: List<Scene>, o
         sceneOptions = sceneOptions,
         onPicked = { a.scene.value = it; onChange() }
     )
+}
+
+@Composable
+fun ActionSetAutomationStateEditor(a: ActionSetAutomationState, onChange: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        AutomationDropdown(
+            value = a.inputStateName.value,
+            options = a.stateNames,
+            onValueChange = { name -> a.inputStateName.value = name; a.inputStateValue.value = ""; onChange() },
+            label = stringResource(R.string.state_name_label),
+            modifier = Modifier.fillMaxWidth()
+        )
+        AutomationDropdown(
+            value = a.inputStateValue.value,
+            options = a.getStateValues(a.inputStateName.value),
+            onValueChange = { a.inputStateValue.value = it; onChange() },
+            label = stringResource(R.string.state_value_label),
+            enabled = a.inputStateName.value.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

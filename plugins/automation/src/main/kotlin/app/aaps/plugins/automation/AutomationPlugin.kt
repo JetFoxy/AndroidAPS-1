@@ -44,6 +44,7 @@ import app.aaps.plugins.automation.actions.ActionProfileSwitch
 import app.aaps.plugins.automation.actions.ActionProfileSwitchPercent
 import app.aaps.plugins.automation.actions.ActionRunAutotune
 import app.aaps.plugins.automation.actions.ActionRunScene
+import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
 import app.aaps.plugins.automation.actions.ActionSettingsExport
@@ -444,7 +445,8 @@ class AutomationPlugin @Inject constructor(
             ActionSMBChange(injector),
             ActionRunScene(injector),
             ActionEnableScene(injector),
-            ActionDisableScene(injector)
+            ActionDisableScene(injector),
+            ActionSetAutomationState(injector)
         )
         if (config.isEngineeringMode() && config.isDev())
             actions.add(ActionRunAutotune(injector))
