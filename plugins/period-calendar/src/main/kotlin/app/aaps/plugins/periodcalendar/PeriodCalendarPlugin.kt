@@ -8,6 +8,7 @@ import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.ui.compose.icons.IcGenericIcon
 import app.aaps.plugins.periodcalendar.compose.PeriodCalendarComposeContent
+import app.aaps.plugins.periodcalendar.services.CycleCounterService
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +18,7 @@ class PeriodCalendarPlugin
     constructor(
         aapsLogger: AAPSLogger,
         rh: ResourceHelper,
+        private val cycleCounterService: CycleCounterService,
     ) : PluginBase(
             PluginDescription()
                 .mainType(PluginType.GENERAL)
@@ -29,4 +31,7 @@ class PeriodCalendarPlugin
             aapsLogger,
             rh,
         ),
-        PeriodCalendar
+        PeriodCalendar {
+
+    override fun getCycleDayText(): String = cycleCounterService.getFormattedDisplay()
+}
