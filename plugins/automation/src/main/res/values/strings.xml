@@ -153,8 +153,18 @@
     <!--    Automation state -->
     <string name="set_state">Set automation state</string>
     <string name="set_state_description">Set automation state %1$s=%2$s</string>
+    <string name="check_state_name">Check automation state</string>
+    <string name="check_state_description">Check automation state %1$s=%2$s</string>
     <string name="state_name_label">State name</string>
     <string name="state_value_label">State value</string>
+
+    <!--    Period Calendar triggers -->
+    <string name="cycle_day_trigger">Cycle Day</string>
+    <string name="cycle_day_trigger_desc">Cycle day = %1$d</string>
+    <string name="cycle_phase_trigger">Cycle Phase</string>
+    <string name="cycle_phase_trigger_desc">Phase = %1$s</string>
+    <string name="day_label">Day</string>
+    <string name="phase_label">Phase</string>
 
     <!--    SMB mode-->
     <string name="changeSmbState">Enable/disable SMB</string>

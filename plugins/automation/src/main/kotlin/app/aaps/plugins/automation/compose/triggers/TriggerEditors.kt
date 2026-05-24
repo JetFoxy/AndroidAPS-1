@@ -53,6 +53,9 @@ import app.aaps.plugins.automation.triggers.TriggerTempTarget
 import app.aaps.plugins.automation.triggers.TriggerTempTargetValue
 import app.aaps.plugins.automation.triggers.TriggerTime
 import app.aaps.plugins.automation.triggers.TriggerTimeRange
+import app.aaps.plugins.automation.triggers.TriggerAutomationState
+import app.aaps.plugins.automation.triggers.TriggerCycleDay
+import app.aaps.plugins.automation.triggers.TriggerCyclePhase
 import app.aaps.plugins.automation.triggers.TriggerWifiSsid
 import app.aaps.core.keys.R as KeysR
 
@@ -98,6 +101,9 @@ fun TriggerEditor(
             is TriggerWifiSsid           -> TriggerWifiSsidEditor(trigger, onChange)
             is TriggerBTDevice           -> TriggerBTDeviceEditor(trigger, bondedDevices, onChange)
             is TriggerLocation           -> TriggerLocationEditor(trigger, onChange, tick, showCurrentLocation, onUseCurrentLocation, onPickLocationFromMap)
+            is TriggerAutomationState    -> TriggerAutomationStateEditor(trigger, onChange)
+            is TriggerCycleDay           -> TriggerCycleDayEditor(trigger, onChange)
+            is TriggerCyclePhase         -> TriggerCyclePhaseEditor(trigger, onChange)
             is TriggerConnector          -> Text("Connector")
             else                         -> Text(trigger.javaClass.simpleName)
         }
@@ -570,5 +576,49 @@ fun TriggerLocationEditor(
     InputLocationModeEditor(
         value = t.modeSelected.value,
         onValueChange = { t.modeSelected.value = it; onChange() }
+    )
+}
+
+@Composable
+fun TriggerAutomationStateEditor(t: TriggerAutomationState, onChange: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        AutomationDropdown(
+            value = t.inputStateName.value,
+            options = t.stateNames,
+            onValueChange = { name -> t.inputStateName.value = name; t.inputStateValue.value = ""; onChange() },
+            label = stringResource(R.string.state_name_label),
+            modifier = Modifier.fillMaxWidth()
+        )
+        AutomationDropdown(
+            value = t.inputStateValue.value,
+            options = t.getStateValues(t.inputStateName.value),
+            onValueChange = { t.inputStateValue.value = it; onChange() },
+            label = stringResource(R.string.state_value_label),
+            enabled = t.inputStateName.value.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun TriggerCycleDayEditor(t: TriggerCycleDay, onChange: () -> Unit) {
+    NumberInputRow(
+        labelResId = R.string.day_label,
+        value = t.day.value.toDouble(),
+        onValueChange = { t.day.value = it.toInt(); onChange() },
+        valueRange = 1.0..99.0,
+        step = 1.0,
+        formatAsInt = true
+    )
+}
+
+@Composable
+fun TriggerCyclePhaseEditor(t: TriggerCyclePhase, onChange: () -> Unit) {
+    AutomationDropdown(
+        value = t.phaseLabel.value,
+        options = t.phaseLabels,
+        onValueChange = { t.phaseLabel.value = it; onChange() },
+        label = stringResource(R.string.phase_label),
+        modifier = Modifier.fillMaxWidth()
     )
 }

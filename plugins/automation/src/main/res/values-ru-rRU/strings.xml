@@ -115,8 +115,18 @@
     <!--    Automation state -->
     <string name="set_state">Установить состояние</string>
     <string name="set_state_description">Установить состояние %1$s=%2$s</string>
+    <string name="check_state_name">Проверить состояние автоматизации</string>
+    <string name="check_state_description">Проверить состояние автоматизации %1$s=%2$s</string>
     <string name="state_name_label">Имя состояния</string>
     <string name="state_value_label">Значение состояния</string>
+
+    <!--    Period Calendar triggers -->
+    <string name="cycle_day_trigger">День цикла</string>
+    <string name="cycle_day_trigger_desc">День %1$d</string>
+    <string name="cycle_phase_trigger">Фаза цикла</string>
+    <string name="cycle_phase_trigger_desc">Фаза: %1$s</string>
+    <string name="day_label">День цикла:</string>
+    <string name="phase_label">Фаза:</string>
     <!--    SMB mode-->
     <string name="changeSmbState">Включить/выключить SMB</string>
     <string name="changeSmbTo">Изменить SMB на %1$s</string>

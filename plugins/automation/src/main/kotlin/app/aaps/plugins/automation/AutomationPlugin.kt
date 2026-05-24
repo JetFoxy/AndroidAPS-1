@@ -59,7 +59,10 @@ import app.aaps.plugins.automation.events.EventLocationChange
 import app.aaps.plugins.automation.keys.AutomationStringKey
 import app.aaps.plugins.automation.services.LocationServiceHelper
 import app.aaps.plugins.automation.triggers.Trigger
+import app.aaps.plugins.automation.triggers.TriggerAutomationState
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
+import app.aaps.plugins.automation.triggers.TriggerCycleDay
+import app.aaps.plugins.automation.triggers.TriggerCyclePhase
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
 import app.aaps.plugins.automation.triggers.TriggerBg
 import app.aaps.plugins.automation.triggers.TriggerBolusAgo
@@ -494,6 +497,9 @@ class AutomationPlugin @Inject constructor(
         if (pump.model().supportBatteryLevel || erosBatteryLinkAvailable) {
             triggers.add(TriggerPumpBatteryLevel(injector))
         }
+        triggers.add(TriggerAutomationState(injector))
+        triggers.add(TriggerCycleDay(injector))
+        triggers.add(TriggerCyclePhase(injector))
 
         return triggers.toList()
     }
