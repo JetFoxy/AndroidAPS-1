@@ -645,4 +645,17 @@
     <string name="manage_site_rotation_desc">Отслеживание и ротация мест установки инфузионного набора</string>
     <string name="manage_quickwizard_desc">Управление предустановками быстрого ассистента</string>
     <string name="manage_food_desc">Управление записями базы данных продуктов</string>
+
+    <!-- Navigation items -->
+    <string name="nav_configuration">Конфигуратор</string>
+    <string name="nav_configuration_desc">Настройка конфигурации (CGM, помпа, ...) и включение функций</string>
+    <string name="nav_setupwizard">Мастер установки</string>
+    <string name="nav_setupwizard_desc">Пошаговая настройка AAPS</string>
+    <string name="nav_profile_helper">Помощник профиля</string>
+    <string name="nav_profile_helper_desc">Создание профиля на основе веса или TDD</string>
+    <string name="maintenance">Обслуживание</string>
+    <string name="device_maintenance">Обслуживание устройства</string>
+    <string name="description_maintenance">Предоставляет несколько функций обслуживания (например, отправка и удаление логов).</string>
+    <string name="config_builder">Конфигуратор</string>
+    <string name="maintenance_settings">Параметры обслуживания</string>
 </resources>

@@ -60,6 +60,7 @@ import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.R
+import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
@@ -95,6 +96,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
     private val tddCalculator: TddCalculator,
     private val bgQualityCheck: BgQualityCheck,
     private val notificationManager: NotificationManager,
+    private val dynamicCarbRatioCalculator: DynamicCarbRatioCalculator,
     private val determineBasalSMB: DetermineBasalSMB,
     private val profiler: Profiler,
     private val glucoseStatusCalculatorSMB: GlucoseStatusCalculatorSMB,
@@ -401,6 +403,43 @@ open class OpenAPSSMBPlugin @Inject constructor(
         val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, SMBDefaults.half_basal_exercise_target, isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
 
+        val baseCR = profile.getIc()
+        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio)
+        val useAutoCR = preferences.get(BooleanKey.ApsAutoCr)
+        val variableCR = when {
+            useAutoCR && dynIsfMode && dynIsfResult.variableSensitivity != null -> {
+                val autoISFRatio = profile.getIsfMgdl("OpenAPSSMBPlugin") / dynIsfResult.variableSensitivity!!
+                dynamicCarbRatioCalculator.calculateAutoCR(baseCR, autoISFRatio)
+            }
+            useDynamicCR && glucoseStatusProvider.glucoseStatusData != null -> {
+                val currentGlucose = glucoseStatusProvider.glucoseStatusData!!.glucose
+                val adjustmentFactor = preferences.get(DoubleKey.ApsDynamicCrAdjustmentFactor)
+                val formulaIndex = preferences.get(IntKey.ApsDynamicCrFormula)
+                val formula = if (formulaIndex == 0) DynamicCarbRatioCalculator.Formula.LOGARITHMIC else DynamicCarbRatioCalculator.Formula.SIGMOID
+                val tdd = if (dynIsfMode) dynIsfResult.tdd ?: 0.0 else 0.0
+                val insulinDivisor = dynIsfResult.insulinDivisor
+                val useCustomPeakTime = preferences.get(BooleanKey.ApsDynamicCrUseCustomPeakTime)
+                val tddFactor = if (dynIsfResult.tdd7D != null && dynIsfResult.tdd7D!! > 0) (dynIsfResult.tdd ?: 0.0) / dynIsfResult.tdd7D!! else 1.0
+                dynamicCarbRatioCalculator.calculateDynamicCR(
+                    baseCR = baseCR,
+                    currentGlucose = currentGlucose,
+                    targetGlucose = targetBg,
+                    adjustmentFactor = adjustmentFactor,
+                    formula = formula,
+                    tdd = tdd,
+                    insulinPeakTime = 120 - insulinDivisor,
+                    useCustomPeakTime = useCustomPeakTime,
+                    tddFactor = tddFactor,
+                    autosensMin = preferences.get(DoubleKey.AutosensMin),
+                    autosensMax = preferences.get(DoubleKey.AutosensMax),
+                    sensitivity = profile.getIsfMgdl("OpenAPSSMBPlugin")
+                )
+            }
+            else -> null
+        }
+        val effectiveCR = variableCR ?: baseCR
+        aapsLogger.debug(LTag.APS, "Dynamic CR: baseCR=$baseCR, variableCR=$variableCR, mode=${if (useAutoCR) "AutoCR" else if (useDynamicCR) "DynamicCR" else "OFF"}")
+
         val oapsProfile = OapsProfile(
             dia = 0.0, // not used
             min_5m_carbimpact = 0.0, // not used
@@ -410,7 +449,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             min_bg = minBg,
             max_bg = maxBg,
             target_bg = targetBg,
-            carb_ratio = profile.getIc(),
+            carb_ratio = effectiveCR,
             sens = profile.getIsfMgdl("OpenAPSSMBPlugin"),
             autosens_adjust_targets = false, // not used
             max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
@@ -620,6 +659,18 @@ open class OpenAPSSMBPlugin @Inject constructor(
                     BooleanKey.ApsAlwaysUseShortDeltas,
                     DoubleKey.ApsMaxDailyMultiplier,
                     DoubleKey.ApsMaxCurrentBasalMultiplier
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "dynamic_cr_settings",
+                titleResId = R.string.dynamic_cr_formula_title,
+                items = listOf(
+                    BooleanKey.ApsUseDynamicCarbRatio,
+                    BooleanKey.ApsAutoCr,
+                    DoubleKey.ApsDynamicCrAdjustmentFactor,
+                    DoubleKey.ApsDynamicCrWeightPercentage,
+                    BooleanKey.ApsDynamicCrUseCustomPeakTime,
+                    IntKey.ApsDynamicCrFormula
                 )
             )
         ),

@@ -57,4 +57,12 @@
     <!-- Google Drive error messages (used by GoogleDriveManager) -->
     <!-- Provider-agnostic cloud storage strings -->
     <!-- Authorization status strings -->
+
+    <!-- Setup wizard -->
+    <string name="open_objectives">Открыть цели</string>
+    <string name="setupwizard_permissions">Разрешения</string>
+    <string name="setupwizard_permissions_info">AAPS требует доступ к хранилищу и разрешения для корректной работы. Пожалуйста, предоставьте необходимые разрешения ниже.</string>
+    <string name="setupwizard_profile_info">Создайте профиль с базальными скоростями, IC, ISF и целевыми значениями. Позже вы сможете добавить несколько профилей.</string>
+    <string name="configbuilder_sync_description">Модули загрузки и синхронизации данных.</string>
+    <string name="setupwizard_aps_description">Выберите один из доступных алгоритмов. Они расположены от самых старых к самым новым. Более новый алгоритм обычно мощнее и агрессивнее. Если вы новый пользователь, возможно вам лучше начать с помощника болюса AMA, а не с новейшего алгоритма.</string>
 </resources>

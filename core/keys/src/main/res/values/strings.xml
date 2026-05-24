@@ -457,6 +457,16 @@
 
     <!-- IntentKey preferences -->
 
+    <!-- DynamicCR preferences -->
+    <string name="pref_title_aps_use_dynamic_carb_ratio">Enable dynamic carb ratio</string>
+    <string name="pref_summary_aps_use_dynamic_carb_ratio">Dynamically adjust carb ratio based on current glucose level</string>
+    <string name="pref_title_aps_auto_cr">Enable Auto CR</string>
+    <string name="pref_summary_aps_auto_cr">Automatically adjust carb ratio based on Auto ISF sensitivity ratio</string>
+    <string name="pref_title_aps_dynamic_cr_use_custom_peak_time">Use custom insulin peak time</string>
+    <string name="pref_title_aps_dynamic_cr_adjustment_factor">Dynamic CR adjustment factor</string>
+    <string name="pref_title_aps_dynamic_cr_weight_percentage">TDD weight percentage</string>
+    <string name="pref_title_aps_dynamic_cr_formula">Dynamic CR formula</string>
+
     <!--    Appearance preferences-->
     <string name="prefs_range_title">Range for visualization</string>
 

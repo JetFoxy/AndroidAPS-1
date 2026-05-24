@@ -121,6 +121,12 @@
     <string name="dynamic_cr_adjustment_factor_summary" formatted="false">Controls the aggressiveness of carb ratio adjustment based on glucose deviation from target.\nDefault: 0.5 (range 0.0–2.0)</string>
     <string name="dynamic_cr_formula_title">Dynamic CR formula</string>
     <string name="dynamic_cr_formula_summary">Select formula: 0 = Logarithmic, 1 = Sigmoid</string>
+    <string name="auto_cr_title">Enable Auto CR</string>
+    <string name="auto_cr_summary">Automatically adjust carb ratio based on Auto ISF sensitivity ratio (CR / aisf)</string>
+    <string name="dynamic_cr_weight_percentage_title">TDD weight percentage</string>
+    <string name="dynamic_cr_weight_percentage_summary" formatted="false">Weight of past 24h TDD vs long-term average. Default: 0.65 (65% recent, 35% long-term)</string>
+    <string name="dynamic_cr_use_custom_peak_time_title">Use custom insulin peak time</string>
+    <string name="dynamic_cr_use_custom_peak_time_summary">Use custom insulin peak time instead of default values for dynamic CR calculation</string>
     <string name="use_dynamic_sensitivity_title">Enable dynamic sensitivity</string>
     <string name="use_dynamic_sensitivity_summary">Configure algorithm to use dynamic sensitivity instead of profile values</string>
     <string name="enable_smb_after_carbs">Enable SMB after carbs</string>

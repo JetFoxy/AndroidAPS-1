@@ -103,6 +103,9 @@ enum class BooleanKey(
     ApsAutoIsfLowTtLowersSens("low_temptarget_lowers_sensitivity", false, R.string.pref_title_aps_low_tt_lowers_sensitivity, R.string.pref_summary_aps_low_tt_lowers_sensitivity, defaultedBySM = true),
     ApsUseAutoIsfWeights("openapsama_enable_autoISF", false, R.string.pref_title_aps_use_autoisf_weights, R.string.pref_summary_aps_use_autoisf_weights, defaultedBySM = true),
     ApsAutoIsfSmbOnEvenTarget("Enable alternative activation of SMB always", false, R.string.pref_title_aps_smb_on_even_target, R.string.pref_summary_aps_smb_on_even_target, defaultedBySM = true),
+    ApsUseDynamicCarbRatio("use_dynamic_carb_ratio", false, titleResId = R.string.pref_title_aps_use_dynamic_carb_ratio, summaryResId = R.string.pref_summary_aps_use_dynamic_carb_ratio),
+    ApsAutoCr("auto_cr", false, titleResId = R.string.pref_title_aps_auto_cr, summaryResId = R.string.pref_summary_aps_auto_cr),
+    ApsDynamicCrUseCustomPeakTime("dynamic_cr_use_custom_peak_time", false, titleResId = R.string.pref_title_aps_dynamic_cr_use_custom_peak_time, dependency = ApsUseDynamicCarbRatio),
 
     MaintenanceEnableFabric("enable_fabric2", true, R.string.pref_title_maintenance_enable_fabric, defaultedBySM = true, hideParentScreenIfHidden = true),
     MaintenanceEnableExportSettingsAutomation("enable_unattended_export", false, R.string.pref_title_maintenance_enable_export_automation, defaultedBySM = false),
