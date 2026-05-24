@@ -98,7 +98,7 @@ class ApexPump @Inject constructor(
     val basalRateFlow = MutableStateFlow(0.0)
     val lastBolusTimeFlow = MutableStateFlow<Long?>(null)
     val lastBolusAmountFlow = MutableStateFlow<Double?>(null)
-    val lastDataTimeFlow = MutableStateFlow(0L)
+    val lastDataTimeFlow = MutableStateFlow(System.currentTimeMillis())
 
 
     fun updateFromV1(obj: StatusV1): StatusUpdate {

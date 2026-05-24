@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventBTChange
+import app.aaps.core.interfaces.rx.events.EventProfileChangeRequested
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
@@ -1230,11 +1231,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return
         }
 
+        // Reset watchdog: if the next heartbeat doesn't arrive within 3× the expected interval,
+        // the pump has gone silent (silent BLE drop without GATT callback). Force a reconnect so
+        // we don't stay stuck in a "phantom connected" state indefinitely.
+        unreachableTimerTask?.cancel()
+        unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
+            aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
+            notificationManager.post(NotificationId.PUMP_UNREACHABLE, rh.gs(R.string.error_pump_unreachable), level = NotificationLevel.URGENT)
+            disconnect(isReconnect = true, force = true)
+        }
+
         status.addAction(ApexDriverStatus.Action.Heartbeat, R.string.action_heartbeat)
         if (!getStatus("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
         if (!getBoluses("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
         status.removeAction(ApexDriverStatus.Action.Heartbeat)
 
+        pump.lastDataTimeFlow.value = System.currentTimeMillis()
         status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
     }
 
@@ -1447,11 +1459,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
             unreachableTimerTask?.cancel()
             unreachableTimerTask = null
+            notificationManager.dismiss(NotificationId.PUMP_UNREACHABLE)
+            pump.lastDataTimeFlow.value = System.currentTimeMillis()
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
             pump.isInitialized = true
             connectionFinished = true
             doNotReconnect = false
             aapsLogger.debug(LTag.PUMPCOMM, "Connected to pump ${apexDeviceInfo.serialNumber} (FW ${pump.firmwareVersion})")
+            // After every reconnect, ask AAPS to immediately verify and re-upload the basal
+            // profile if needed. The pump may lose profile slot data on a BLE disconnect,
+            // and without this the mismatch wouldn't be detected until the next loop cycle (~5 min).
+            rxBus.send(EventProfileChangeRequested())
         } finally {
             status.removeAction(ApexDriverStatus.Action.Initializing)
         }
