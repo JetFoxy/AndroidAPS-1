@@ -1237,7 +1237,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         unreachableTimerTask?.cancel()
         unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
             aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
-            notificationManager.post(NotificationId.PUMP_UNREACHABLE, rh.gs(R.string.error_pump_unreachable), level = NotificationLevel.URGENT)
             disconnect(isReconnect = true, force = true)
         }
 
