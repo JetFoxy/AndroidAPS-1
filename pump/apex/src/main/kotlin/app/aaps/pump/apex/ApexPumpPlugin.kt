@@ -42,6 +42,7 @@ import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.misc.BatteryType
 import app.aaps.pump.apex.compose.ApexComposeContent
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
@@ -355,13 +356,17 @@ class ApexPumpPlugin @Inject constructor(
         // We send max of 3 commands for bolus: StatusV1, StatusV2, Bolus
         // Max wait time for any of them is 2.5s => 7.5s in total.
         // We may reconnect pump in order to try to fix connection issues. This takes ~45s.
-        // Pump sets boluses in steps of 0.025U/s for boluses <=1U, 0.05U/s for boluses >1U.
+        // Pump sets boluses in steps of 0.025U per step; Standard=1s/step, Low=5s/step.
+        val stepSeconds = when (preferences.get(ApexStringKey.BolusSpeed)) {
+            BolusDeliverySpeed.Low.name -> 5L
+            else -> 1L
+        }
         val maxReasonableBolusTime = (
             if (detailedBolusInfo.insulin <= 1.0)
-                detailedBolusInfo.insulin / 0.025
+                (detailedBolusInfo.insulin / 0.025).toLong() * stepSeconds
             else
-                detailedBolusInfo.insulin / 0.05
-        ).roundToLong() + 45 + 8
+                (detailedBolusInfo.insulin / 0.05).toLong() * stepSeconds
+        ) + 45L + 8L
         pump.inProgressBolus?.let {
             synchronized(it) {
                 it.waitMillis(maxReasonableBolusTime * 1000)
@@ -503,6 +508,7 @@ class ApexPumpPlugin @Inject constructor(
             ApexStringKey.SerialNumber,
             ApexStringKey.FirmwareVer,
             ApexStringKey.AlarmSoundLength,
+            ApexStringKey.BolusSpeed,
             ApexDoubleKey.MaxBasal,
             ApexDoubleKey.MaxBolus,
             ApexBooleanKey.LogInsulinChange,

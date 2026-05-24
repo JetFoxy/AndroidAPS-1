@@ -25,6 +25,11 @@
     <string name="apex_calc_battery_type">Тип батареи для расчёта</string>
     <string name="apex_firmware_ver">Версия прошивки</string>
 
+    <!-- Bolus Speed options -->
+    <string name="apex_bolus_delivery_speed">Скорость введения болюса</string>
+    <string name="apex_bolus_speed_standard">Стандартная (1 шаг/сек, ~20 сек на 0.5 Ед)</string>
+    <string name="apex_bolus_speed_low">Медленная (1 шаг/5 сек, ~100 сек на 0.5 Ед)</string>
+
     <!-- Alarm Length options -->
     <string name="apex_alarm_length_short">Короткая</string>
     <string name="apex_alarm_length_medium">Средняя</string>

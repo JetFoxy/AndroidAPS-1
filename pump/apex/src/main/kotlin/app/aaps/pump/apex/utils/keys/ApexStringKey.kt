@@ -6,6 +6,7 @@ import app.aaps.core.keys.interfaces.StringPreferenceKey
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.misc.BatteryType
 
 enum class ApexStringKey(
@@ -38,6 +39,16 @@ enum class ApexStringKey(
             AlarmLength.Short.name to R.string.apex_alarm_length_short,
             AlarmLength.Medium.name to R.string.apex_alarm_length_medium,
             AlarmLength.Long.name to R.string.apex_alarm_length_long
+        )
+    ),
+    BolusSpeed(
+        key = "apex_bolus_speed",
+        defaultValue = BolusDeliverySpeed.Standard.name,
+        titleResId = R.string.apex_bolus_delivery_speed,
+        preferenceType = PreferenceType.LIST,
+        entries = mapOf(
+            BolusDeliverySpeed.Standard.name to R.string.apex_bolus_speed_standard,
+            BolusDeliverySpeed.Low.name to R.string.apex_bolus_speed_low
         )
     ),
     CalcBatteryType("apex_battery_type", BatteryType.Custom.name, titleResId = R.string.apex_calc_battery_type),

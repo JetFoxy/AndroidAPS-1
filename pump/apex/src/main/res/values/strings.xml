@@ -25,6 +25,11 @@
     <string name="apex_calc_battery_type">Battery type for calculation</string>
     <string name="apex_firmware_ver">Firmware version</string>
 
+    <!-- Bolus Speed options -->
+    <string name="apex_bolus_delivery_speed">Bolus delivery speed</string>
+    <string name="apex_bolus_speed_standard">Standard (1 step/sec, ~20 sec per 0.5U)</string>
+    <string name="apex_bolus_speed_low">Low (1 step/5 sec, ~100 sec per 0.5U)</string>
+
     <!-- Alarm Length options -->
     <string name="apex_alarm_length_short">Short</string>
     <string name="apex_alarm_length_medium">Medium</string>

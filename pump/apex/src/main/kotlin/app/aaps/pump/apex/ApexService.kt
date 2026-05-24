@@ -50,6 +50,7 @@ import app.aaps.pump.apex.connectivity.commands.device.UpdateSystemState
 import app.aaps.pump.apex.connectivity.commands.device.UpdateUsedBasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.Alarm
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmObject
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.BolusEntry
@@ -694,6 +695,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         val alarmLength = AlarmLength.valueOf(preferences.get(ApexStringKey.AlarmSoundLength))
         val maxBolus = (preferences.get(ApexDoubleKey.MaxBolus) / 0.025).roundToInt()
         val maxBasal = (preferences.get(ApexDoubleKey.MaxBasal) / 0.025).roundToInt()
+        val bolusSpeed = BolusDeliverySpeed.entries.find { it.name == preferences.get(ApexStringKey.BolusSpeed) }
+            ?: BolusDeliverySpeed.Standard
         // Always use V1 settings command (0x32) — verified against fw 4.12 HCI logs.
         // UpdateSettingsV2 (0x34) was wrong: in fw 4.12 the 0x34 command is "activate profile",
         // not a settings update. V1 works on all supported protocol versions.
@@ -703,6 +706,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             maxSingleBolus = maxBolus,
             maxBasalRate = maxBasal,
             enableAdvancedBolus = false,
+            bolusSpeed = bolusSpeed,
         )
         val response = executeWithResponse(command)
         status.removeAction(ApexDriverStatus.Action.UpdatingSettings)
