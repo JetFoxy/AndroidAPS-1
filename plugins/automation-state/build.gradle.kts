@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":plugins:automation"))
 
     implementation("androidx.compose.foundation:foundation")
+    implementation(libs.androidx.hilt.navigation.compose)
 
     ksp(libs.com.google.dagger.hilt.compiler)
     implementation(libs.com.google.dagger.hilt.android)
