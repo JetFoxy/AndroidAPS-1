@@ -87,7 +87,7 @@ import app.aaps.core.ui.compose.clearFocusOnTap
 import app.aaps.core.ui.compose.consumeOverscroll
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.rememberBringIntoViewOnExpand
-import app.aaps.core.ui.compose.icons.IcBread
+import app.aaps.core.ui.compose.icons.IcCandy
 import app.aaps.core.ui.compose.icons.IcCake
 import app.aaps.core.ui.compose.icons.IcPizza
 import app.aaps.core.ui.compose.icons.IcTtManual
@@ -704,7 +704,7 @@ private fun WizardDialogContent(
                                     ) {
                                         Icon(
                                             imageVector = when (type) {
-                                                CarbsType.BREAD -> IcBread
+                                                CarbsType.BREAD -> IcCandy
                                                 CarbsType.CAKE  -> IcCake
                                                 CarbsType.PIZZA -> IcPizza
                                             },
