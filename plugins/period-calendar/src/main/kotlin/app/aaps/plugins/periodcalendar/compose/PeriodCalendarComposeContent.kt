@@ -64,11 +64,12 @@ class PeriodCalendarComposeContent : ComposablePluginContent {
     ) {
         val viewModel: PeriodCalendarViewModel = hiltViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val title = stringResource(R.string.period_calendar)
 
         LaunchedEffect(Unit) {
             setToolbarConfig(
                 ToolbarConfig(
-                    title = "Period Calendar",
+                    title = title,
                     navigationIcon = {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     },

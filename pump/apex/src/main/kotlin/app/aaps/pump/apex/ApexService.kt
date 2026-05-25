@@ -72,8 +72,11 @@ import dagger.android.DaggerService
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.GlobalScope
 import org.joda.time.DateTime
 import java.util.Timer
 import java.util.TimerTask
@@ -147,6 +150,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private val commandLock = Mutex()
     private val disposable = CompositeDisposable()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val getValueResult = InGetValueResult()
     private val commandResponse = InCommandResponse()
@@ -359,6 +363,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     override fun onDestroy() {
         aapsLogger.debug(LTag.PUMP, "Service destroyed")
         disposable.clear()
+        serviceScope.cancel()
         disconnect()
         super.onDestroy()
     }
@@ -516,7 +521,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         var syncResult = false
-        GlobalScope.launch {
+        serviceScope.launch {
             syncResult = pumpSync.addBolusWithTempId(
                 timestamp = dbi.timestamp,
                 amount = PumpInsulin(dbi.insulin),
@@ -602,7 +607,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         val id = System.currentTimeMillis()
-        GlobalScope.launch {
+        serviceScope.launch {
             pumpSync.syncTemporaryBasalWithPumpId(
                 timestamp = id,
                 pumpId = id,
@@ -675,7 +680,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         val stop = System.currentTimeMillis()
-        GlobalScope.launch {
+        serviceScope.launch {
             pumpSync.syncStopTemporaryBasalWithPumpId(
                 timestamp = stop,
                 endPumpId = stop,
@@ -1098,7 +1103,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     rh.gs(R.string.alarm_label, name),
                     level = if (isUrgent) NotificationLevel.URGENT else NotificationLevel.NORMAL
                 )
-                GlobalScope.launch {
+                serviceScope.launch {
                     pumpSync.insertAnnouncement(
                         error = rh.gs(R.string.alarm_label, name),
                         pumpType = PumpType.APEX_TRUCARE_III,
@@ -1122,8 +1127,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 rh.gs(R.string.notification_pump_is_suspended),
                 level = if (pump.isBolusing) NotificationLevel.URGENT else NotificationLevel.NORMAL
             )
-            // loadEvents is now suspend, so schedule it in viewModelScope or GlobalScope
-            GlobalScope.launch {
+            serviceScope.launch {
                 commandQueue.loadEvents()
             }
             return
@@ -1150,7 +1154,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         update.previous?.let { old ->
             // Percentage became higher - battery was changed.
             if (cur.batteryLevel.percentage - 26 > old.batteryLevel.percentage && preferences.get(ApexBooleanKey.LogBatteryChange)) {
-                GlobalScope.launch {
+                serviceScope.launch {
                     pumpSync.insertTherapyEventIfNewWithTimestamp(
                         timestamp = System.currentTimeMillis(),
                         pumpType = PumpType.APEX_TRUCARE_III,
@@ -1168,7 +1172,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         update.previous?.let { old ->
             // Reservoir level became higher - insulin was changed.
             if (cur.reservoirLevel - 2 > old.reservoirLevel && preferences.get(ApexBooleanKey.LogInsulinChange)) {
-                GlobalScope.launch {
+                serviceScope.launch {
                     pumpSync.insertTherapyEventIfNewWithTimestamp(
                         timestamp = System.currentTimeMillis(),
                         pumpType = PumpType.APEX_TRUCARE_III,
@@ -1294,7 +1298,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 // the SAME bolus across reads) plus standardDose to disambiguate two different
                 // boluses that started in the same minute (same pump-recorded :59 timestamp).
                 val bolusNormalizedPumpId = (entry.dateTime.millis / 2000) * 2000 + entry.standardDose
-                GlobalScope.launch {
+                serviceScope.launch {
                     val syncResult = pumpSync.syncBolusWithTempId(
                         timestamp = entry.dateTime.millis,
                         temporaryId = it.temporaryId,
@@ -1322,7 +1326,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // pumpId = 2-second bucket + standardDose: disambiguates same-minute boluses while
         // tolerating ±1s pump timestamp variation for the same bolus across reads.
         val normalizedPumpId = (entry.dateTime.millis / 2000) * 2000 + entry.standardDose
-        GlobalScope.launch {
+        serviceScope.launch {
             pumpSync.syncBolusWithPumpId(
                 timestamp = entry.dateTime.millis,
                 pumpId = normalizedPumpId,
@@ -1340,7 +1344,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // Ignore unreliable TDDs on 6.25 and older FWs
         if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return
 
-        GlobalScope.launch {
+        serviceScope.launch {
             pumpSync.createOrUpdateTotalDailyDose(
                 timestamp = entry.dateTime.millis,
                 pumpId = entry.dateTime.millis,
