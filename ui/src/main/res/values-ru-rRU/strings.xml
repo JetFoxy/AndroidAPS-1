@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="no_temp_basal_running">Нет временного базала</string>
     <string name="carbs_constraint_applied">применено ограничение углеводов</string>
     <string name="temp_target_short">ВЦ</string>
     <string name="start_activity_tt">Включить временную цель TT Нагрузка</string>
@@ -9,8 +10,25 @@
     <!--    Widget-->
     <string name="configure">Настроить прозрачность</string>
     <string name="widget_description">Виджет AAPS</string>
+    <string name="widget_bg_graph_description">График ГК AAPS</string>
+    <string name="widget_compact_bg_description">AAPS ГК + IOB + COB (компактный)</string>
     <!--     Activities-->
     <string name="activity_monitor">Монитор активности</string>
+    <string name="dexcom_tir">Dexcom TIR</string>
+    <string name="cgp_title">Пятиугольник глюкозы (CGP) — 14 дней</string>
+    <string name="cgp_tor">ВоД</string>
+    <string name="cgp_cv">%CV</string>
+    <string name="cgp_hypo">Гипо</string>
+    <string name="cgp_hyper">Гипер</string>
+    <string name="cgp_mean_glucose">Среднее</string>
+    <string name="cgp_reference">Здоровый человек</string>
+    <string name="cgp_patient">Пациент</string>
+    <string name="cgp_pgr">PGR</string>
+    <string name="cgp_pgr_very_low">Очень низкий риск</string>
+    <string name="cgp_pgr_low">Низкий риск</string>
+    <string name="cgp_pgr_moderate">Умеренный риск</string>
+    <string name="cgp_pgr_high">Высокий риск</string>
+    <string name="cgp_pgr_extremely_high">Чрезвычайно высокий риск</string>
     <string name="do_you_want_reset_stats">Хотите сбросить статистику активности?</string>
     <string name="do_you_want_recalculate_tdd_stats">Хотите пересчитать статистику суточной дозировки TDD?</string>
     <string name="calculation_in_progress">Идет подсчет</string>
@@ -38,8 +56,93 @@
     <string name="fill_warning">Убедитесь что количество соответствует характеристикам инфузионной системы!</string>
     <string name="record_pump_site_change">Внести запись о смене места катетера помпы</string>
     <string name="record_insulin_cartridge_change">Внести запись о замене картриджа инсулина</string>
+    <string name="fill_prime_amount">Объём заправки</string>
+    <string name="fill_pump_units_note">Объём заправки в единицах помпы</string>
+    <string name="fill_insulin_change">Переключить инсулин на: %1$s (будет применено переключение профиля)</string>
     <!-- Scene -->
+    <string name="scene_cat_aaps">AAPS</string>
+    <string name="scene_cat_activity">Активность</string>
+    <string name="scene_cat_health">Здоровье</string>
+    <string name="scene_cat_food">Питание</string>
+    <string name="scene_cat_sleep">Сон</string>
+    <string name="scene_cat_dailylife">Повседневная жизнь</string>
+    <string name="scene_cat_wellness">Самочувствие</string>
+    <string name="scene_cat_general">Общее</string>
+    <string name="aaps_tt_high_icon_label">Временная цель</string>
+    <string name="aaps_tt_activity_icon_label">ВЦ Нагрузка</string>
+    <string name="aaps_tt_eating_icon_label">ВЦ Ожидаемый приём пищи</string>
+    <string name="aaps_tt_hypo_icon_label">ВЦ Гипо</string>
+    <string name="aaps_tt_manual_icon_label">ВЦ Вручную</string>
+    <string name="aaps_profile_icon_label">Профиль</string>
+    <string name="aaps_loop_icon_label">Цикл</string>
+    <string name="aaps_smb_icon_label">SMB</string>
+    <string name="aaps_bolus_icon_label">Болюс</string>
+    <string name="aaps_carbs_icon_label">Углеводы</string>
+    <string name="aaps_tbr_icon_label">Временный базал</string>
+    <string name="aaps_activity_icon_label">Нагрузка</string>
+    <string name="aaps_note_icon_label">Заметка</string>
+    <string name="aaps_automation_icon_label">Автоматизация</string>
+    <string name="aaps_calibration_icon_label">Калибровка</string>
+    <string name="exercise_icon_label">Бег</string>
+    <string name="fitness_icon_label">Фитнес</string>
+    <string name="swim_icon_label">Плавание</string>
+    <string name="hiking_icon_label">Поход</string>
+    <string name="bike_icon_label">Велосипед</string>
+    <string name="skateboard_icon_label">Скейтборд</string>
+    <string name="tennis_icon_label">Теннис</string>
+    <string name="soccer_icon_label">Футбол</string>
+    <string name="baseball_icon_label">Регби</string>
+    <string name="basketball_icon_label">Гандбол</string>
+    <string name="volleyball_icon_label">Гимнастика</string>
+    <string name="golf_icon_label">Гольф</string>
+    <string name="scubadiving_icon_label">Дайвинг</string>
+    <string name="rowing_icon_label">Гребля</string>
+    <string name="surfing_icon_label">Сёрфинг</string>
+    <string name="hospital_icon_label">Больница</string>
+    <string name="medication_icon_label">Лекарство</string>
+    <string name="monitor_heart_icon_label">Монитор</string>
+    <string name="thermostat_icon_label">Термостат</string>
+    <string name="blood_type_icon_label">Кровь</string>
+    <string name="health_safety_icon_label">Здоровье</string>
+    <string name="healing_icon_label">Лечение</string>
+    <string name="meal_icon_label">Ресторан</string>
+    <string name="cafe_icon_label">Кофе</string>
+    <string name="lunch_icon_label">Обед</string>
+    <string name="bakery_icon_label">Пекарня</string>
+    <string name="sleep_icon_label">Сон</string>
+    <string name="night_icon_label">Ночь</string>
+    <string name="nights_stay_icon_label">Ночёвка</string>
+    <string name="hotel_icon_label">Отель</string>
+    <string name="seat_flat_icon_label">Отдых</string>
+    <string name="work_icon_label">Работа</string>
+    <string name="school_icon_label">Учёба</string>
+    <string name="home_icon_label">Дом</string>
+    <string name="car_icon_label">Поездка</string>
+    <string name="flight_icon_label">Перелёт</string>
+    <string name="shopping_icon_label">Покупки</string>
+    <string name="relax_icon_label">Медитация</string>
+    <string name="spa_icon_label">Спа</string>
+    <string name="heart_icon_label">Сердце</string>
+    <string name="psychology_icon_label">Разум</string>
+    <string name="star_icon_label">Звезда</string>
+    <string name="speed_icon_label">Скорость</string>
+    <string name="alarm_icon_label">Будильник</string>
+    <string name="event_icon_label">Событие</string>
+    <string name="flag_icon_label">Флаг</string>
+    <string name="bookmark_icon_label">Закладка</string>
+    <string name="label_icon_label">Метка</string>
     <!-- Insulin Management -->
+    <string name="missing_insulin_name">Не указано название инсулина</string>
+    <string name="insulin_name_exists">Инсулин с именем %1$s уже существует, выберите другое название</string>
+    <string name="a11y_add_new_insulin">Добавить новый инсулин</string>
+    <string name="a11y_delete_current_insulin">Удалить текущий инсулин</string>
+    <string name="activate_insulin_no_profile">Активный профиль не найден</string>
+    <string name="activate_insulin_new_insulin">Новый инсулин: %1$s</string>
+    <string name="activate_insulin_remaining">Осталось: %1$d мин</string>
+    <string name="activate_insulin_profile_switch">Будет создано переключение профиля:\n\n<b>%1$s</b></string>
+    <string name="load_peak_from">Загрузить пик из</string>
+    <string name="cannot_delete_last_insulin">Нельзя удалить последний инсулин</string>
+    <string name="cannot_delete_active_insulin">Нельзя удалить активный инсулин</string>
     <string name="reuse_profile_pct_hours">Повторно использовать %1$d%%%2$dч</string>
     <string name="timeshift_label">Сдвиг по времени</string>
     <string name="percentage_label">В процентах</string>
@@ -73,10 +176,30 @@
     <string name="careportal_remove_started_events">Удалить записи о начале работы AAPS</string>
     <string name="user_entry">Запись пользователя</string>
     <string name="clone_label">Клонировать</string>
+    <string name="add_new_profile">Добавить новый профиль</string>
+    <string name="edit_label">Изменить</string>
+    <string name="activate_label">Активировать</string>
+    <string name="activate_profile">Активировать профиль</string>
+    <string name="remove_label">Удалить</string>
+    <string name="active_profile_indicator">АКТИВНЫЙ</string>
+    <string name="confirm_remove_profile">Удалить профиль \"%1$s\"?</string>
+    <string name="confirm_clone_profile">Клонировать профиль \"%1$s\"?</string>
+    <string name="profile_no_longer_exists">Список профилей изменился — попробуйте снова</string>
+    <string name="tbr_type_flag_extended">P</string>
+    <string name="tbr_type_flag_suspended">П</string>
+    <string name="tbr_type_flag_emulated_suspended">ЭП</string>
+    <string name="tbr_type_flag_superbolus">СБ</string>
     <!-- ProfileHelperActivity -->
     <string name="profile_type">Тип профиля</string>
+    <string name="profile_parameters">Параметры профиля</string>
+    <string name="active_profile">Активный профиль</string>
+    <string name="available_profiles">Доступные профили</string>
+    <string name="profile_switches">Переключения профиля</string>
     <string name="basal_pct_from_tdd_label">% базального</string>
     <string name="selected_profile">Выбрано:</string>
+    <string name="comparation">Сравнение</string>
+    <string name="profile_tab_1">Профиль 1</string>
+    <string name="profile_tab_2">Профиль 2</string>
     <string name="motol_default_profile">Профиль по умолчанию</string>
     <string name="current_profile">Текущий профиль</string>
     <string name="available_profile">Доступный профиль</string>
@@ -87,7 +210,10 @@
     <!-- Other dialogs -->
     <!--QuickWizard-->
     <string name="overview_edit_quickwizard_button_text">Текст на кнопке</string>
-    <string name="overview_edit_quickwizard_use_positive_iob_only">Только положительный активный инсулин IOB</string>
+    <string name="quick_wizard_mode_wizard">Помощник</string>
+    <string name="quick_wizard_mode_insulin">Инсулин</string>
+    <string name="quick_wizard_mode_carbs">Углеводы</string>
+    <string name="overview_edit_quickwizard_use_positive_iob_only">Только положительный IOB</string>
     <string name="overview_edit_quickwizard_superbolus">Суперболюс</string>
     <!-- Wizard Dialog -->
     <string name="wizard_carbs_type_bread_desc">100%% углеводов быстрого усвоения, без медленных углеводов</string>
@@ -101,7 +227,29 @@
     <string name="quick_launch_no_quick_wizard">Добавьте записи быстрого помощника для их использования здесь</string>
     <string name="use_temp_target">Использовать временную цель</string>
     <!--    History browser-->
+    <string name="history_now">Сейчас</string>
+    <string name="a11y_history_previous_window">Предыдущий интервал</string>
+    <string name="a11y_history_next_window">Следующий интервал</string>
     <string name="additional_ecarbs">Добавить eCarbs</string>
+    <string name="calculator_options">Параметры калькулятора</string>
+    <string name="use_bg">Использовать ГК</string>
+    <string name="use_cob">Использовать COB</string>
+    <string name="use_iob">Использовать IOB</string>
+    <string name="use_trend">Использовать тренд</string>
+    <string name="trend_all">Всё</string>
+    <string name="trend_positive_only">Только положительный</string>
+    <string name="trend_negative_only">Только отрицательный</string>
+    <string name="use_alarm">Использовать будильник</string>
+    <string name="device_selection">Выбор устройства</string>
+    <string name="show_on_phone">Показать на телефоне</string>
+    <string name="show_on_watch">Показать на часах</string>
+    <string name="ecarbs_additional">Дополнительные углеводы</string>
+    <string name="valid_from_to">Диапазон времени действия</string>
+    <string name="carb_time">Время приёма углеводов</string>
+    <string name="save_changes_question">Сохранить изменения в записи?</string>
+    <string name="wizard_no_insulin_required">Инсулин не требуется</string>
+    <string name="carbs_constraint_violation">Углеводы ограничены</string>
+    <string name="insulin_constraint_violation">Инсулин ограничен</string>
     <string name="confirm_treatment">Подтвердите терапию</string>
     <string name="recalculate">Пересчитать</string>
     <!--    Widget-->
@@ -109,12 +257,54 @@
     <string name="widget_configuration">Настройки виджета</string>
     <string name="until_changed">До изменения</string>
     <!--    Permissions-->
+    <string name="permission_sheet_title">Требуются разрешения</string>
+    <string name="permission_sheet_subtitle">Некоторые разрешения необходимы для корректной работы приложения</string>
+    <string name="permission_grant">Разрешить</string>
+    <string name="permission_change">Изменить</string>
+    <string name="permission_denied_go_to_settings">Разрешение отклонено навсегда. Пожалуйста, включите его в настройках приложения.</string>
+    <string name="permission_open_settings">Настройки</string>
+    <string name="permission_directory_picker_error">Невозможно открыть выбор папки. Обычно это проблема Android или Family Link.</string>
+    <string name="permission_nav_label">Разрешения</string>
     <!--    TDD Cycle Pattern -->
+    <string name="cycle_offset">Смещение цикла</string>
+    <string name="raw_tdd">Суточная доза TDD</string>
+    <string name="cleaned_tdd">Очищенная TDD</string>
+    <string name="cleaned_tdd_explanation">TDD без инсулина на углеводы.</string>
+    <string name="cycle_lines_legend">Отдельные циклы</string>
+    <string name="cycles_found">%1$d цикл(ов) (%2$d дней)</string>
+    <string name="cycle_day1_date">День 1 = %1$s</string>
+    <string name="calculation_in_progress_percent">Подсчёт… %1$d%%</string>
+    <string name="not_enough_data_for_cycles">Недостаточно данных (нужно минимум 56 дней для 2 циклов)</string>
     <string-array name="yes_no_positiveonly_negativeonly">
         <item>Оба варианта</item>
         <item>Только положительный</item>
         <item>Только отрицательный</item>
     </string-array>
     <!-- Toolbar configuration -->
+    <string name="quick_launch_selected_actions">Выбранные действия</string>
+    <string name="quick_launch_no_dynamic_items">Нет доступных элементов</string>
+    <string name="quick_launch_category_treatment">Терапия</string>
+    <string name="quick_launch_category_care">Портал ухода</string>
+    <string name="quick_launch_category_profile">Профиль</string>
+    <string name="quick_launch_category_temp_target">Предустановки временной цели</string>
+    <string name="quick_launch_category_quick_wizard">Быстрый помощник</string>
+    <string name="quick_launch_category_automation">Автоматизация</string>
+    <string name="quick_launch_all_selected">Все элементы выбраны</string>
+    <string name="quick_launch_no_quick_wizard">Добавьте записи быстрого помощника для их использования здесь</string>
+    <string name="quick_launch_no_automation">Создайте пользовательские действия автоматизации для их использования здесь</string>
+    <string name="quick_launch_no_tt_presets">Добавьте предустановки временной цели для их использования здесь</string>
+    <string name="quick_launch_no_profiles">Создайте профили в локальном профиле для их использования здесь</string>
+    <string name="quick_launch_edit_profile_preset">Изменить предустановку профиля</string>
+    <string name="quick_launch_profile_permanent">Постоянный</string>
+    <string name="quick_launch_profile_confirm_pct">%1$d%%</string>
+    <string name="quick_launch_profile_confirm_dur">%1$d мин</string>
+    <string name="select_arrow">Выбрать стрелку</string>
+    <string name="loop_accept_nav_label">Цикл</string>
+    <string name="loop_accept_set_basal_question">Принять новый временный базал:</string>
+    <string name="loop_accept_perform">Выполнить</string>
     <!-- Widget chip labels for RM.Mode, kept terse to fit the pill -->
+    <string name="widget_rm_lgs">LGS</string>
+    <string name="widget_rm_disabled">Выкл</string>
+    <string name="widget_rm_suspended">Пауза</string>
+    <string name="widget_rm_resume">Продолжить</string>
 </resources>

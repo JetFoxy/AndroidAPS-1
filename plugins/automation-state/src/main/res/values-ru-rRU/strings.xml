@@ -17,4 +17,7 @@
     <string name="automation_state_last_value_cannot_be_deleted">Невозможно удалить последнее значение состояния</string>
     <string name="delete_state">Удалить состояние</string>
     <string name="delete_state_confirmation">Вы уверены, что хотите удалить это состояние?</string>
+    <string name="automation_state_name">Имя состояния</string>
+    <string name="no_automation_states">Состояния не определены. Нажмите + чтобы добавить.</string>
+    <string name="add_state_value">Новое значение</string>
 </resources>
