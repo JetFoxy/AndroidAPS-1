@@ -610,14 +610,60 @@
     <string name="treatment_battery_change_desc">Смена батареи</string>
     <string name="treatment_cannula_change_desc">Смена катетера</string>
     <string name="treatment_fill_desc">Заправка</string>
+    <!-- Scene -->
+    <string name="scene">Сцена</string>
+    <string name="scenes">Сцены</string>
+    <string name="scene_desc">Предустановки ситуаций — активируйте несколько действий сразу</string>
+    <string name="scene_activate">Активировать</string>
+    <string name="scene_deactivate">Завершить сцену</string>
+    <string name="scene_active">Активна</string>
+    <string name="scene_ended">Сцена завершена</string>
+    <string name="scene_confirm_activate">Активировать сцену \"%1$s\"?</string>
+    <string name="scene_confirm_deactivate">Завершить сцену \"%1$s\" и отменить изменения?</string>
+    <string name="scene_conflict_active_tt">Активная временная цель будет заменена</string>
+    <string name="scene_conflict_active_profile">Активное переключение профиля будет заменено</string>
+    <string name="scene_conflict_active_running_mode">Активный режим работы будет заменён</string>
+    <string name="scene_conflict_active_scene">Активная сцена \"%1$s\" будет завершена первой</string>
     <!-- Scene actions -->
-    <string name="scene_action_tt">Временная цель</string>
-    <string name="scene_action_profile">Профиль</string>
+    <string name="scene_action_tt">Временная цель: %1$s</string>
+    <string name="scene_action_profile">Профиль: %1$s %2$d%%</string>
     <string name="scene_action_smb_on">SMB ВКЛ</string>
     <string name="scene_action_smb_off">SMB ВЫКЛ</string>
-    <string name="scene_action_running_mode">Режим работы</string>
-    <string name="scene_action_careportal">Записи</string>
-    <string name="scene_action_count">Количество действий</string>
+    <string name="scene_action_running_mode">Режим работы: %1$s</string>
+    <string name="scene_action_careportal">Журнал: %1$s</string>
+    <string name="scene_action_count">%1$d действий</string>
+    <string name="scene_start_from_template">Начать с шаблона</string>
+    <!-- Scene editor -->
+    <string name="scene_editor_reason">Причина</string>
+    <string name="scene_editor_target">Цель</string>
+    <string name="scene_editor_tt_preset">Предустановка ВЦ</string>
+    <string name="scene_editor_no_tt_presets">Предустановки ВЦ не настроены</string>
+    <string name="scene_editor_select_tt_preset">Выберите предустановку</string>
+    <string name="scene_editor_percentage">Процент</string>
+    <string name="scene_editor_profile">Профиль</string>
+    <string name="scene_editor_keep_current_profile">-- Оставить текущий --</string>
+    <string name="scene_editor_mode">Режим</string>
+    <string name="scene_editor_event_type">Тип события</string>
+    <string name="scene_editor_note">Заметка</string>
+    <string name="scene_icon">Иконка</string>
+    <string name="scene_editor_enabled">Включено</string>
+    <string name="scene_editor_disabled">Выключено</string>
+    <string name="scene_summary">%1$d действий, %2$s</string>
+    <string name="scene_duration_indefinite">Бессрочно (завершить вручную)</string>
+    <!-- Scene status -->
+    <string name="scene_some_actions_failed">Некоторые действия не выполнены</string>
+    <string name="scene_no_active">Нет активной сцены</string>
+    <string name="scene_some_reverts_failed">Некоторые действия отмены не выполнены</string>
+    <string name="scene_no_profile_store">Хранилище профилей недоступно</string>
+    <string name="scene_no_actions">Сцена не содержит действий</string>
+    <string name="scene_profile_not_found">Профиль \"%1$s\" не найден</string>
+    <!-- Scene revert actions -->
+    <string name="scene_revert_tt">Отменить временную цель</string>
+    <string name="scene_revert_profile">Отменить переключение профиля</string>
+    <string name="scene_revert_smb_on">Включить SMB обратно</string>
+    <string name="scene_revert_smb_off">Отключить SMB</string>
+    <string name="scene_revert_loop_mode">Отменить изменение режима работы</string>
+    <string name="scene_careportal_no_revert">Записи CarePortal не будут отменены</string>
     <!-- Insulin Concentration -->
     <string name="ins_concentration_confirmed">Инсулин %1$s подтвержден</string>
     <string name="concentration_disable_blocked">Невозможно отключить поддержку концентрации пока существуют инсулины отличные от U100. Удалите все конфигурации инсулина отличного от U100 и переключитесь на профиль U100.</string>
