@@ -111,6 +111,303 @@
     <string name="uam_smb_max_minutes">Максимум минут SMB для UAM</string>
 
     <!--    Appearance preferences-->
+    <string name="pref_dark_theme">Тёмная тема</string>
+    <string name="pref_light_theme">Светлая тема</string>
+    <string name="pref_follow_system_theme">Использовать тему устройства</string>
+    <string name="pref_summary_theme_switcher">Выберите тёмную, светлую или системную тему</string>
+    <string name="pref_title_app_color_scheme">Цветовая схема приложения</string>
+    <string name="pref_title_simple_mode">Простой режим</string>
+
+    <!-- Language -->
+    <string name="pref_title_language">Язык</string>
+    <string name="lang_default">По умолчанию системный</string>
+    <string name="lang_af">Африкаанс</string>
+    <string name="lang_bg">Болгарский</string>
+    <string name="lang_cs">Чешский</string>
+    <string name="lang_de">Немецкий</string>
+    <string name="lang_dk">Датский</string>
+    <string name="lang_el">Греческий</string>
+    <string name="lang_en">Английский</string>
+    <string name="lang_es">Испанский</string>
+    <string name="lang_fr">Французский</string>
+    <string name="lang_ga">Ирландский</string>
+    <string name="lang_it">Итальянский</string>
+    <string name="lang_ko">Корейский</string>
+    <string name="lang_lt">Литовский</string>
+    <string name="lang_nb">Норвежский</string>
+    <string name="lang_nl">Нидерландский</string>
+    <string name="lang_pl">Польский</string>
+    <string name="lang_pt">Португальский</string>
+    <string name="lang_pt_br">Португальский (Бразилия)</string>
+    <string name="lang_ro">Румынский</string>
+    <string name="lang_ru">Русский</string>
+    <string name="lang_sk">Словацкий</string>
+    <string name="lang_sv">Шведский</string>
+    <string name="lang_tr">Турецкий</string>
+    <string name="lang_zh_cn">Китайский (упрощённый)</string>
+    <string name="lang_zh_tw">Китайский (традиционный)</string>
+
+    <!-- Protection / security -->
+    <string name="noprotection">Без защиты</string>
+    <string name="biometric">Биометрия</string>
+    <string name="custom_password">Пользовательский пароль</string>
+    <string name="custom_pin">Пользовательский PIN</string>
+    <string name="pref_title_master_password">Главный пароль</string>
+    <string name="pref_title_application_password">Пароль приложения</string>
+    <string name="pref_title_application_pin">PIN приложения</string>
+    <string name="pref_title_bolus_password">Пароль для болюса</string>
+    <string name="pref_title_bolus_pin">PIN для болюса</string>
+    <string name="pref_title_settings_password">Пароль настроек</string>
+    <string name="pref_title_settings_pin">PIN настроек</string>
+    <string name="pref_title_protection_type_application">Уровень 0: Защита приложения</string>
+    <string name="pref_title_protection_type_bolus">Уровень 1: Защита болюса</string>
+    <string name="pref_title_protection_type_settings">Уровень 2: Защита настроек</string>
+    <string name="pref_title_protection_timeout">Тайм-аут защиты</string>
+    <string name="pref_summary_protection_type_application">Запуск приложения. Независим от других уровней</string>
+    <string name="pref_summary_protection_type_bolus">Введение болюса, активация профиля. Требует Уровень 2</string>
+    <string name="pref_summary_protection_type_settings">Редактирование профилей и настроек</string>
+
+    <!-- General settings -->
+    <string name="pref_title_units">Единицы</string>
+    <string name="pref_title_patient_name">Имя</string>
+    <string name="pref_title_patient_age">Возраст пациента</string>
+    <string name="pref_summary_patient_name">Имя для идентификации этого экземпляра AAPS (отображается в отчётах и синхронизации)</string>
+    <string name="pref_title_aaps_directory">Папка AAPS</string>
+    <string name="pref_title_identification">Идентификатор для отчётов об ошибках</string>
+    <string name="pref_title_logs_amount">Количество отправляемых логов</string>
+    <string name="pref_title_keep_screen_on">Не отключать экран</string>
+    <string name="pref_summary_keep_screen_on">Не давать системе Android отключать экран. Увеличивает потребление энергии при отключённой сети питания.</string>
+    <string name="pref_title_maintenance_enable_fabric">Включить отправку отчётов Fabric</string>
+    <string name="pref_title_maintenance_enable_export_automation">Включить автоматический экспорт настроек</string>
+
+    <!-- Safety / limits -->
+    <string name="pref_title_max_bolus">Максимальный болюс</string>
+    <string name="pref_title_max_basal">Максимальная скорость базала</string>
+    <string name="pref_title_max_carbs">Максимально допустимые углеводы</string>
+    <string name="pref_title_max_daily_multiplier">Множитель безопасности макс суточного базала</string>
+    <string name="pref_title_current_basal_multiplier">Текущий множитель безопасности базала</string>
+    <string name="pref_title_lgs_threshold">Порог LGS</string>
+    <string name="pref_title_bolus_snooze_divisor">Делитель DIA при снузе болюса</string>
+    <string name="pref_title_bolus_percentage">Процент болюса</string>
+    <string name="pref_title_reset_bolus_percentage_time">Время сброса процента болюса</string>
+    <string name="pref_title_use_bolus_advisor">Использовать помощник болюса</string>
+    <string name="pref_title_use_bolus_reminder">Использовать напоминание о болюсе</string>
+    <string name="pref_title_use_super_bolus">Использовать супер болюс</string>
+    <string name="pref_summary_use_bolus_advisor">Включить помощник болюса для расчётов при повышенной гликемии.</string>
+    <string name="pref_summary_use_bolus_reminder">Включить напоминания о болюсе для отслеживания введения инсулина.</string>
+    <string name="pref_summary_use_super_bolus">Включить функцию супер болюса: заимствует инсулин из базала для немедленного введения.</string>
+    <string name="pref_title_insulin_concentration">Поддержка концентрации инсулина</string>
+    <string name="pref_summary_insulin_concentration">Включить поддержку различных концентраций инсулина (U50, U200 и т.д.)</string>
+    <string name="pref_title_open_mode_min_change">Минимальное изменение в открытом режиме</string>
+
+    <!-- Overview buttons -->
+    <string name="pref_title_show_wizard_button">Показывать кнопку помощника болюса</string>
+    <string name="pref_title_show_carbs_button">Показывать кнопку углеводов</string>
+    <string name="pref_title_show_insulin_button">Показывать кнопку инсулина</string>
+    <string name="pref_title_show_treatment_button">Показывать кнопку лечения</string>
+    <string name="pref_title_show_cgm_button">Показывать кнопку НМГ</string>
+    <string name="pref_title_show_calibration_button">Показывать кнопку калибровки</string>
+    <string name="pref_title_show_notes_in_dialogs">Показывать заметки в диалогах</string>
+    <string name="pref_title_wizard_calculation_visible">Показывать расчёт помощника</string>
+    <string name="pref_title_wizard_correction_percent">Использовать процент коррекции</string>
+    <string name="pref_summary_show_cgm_button">Открывает приложение xDrip+ или Dexcom (можно использовать кнопку «Назад» для возврата к AAPS).</string>
+    <string name="pref_summary_show_calibration_button">Отправляет калибровку в xDrip+ (убедитесь, что параметр «Принимать калибровки» включён в xDrip+ в настройках между приложениями).</string>
+
+    <!-- Carbs / insulin button increments -->
+    <string name="pref_title_carbs_button_increment_1">Шаг кнопки углеводов 1</string>
+    <string name="pref_title_carbs_button_increment_2">Шаг кнопки углеводов 2</string>
+    <string name="pref_title_carbs_button_increment_3">Шаг кнопки углеводов 3</string>
+    <string name="pref_title_insulin_button_increment_1">Шаг кнопки инсулина 1</string>
+    <string name="pref_title_insulin_button_increment_2">Шаг кнопки инсулина 2</string>
+    <string name="pref_title_insulin_button_increment_3">Шаг кнопки инсулина 3</string>
+    <string name="pref_title_fill_button_1">Кнопка заполнения 1</string>
+    <string name="pref_title_fill_button_2">Кнопка заполнения 2</string>
+    <string name="pref_title_fill_button_3">Кнопка заполнения 3</string>
+    <string name="pref_title_carbs_request_threshold">Порог оповещения об углеводах</string>
+
+    <!-- BG display marks -->
+    <string name="pref_title_high_mark">Отметка высокой ГК</string>
+    <string name="pref_title_low_mark">Отметка низкой ГК</string>
+
+    <!-- Absorption -->
+    <string name="pref_title_absorption_cutoff">Время полного усвоения</string>
+    <string name="pref_title_absorption_maxtime">Максимальное время усвоения</string>
+
+    <!-- Alerts / thresholds -->
+    <string name="pref_title_alert_pump_unreachable">Оповещать при недоступности помпы</string>
+    <string name="pref_title_alert_missed_bg_reading">Оповещать при отсутствии данных ГК</string>
+    <string name="pref_title_alert_carbs_required">Оповещать о необходимых углеводах</string>
+    <string name="pref_title_alert_increase_volume">Постепенно увеличивать громкость оповещений</string>
+    <string name="pref_title_alert_urgent_as_android_notification">Срочные оповещения как уведомления Android</string>
+    <string name="pref_title_alarm_stale_data">Порог сигнала устаревших данных</string>
+    <string name="pref_title_urgent_alarm_stale_data">Порог срочного сигнала устаревших данных</string>
+    <string name="pref_title_stale_data_threshold">Порог устаревших данных</string>
+    <string name="pref_title_pump_unreachable_threshold">Порог недоступности помпы</string>
+
+    <!-- Age / cannula / reservoir thresholds -->
+    <string name="pref_title_cage_warning">Предупреждение о возрасте канюли</string>
+    <string name="pref_title_cage_critical">Критичный возраст канюли</string>
+    <string name="pref_title_iage_warning">Предупреждение о возрасте инсулина</string>
+    <string name="pref_title_iage_critical">Критичный возраст инсулина</string>
+    <string name="pref_title_sage_warning">Предупреждение о возрасте сенсора</string>
+    <string name="pref_title_sage_critical">Критичный возраст сенсора</string>
+    <string name="pref_title_bage_warning">Предупреждение о возрасте батареи помпы</string>
+    <string name="pref_title_bage_critical">Критичный возраст батареи помпы</string>
+    <string name="pref_title_batt_warning">Предупреждение об уровне батареи помпы</string>
+    <string name="pref_title_batt_critical">Критичный уровень батареи помпы</string>
+    <string name="pref_title_sbat_warning">Предупреждение об уровне батареи сенсора</string>
+    <string name="pref_title_sbat_critical">Критичный уровень батареи сенсора</string>
+    <string name="pref_title_res_warning">Предупреждение об уровне резервуара</string>
+    <string name="pref_title_res_critical">Критичный уровень резервуара</string>
+    <string name="pref_title_random_bg_interval">Случайный интервал ГК</string>
+
+    <!-- BG Source -->
+    <string name="pref_title_bg_source_create_sensor_change">Записывать замену сенсора</string>
+    <string name="pref_title_bg_source_upload_to_ns">Выгружать данные ГК в Nightscout</string>
+    <string name="pref_summary_bg_source_create_sensor_change">Создавать событие замены сенсора при его вставке.</string>
+
+    <!-- BT Watchdog -->
+    <string name="pref_title_bt_watchdog">Дежурный режим BT Watchdog</string>
+    <string name="pref_summary_bt_watchdog">Выключает Bluetooth телефона на одну секунду при потере соединения с помпой. Помогает на телефонах с зависающим Bluetooth.</string>
+
+    <!-- Automation location -->
+    <string name="pref_title_automation_location">Служба геолокации</string>
+    <string name="automation_location_gps">Использовать геолокацию GPS</string>
+    <string name="automation_location_network">Использовать сетевую геолокацию</string>
+    <string name="automation_location_passive">Использовать пассивную геолокацию</string>
+
+    <!-- Autotune -->
+    <string name="pref_title_autotune_days">Количество дней для Autotune</string>
+    <string name="pref_title_autotune_additional_log">Дополнительное логирование</string>
+    <string name="pref_title_autotune_auto_switch_profile">Автоматически переключать профиль</string>
+    <string name="pref_title_autotune_categorize_uam_as_basal">Классифицировать UAM как базал</string>
+    <string name="pref_title_autotune_circadian_ic_isf">Применять суточные IC/ISF</string>
+    <string name="pref_title_autotune_tune_insulin_curve">Настройка кривой инсулина</string>
+    <string name="pref_summary_autotune_auto_switch_profile">Автоматически переключаться на профиль, сгенерированный Autotune, после расчёта.</string>
+    <string name="pref_summary_autotune_categorize_uam_as_basal">Считать незапланированные приёмы пищи потребностью в базальном инсулине при расчётах Autotune.</string>
+    <string name="pref_summary_autotune_circadian_ic_isf">Применять суточные вариации к IC и ISF в расчётах Autotune.</string>
+
+    <!-- Nightscout client -->
+    <string name="ns_client_secret_summary">Введите API-ключ Nightscout (не менее 12 символов)</string>
+    <string name="ns_client_url_summary">Введите URL вашего Nightscout (напр. https://yoursitename.yourplatform.dom)</string>
+    <string name="ns_wifi_ssids_summary">Разрешённые SSID (через точку с запятой)</string>
+    <string name="nsclient_token_summary">Введите токен доступа Nightscout (не менее 17 символов)</string>
+    <string name="pref_title_ns_upload_data">Передавать данные в NS</string>
+    <string name="pref_title_ns_receive_carbs">Принимать углеводы из NS</string>
+    <string name="pref_title_ns_receive_cgm">Принимать данные НМГ из NS</string>
+    <string name="pref_title_ns_receive_insulin">Принимать данные об инсулине из NS</string>
+    <string name="pref_title_ns_receive_profile_store">Принимать хранилище профилей из NS</string>
+    <string name="pref_title_ns_receive_profile_switch">Принимать переключения профилей из NS</string>
+    <string name="pref_title_ns_receive_running_mode">Принимать режим работы из NS</string>
+    <string name="pref_title_ns_receive_tbr_eb">Принимать ВБС/ПБ из NS</string>
+    <string name="pref_title_ns_receive_temp_target">Принимать временные цели из NS</string>
+    <string name="pref_title_ns_receive_therapy_event">Принимать события терапии из NS</string>
+    <string name="pref_title_ns_create_announcements_from_carbs_req">Создавать оповещения о необходимых углеводах</string>
+    <string name="pref_title_ns_create_announcements_from_errors">Создавать оповещения на основе ошибок</string>
+    <string name="pref_title_ns_log_app_start">Записывать запуск приложения</string>
+    <string name="pref_title_ns_notifications_from_alarms">Сигналы тревоги NS</string>
+    <string name="pref_title_ns_notifications_from_announcements">Объявления NS</string>
+    <string name="pref_title_ns_slow_sync">Медленная синхронизация</string>
+    <string name="pref_title_ns_use_ws">Использовать WebSocket</string>
+    <string name="pref_title_ns_use_wifi">Использовать Wi-Fi</string>
+    <string name="pref_title_ns_use_cellular">Использовать мобильные данные</string>
+    <string name="pref_title_ns_use_roaming">Использовать роуминг</string>
+    <string name="pref_title_ns_use_on_battery">Синхронизировать от батареи</string>
+    <string name="pref_title_ns_use_on_charging">Синхронизировать при зарядке</string>
+    <string name="pref_summary_ns_upload_data">Передавать терапию, временные базалы и другие данные в Nightscout.</string>
+    <string name="pref_summary_ns_receive_carbs">Принимать записи об углеводах из Nightscout.</string>
+    <string name="pref_summary_ns_receive_cgm">Принимать показания НМГ из Nightscout.</string>
+    <string name="pref_summary_ns_receive_insulin">Принимать данные об инсулине из Nightscout.</string>
+    <string name="pref_summary_ns_receive_profile_store">Принимать обновления хранилища профилей из Nightscout.</string>
+    <string name="pref_summary_ns_receive_profile_switch">Принимать события переключения профилей из Nightscout.</string>
+    <string name="pref_summary_ns_receive_running_mode">Принимать изменения режима работы из Nightscout.</string>
+    <string name="pref_summary_ns_receive_tbr_eb">Принимать временные базалы и пролонгированные болюсы из Nightscout.</string>
+    <string name="pref_summary_ns_receive_temp_target">Принимать изменения временных целей из Nightscout.</string>
+    <string name="pref_summary_ns_receive_therapy_event">Принимать события терапии из Nightscout.</string>
+    <string name="pref_summary_ns_use_ws">Использовать WebSocket для связи с Nightscout в реальном времени.</string>
+
+    <!-- SMS Communicator -->
+    <string name="pref_title_sms_allow_remote_commands">Разрешить команды через SMS</string>
+    <string name="pref_title_sms_remote_bolus_distance">Мин. интервал между удалёнными болюсами</string>
+    <string name="pref_title_sms_report_pump_unreachable">Оповещать о недоступности помпы по SMS</string>
+    <string name="pref_summary_sms_report_pump_unreachable">Отправлять SMS-уведомление, когда помпа становится недоступной.</string>
+
+    <!-- xDrip -->
+    <string name="pref_title_xdrip_send_bgi">Отображать BGI в xDrip+</string>
+    <string name="pref_title_xdrip_send_detailed_iob">Отправлять детальный IOB</string>
+    <string name="pref_title_xdrip_send_status">Отправлять статус в xDrip+</string>
+    <string name="pref_summary_xdrip_send_bgi">Отображать влияние на ГК (BGI) в строке состояния xDrip+.</string>
+    <string name="pref_summary_xdrip_send_detailed_iob">Отправлять детальную информацию об IOB в xDrip+ для отображения на циферблатах.</string>
+
+    <!-- Wear -->
+    <string name="pref_title_wear_control">Управление через часы</string>
+    <string name="pref_title_wear_broadcast_data">Транслировать данные на часы</string>
+    <string name="pref_title_wear_notify_on_smb">Оповещать об SMB</string>
+    <string name="pref_title_wear_custom_watchface_authorization">Авторизовать сторонние циферблаты</string>
+    <string name="pref_title_wear_wizard_bg">Включать ГК в помощника болюса</string>
+    <string name="pref_title_wear_wizard_cob">Включать COB в помощника болюса</string>
+    <string name="pref_title_wear_wizard_iob">Включать IOB в помощника болюса</string>
+    <string name="pref_title_wear_wizard_trend">Включать тренд в помощника болюса</string>
+    <string name="pref_title_wear_wizard_tt">Включать ВЦ в помощника болюса</string>
+    <string name="pref_summary_wear_control">Управлять AAPS с часов Android Wear.</string>
+    <string name="pref_summary_wear_broadcast_data">Транслировать данные AAPS сторонним приложениям на часы через intent.</string>
+    <string name="pref_summary_wear_notify_on_smb">Отправлять уведомления на часы при введении SMB.</string>
+
+    <!-- Virtual pump -->
+    <string name="pref_title_virtual_pump_type">Тип помпы</string>
+    <string name="pref_title_virtual_pump_status_upload">Передавать статус помпы в NS</string>
+
+    <!-- Site rotation -->
+    <string name="pref_title_site_rotation_manage_pump">Управлять ротацией сайтов помпы</string>
+    <string name="pref_title_site_rotation_manage_cgm">Управлять ротацией сайтов НМГ</string>
+    <string name="pref_title_site_rotation_profile">Профиль пользователя для ротации сайтов</string>
+
+    <!-- OpenHumans -->
+    <string name="pref_title_openhumans_wifi_only">Только по Wi-Fi</string>
+    <string name="pref_title_openhumans_charging_only">Только при зарядке</string>
+
+    <!-- Units (abbreviated) -->
+    <string name="units_days">дн</string>
+    <string name="units_grams">г</string>
+    <string name="units_hours">ч</string>
+    <string name="units_insulin">ед</string>
+    <string name="units_insulin_rate">ед/ч</string>
+    <string name="units_min">мин</string>
+    <string name="units_percent">%</string>
+    <string name="units_kg">кг</string>
+    <string name="units_mgdl">мг/дл</string>
+    <string name="units_mmol">ммоль/л</string>
+    <string name="units_sec">с</string>
+    <string name="units_years">л</string>
+    <string name="units_format_days">%1$d д</string>
+    <string name="units_format_days_range">%1$d д (%2$d – %3$d)</string>
+    <string name="units_format_double">%1$.1f</string>
+    <string name="units_format_double_2">%1$.2f</string>
+    <string name="units_format_double_2_range">%1$.2f (%2$.2f – %3$.2f)</string>
+    <string name="units_format_double_3">%1$.3f</string>
+    <string name="units_format_double_3_range">%1$.3f (%2$.3f – %3$.3f)</string>
+    <string name="units_format_double_range">%1$.1f (%2$.1f – %3$.1f)</string>
+    <string name="units_format_grams">%1$dг</string>
+    <string name="units_format_grams_range">%1$dг (%2$d – %3$d)</string>
+    <string name="units_format_hours">%1$d ч</string>
+    <string name="units_format_hours_double">%1$.0f ч</string>
+    <string name="units_format_hours_double_range">%1$.0f ч (%2$.0f – %3$.0f)</string>
+    <string name="units_format_hours_range">%1$d ч (%2$d – %3$d)</string>
+    <string name="units_format_insulin">%1$.1fед</string>
+    <string name="units_format_insulin_int">%1$d ед</string>
+    <string name="units_format_insulin_int_range">%1$d ед (%2$d – %3$d)</string>
+    <string name="units_format_insulin_range">%1$.1f ед (%2$.1f – %3$.1f)</string>
+    <string name="units_format_insulin_rate">%1$.1f ед/ч</string>
+    <string name="units_format_insulin_rate_range">%1$.1f ед/ч (%2$.1f – %3$.1f)</string>
+    <string name="units_format_mgdl">%1$s мг/дл</string>
+    <string name="units_format_mgdl_range">%1$s мг/дл (%2$s – %3$s)</string>
+    <string name="units_format_min">%1$d мин</string>
+    <string name="units_format_min_range">%1$d мин (%2$d – %3$d)</string>
+    <string name="units_format_percent">%1$d%%</string>
+    <string name="units_format_percent_range">%1$d%% (%2$d – %3$d)</string>
+    <string name="units_format_sec">%1$d с</string>
+    <string name="units_format_sec_range">%1$d с (%2$d – %3$d)</string>
+
 
     <!-- APS / AutoISF / DynamicISF boolean preferences -->
     <string name="pref_title_aps_use_dynamic_sensitivity">Использовать динамическую чувствительность</string>
