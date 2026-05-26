@@ -144,4 +144,16 @@
     <string name="equil_replace_reservoir">Резервуар пуст. Замените резервуар</string>
     <string name="error_mustbe6hexadidits">Должно быть 6 символов: из этих: ABCDEF0123456789</string>
     <string name="equil_removed_anyway">Ошибка при выполнении команды Разъединить. Помпа будет удалена в любом случае. Пароль, установленный при сопряжении, не удаляется из помпы.</string>
+    <string name="equil_title_air">Заполните катетер</string>
+    <string name="equil_name">Equil</string>
+    <string name="equil_name_short">EQ</string>
+    <string name="equil_title_assemble">Собрать помпу</string>
+    <string name="equil_title_serial">Сопряжение устройства</string>
+    <string name="equil_title_fill">Прайм / Заполнение</string>
+    <string name="equil_title_attach">Прикрепить помпу</string>
+    <string name="equil_title_unpair_detach">Отключить помпу</string>
+    <string name="equil_unbind_content">Эта операция остановит подачу инсулина и вернёт поршень помпы в начальное положение</string>
+    <string name="equil_install">Установить помпу в тело</string>
+    <string name="equil_password_tips">При желании установите пароль для сопряжения с помпой Equil v5.3. Этот пароль будет использоваться при каждом сопряжении.</string>
+    <string name="equil_pair_password_title">Введите пароль для %1$s</string>
 </resources>

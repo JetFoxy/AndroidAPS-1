@@ -152,4 +152,13 @@
     <string name="action_fallback_getting_obj">Получение %1$s</string>
     <string name="pump_special_mode">Особый режим</string>
     <string name="bolus_error_pump_special_mode">Помпа находится в особом режиме (приостановлена, либо в состоянии заправки). Пожалуйста, отключайте помпу в AAPS ПЕРЕД входом в такие режимы. Болюс не может быть подан.</string>
+    <string name="battery_label">Батарея</string>
+    <string name="last_bolus_label">Предыдущий болюс</string>
+    <string name="overview_connection_status_unknown">Неизвестно</string>
+    <string name="refresh">Обновить</string>
+    <string name="reservoir_label">Резервуар</string>
+    <string name="tempbasal_label">Временный базал</string>
+    <string name="uel_cancel_bolus">Отменить болюс</string>
+    <string name="setting_hide_serial">Скрыть серийный номер</string>
+    <string name="base_basal_rate_label">Базовый базал</string>
 </resources>
