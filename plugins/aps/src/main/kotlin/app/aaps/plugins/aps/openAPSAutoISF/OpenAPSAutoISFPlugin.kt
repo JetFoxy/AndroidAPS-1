@@ -435,7 +435,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             adv_target_adjustments = SMBDefaults.adv_target_adjustments,
             exercise_mode = SMBDefaults.exercise_mode,
             half_basal_exercise_target = preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget),
-            activity_detection = preferences.get(BooleanKey.ApsActivityDetection),
+            activity_detection = preferences.get(BooleanKey.ActivityMonitorDetection),
             recent_steps_5_minutes  = recentSteps5Minutes,
             recent_steps_10_minutes = recentSteps10Minutes,
             recent_steps_15_minutes = recentSteps15Minutes,
@@ -671,7 +671,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val phoneMoved = PhoneMovementDetector.phoneMoved()
         val lastAppStart = preferences.get(LongNonKey.AppStart)
         val time_since_start = (dateUtil.now() - lastAppStart).milliseconds.inWholeMinutes
-        val activityDetection = preferences.get(BooleanKey.ApsActivityDetection)
+        val activityDetection = preferences.get(BooleanKey.ActivityMonitorDetection)
         val activity_scale_factor = preferences.get(DoubleKey.ActivityScaleFactor)
         val inactivity_scale_factor = preferences.get(DoubleKey.InactivityScaleFactor)
         var activityRatio = 1.0
