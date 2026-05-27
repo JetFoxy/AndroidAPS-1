@@ -181,5 +181,7 @@
     <string name="permission_location_title">Location</string>
     <string name="permission_location_description">Needed for location-based automation triggers and WiFi network identification</string>
     <string name="permission_background_location_description">Needed for automation triggers to work when the app is in the background</string>
+    <string name="autoisf_iobTH_percent">iobTH percent</string>
+    <string name="iobTHpercentcompared">iobTH percent %1$s %2$s</string>
 
 </resources>
