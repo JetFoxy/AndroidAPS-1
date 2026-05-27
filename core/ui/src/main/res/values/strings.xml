@@ -1096,13 +1096,13 @@
     <string name="sensitivity_shortname" comment="Short label for Sensitivity/Autosens graph series">SENS%</string>
     <string name="variable_sensitivity_shortname" comment="Short label for Variable Sensitivity graph series">VSENS</string>
     <string name="steps_shortname" comment="Short label for Steps graph series">STEPS</string>
-    <string name="acceIsf_shortname" comment="Short label for Acceleration ISF graph series">ACCE ISF</string>
-    <string name="bgIsf_shortname" comment="Short label for Blood Glucose ISF graph series">BG ISF</string>
-    <string name="ppIsf_shortname" comment="Short label for Post-Prandial ISF graph series">PP ISF</string>
-    <string name="driftIsf_shortname" comment="Short label for Drift ISF graph series">DRIFT ISF</string>
-    <string name="duraIsf_shortname" comment="Short label for Duration ISF graph series">DURA ISF</string>
-    <string name="finalIsf_shortname" comment="Short label for Final ISF graph series">FINAL ISF</string>
-    <string name="iobThEffective_shortname" comment="Short label for IOB Threshold Effective graph series">IOB TH EFF</string>
+    <string name="acceIsf_shortname">acISF</string>
+    <string name="bgIsf_shortname">bgISF</string>
+    <string name="ppIsf_shortname">ppISF</string>
+    <string name="driftIsf_shortname">drISF</string>
+    <string name="duraIsf_shortname">duISF</string>
+    <string name="finalIsf_shortname">fISF</string>
+    <string name="iobThEffective_shortname">IOBth</string>
     <string name="remove_items">Remove Items</string>
     <string name="sort_items">Sort Items</string>
 
