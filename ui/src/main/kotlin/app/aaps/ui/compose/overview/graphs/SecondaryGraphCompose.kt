@@ -21,6 +21,7 @@ import app.aaps.core.graph.vico.AdaptiveStep
 import app.aaps.core.graph.vico.Square
 import app.aaps.core.interfaces.overview.graph.BolusType
 import app.aaps.core.interfaces.overview.graph.DeviationType
+import app.aaps.core.interfaces.overview.graph.GraphConfig.Companion.ISF_COMPANION_TYPES
 import app.aaps.core.interfaces.overview.graph.GraphDataPoint
 import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.interfaces.overview.graph.TreatmentGraphData
@@ -100,7 +101,10 @@ fun SecondaryGraphCompose(
     // Primary series = left axis (orderedTypes[0]), secondary series = right axis (orderedTypes[1])
     val primaryType = orderedTypes[0]
     val secondaryType = orderedTypes.getOrNull(1)
-    val isDualAxis = secondaryType != null
+    // ISF companion types share the same y-scale and all render on the primary axis together.
+    // Use dual-axis only when the two axes carry genuinely different scales.
+    val isDualAxis = secondaryType != null &&
+        !(primaryType in ISF_COMPANION_TYPES && secondaryType in ISF_COMPANION_TYPES)
 
     val hasIob = primaryType == SeriesType.IOB
     val hasCob = primaryType == SeriesType.COB
@@ -117,13 +121,16 @@ fun SecondaryGraphCompose(
     val devSlopeData = if (primaryType == SeriesType.DEV_SLOPE) viewModel.devSlopeGraphFlow.collectAsStateWithLifecycle().value else null
     val hrData = if (primaryType == SeriesType.HEART_RATE) viewModel.heartRateGraphFlow.collectAsStateWithLifecycle().value else null
     val stepsData = if (primaryType == SeriesType.STEPS) viewModel.stepsGraphFlow.collectAsStateWithLifecycle().value else null
-    val acceIsfData = if (primaryType == SeriesType.ACCE_ISF) viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val bgIsfData = if (primaryType == SeriesType.BG_ISF) viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val ppIsfData = if (primaryType == SeriesType.PP_ISF) viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val driftIsfData = if (primaryType == SeriesType.DRIFT_ISF) viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val duraIsfData = if (primaryType == SeriesType.DURA_ISF) viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val finalIsfData = if (primaryType == SeriesType.FINAL_ISF) viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val iobThEffectiveData = if (primaryType == SeriesType.IOB_TH_EFFECTIVE) viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value else null
+    // ISF companion types: collect for ALL requested types that go on the primary axis.
+    // When isDualAxis=false (all companions in one panel), secondaryType also renders on primary —
+    // guard prevents double-rendering when isDualAxis=true (secondary rendered separately).
+    val acceIsfData = if (SeriesType.ACCE_ISF in seriesTypes && (SeriesType.ACCE_ISF != secondaryType || !isDualAxis)) viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val bgIsfData = if (SeriesType.BG_ISF in seriesTypes && (SeriesType.BG_ISF != secondaryType || !isDualAxis)) viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val ppIsfData = if (SeriesType.PP_ISF in seriesTypes && (SeriesType.PP_ISF != secondaryType || !isDualAxis)) viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val driftIsfData = if (SeriesType.DRIFT_ISF in seriesTypes && (SeriesType.DRIFT_ISF != secondaryType || !isDualAxis)) viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val duraIsfData = if (SeriesType.DURA_ISF in seriesTypes && (SeriesType.DURA_ISF != secondaryType || !isDualAxis)) viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val finalIsfData = if (SeriesType.FINAL_ISF in seriesTypes && (SeriesType.FINAL_ISF != secondaryType || !isDualAxis)) viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value else null
+    val iobThEffectiveData = if (SeriesType.IOB_TH_EFFECTIVE in seriesTypes && (SeriesType.IOB_TH_EFFECTIVE != secondaryType || !isDualAxis)) viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value else null
     // Activity data: either as primary series OR as overlay (on IOB graph)
     val needsActivity = primaryType == SeriesType.ACTIVITY || (activityOverlay && hasIob)
     val activityData = if (needsActivity) viewModel.activityGraphFlow.collectAsStateWithLifecycle().value else null

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.interfaces.overview.graph.GraphConfig
+import app.aaps.core.interfaces.overview.graph.GraphConfig.Companion.ISF_COMPANION_TYPES
 import app.aaps.core.interfaces.overview.graph.SecondaryGraph
 import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.ui.compose.NumberInputRow
@@ -419,7 +420,8 @@ fun GraphsSection(
                         current.remove(type)
                     } else {
                         current.add(type)
-                        if (current.size > 2) current.removeAt(0) // FIFO: drop oldest
+                        val maxSeries = if (current.all { it in ISF_COMPANION_TYPES }) ISF_COMPANION_TYPES.size else 2
+                        if (current.size > maxSeries) current.removeAt(0)
                     }
                     if (current.isEmpty()) {
                         // Auto-remove graph when all series deselected
@@ -465,7 +467,8 @@ fun GraphsSection(
                             current.remove(type)
                         } else {
                             current.add(type)
-                            if (current.size > 2) current.removeAt(0)
+                            val maxSeries = if (current.all { it in ISF_COMPANION_TYPES }) ISF_COMPANION_TYPES.size else 2
+                            if (current.size > maxSeries) current.removeAt(0)
                         }
                         newGraphSeries = current
                     },
