@@ -498,8 +498,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         if (response.code == CommandResponse.Code.Invalid) {
-            aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Cannot begin bolus while in special mode")
-            createSpecialModeAlarm()
+            if (pump.inProgressBolus != null) {
+                aapsLogger.warn(LTag.PUMPCOMM, "[caller=$caller] Pump rejected bolus: bolus already delivering")
+            } else {
+                aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Cannot begin bolus: pump in special mode")
+                createSpecialModeAlarm()
+            }
             return false
         }
 
@@ -778,7 +782,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMPCOMM, "updateBasalPatternIndex - $caller")
 
         status.addAction(ApexDriverStatus.Action.SettingBasalProfileIndex, R.string.action_setting_basal_no)
-        var proto411 = pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) == true
+        var proto411 = pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_12) == true
         var response = executeWithResponse(UpdateUsedBasalProfile(apexDeviceInfo, id, proto411Plus = proto411))
 
         // Fallback: if got Invalid response, try opposite format
