@@ -53,6 +53,7 @@ import app.aaps.plugins.sync.tidepool.TidepoolPlugin
 import app.aaps.plugins.sync.tizen.TizenPlugin
 import app.aaps.plugins.sync.wear.WearPlugin
 import app.aaps.plugins.sync.xdrip.XdripPlugin
+import app.aaps.core.interfaces.di.PumpDriver as CorePumpDriver
 import app.aaps.pump.virtual.VirtualPumpPlugin
 import dagger.Binds
 import dagger.Module
@@ -100,7 +101,7 @@ abstract class PluginsListModule {
 
     // Each pump module registers its own @PumpDriver binding.
     @Multibinds
-    @PumpDriver
+    @CorePumpDriver
     abstract fun pumpDrivers(): Map<Int, PluginBase>
 
     @Binds
