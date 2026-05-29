@@ -8,9 +8,9 @@ import app.aaps.plugins.aps.openAPSAutoISF.OpenAPSAutoISFPlugin
 import app.aaps.plugins.aps.openAPSSMB.OpenAPSSMBPlugin
 import app.aaps.plugins.automation.AutomationPlugin
 import app.aaps.plugins.automationstate.AutomationStatePlugin
+import app.aaps.plugins.calibration.LinearCalibrationPlugin
+import app.aaps.plugins.calibration.NoCalibrationPlugin
 import app.aaps.plugins.periodcalendar.PeriodCalendarPlugin
-// import app.aaps.plugins.configuration.configBuilder.ConfigBuilderPlugin  // Removed in 4.0
-// import app.aaps.plugins.configuration.maintenance.MaintenancePlugin  // Removed in 4.0
 import app.aaps.plugins.constraints.bgQualityCheck.BgQualityCheckPlugin
 import app.aaps.plugins.constraints.dstHelper.DstHelperPlugin
 import app.aaps.plugins.constraints.objectives.ObjectivesPlugin
@@ -18,20 +18,9 @@ import app.aaps.plugins.constraints.safety.SafetyPlugin
 import app.aaps.plugins.constraints.signatureVerifier.SignatureVerifierPlugin
 import app.aaps.plugins.constraints.storage.StorageConstraintPlugin
 import app.aaps.plugins.constraints.versionChecker.VersionCheckerPlugin
-// OLD INSULIN ARCHITECTURE (4.0 uses core/implementation/insulin/InsulinImpl.kt)
-// import app.aaps.plugins.insulin.InsulinLyumjevPlugin
-// import app.aaps.plugins.insulin.InsulinOrefFreePeakPlugin
-// import app.aaps.plugins.insulin.InsulinOrefRapidActingPlugin
-// import app.aaps.plugins.insulin.InsulinOrefUltraRapidActingPlugin
-// OLD PLUGIN ARCHITECTURE (4.0 has removed/refactored most main plugins)
-// import app.aaps.plugins.main.general.actions.ActionsPlugin
-// import app.aaps.plugins.main.general.food.FoodPlugin
-// import app.aaps.plugins.main.general.overview.OverviewPlugin
 import app.aaps.plugins.main.general.persistentNotification.PersistentNotificationPlugin
-// import app.aaps.plugins.main.general.smsCommunicator.SmsCommunicatorPlugin
-// import app.aaps.plugins.main.general.themes.ThemeSwitcherPlugin
 import app.aaps.plugins.main.iob.iobCobCalculator.IobCobCalculatorPlugin
-// import app.aaps.plugins.main.profile.ProfilePlugin
+
 import app.aaps.plugins.sensitivity.SensitivityAAPSPlugin
 import app.aaps.plugins.sensitivity.SensitivityOref1Plugin
 import app.aaps.plugins.sensitivity.SensitivityWeightedAveragePlugin
@@ -46,6 +35,7 @@ import app.aaps.plugins.source.GlunovoPlugin
 import app.aaps.plugins.source.IntelligoPlugin
 import app.aaps.plugins.source.MM640gPlugin
 import app.aaps.plugins.source.NSClientSourcePlugin
+import app.aaps.plugins.source.NotificationReaderPlugin
 import app.aaps.plugins.source.PatchedSiAppPlugin
 import app.aaps.plugins.source.PatchedSinoAppPlugin
 import app.aaps.plugins.source.PoctechPlugin
@@ -53,10 +43,12 @@ import app.aaps.plugins.source.RandomBgPlugin
 import app.aaps.plugins.source.SyaiPlugin
 import app.aaps.plugins.source.TomatoPlugin
 import app.aaps.plugins.source.XdripSourcePlugin
+import app.aaps.plugins.source.instara.InstaraPlugin
 import app.aaps.plugins.sync.garmin.GarminPlugin
 import app.aaps.plugins.sync.nsclient.NSClientPlugin
 import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import app.aaps.plugins.sync.openhumans.OpenHumansUploaderPlugin
+import app.aaps.plugins.sync.smsCommunicator.SmsCommunicatorPlugin
 import app.aaps.plugins.sync.tidepool.TidepoolPlugin
 import app.aaps.plugins.sync.tizen.TizenPlugin
 import app.aaps.plugins.sync.wear.WearPlugin
@@ -97,48 +89,11 @@ abstract class PluginsListModule {
     @IntKey(0)
     abstract fun bindPersistentNotificationPlugin(plugin: PersistentNotificationPlugin): PluginBase
 
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(5)
-    // abstract fun bindOverviewPlugin(plugin: OverviewPlugin): PluginBase
-
     @Binds
     @AllConfigs
     @IntoMap
     @IntKey(10)
     abstract fun bindIobCobCalculatorPlugin(plugin: IobCobCalculatorPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(20)
-    // abstract fun bindActionsPlugin(plugin: ActionsPlugin): PluginBase
-
-    // OLD INSULIN BINDINGS (4.0 uses core/implementation/insulin/InsulinImpl.kt)
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(30)
-    // abstract fun bindInsulinOrefRapidActingPlugin(plugin: InsulinOrefRapidActingPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(40)
-    // abstract fun bindInsulinOrefUltraRapidActingPlugin(plugin: InsulinOrefUltraRapidActingPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(42)
-    // abstract fun bindInsulinLyumjevPlugin(plugin: InsulinLyumjevPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(50)
-    // abstract fun bindInsulinOrefFreePeakPlugin(plugin: InsulinOrefFreePeakPlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -278,12 +233,6 @@ abstract class PluginsListModule {
     @IntKey(225)
     abstract fun bindOpenAPSAutoISFPlugin(plugin: OpenAPSAutoISFPlugin): PluginBase
 
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(240)
-    // abstract fun bindLocalProfilePlugin(plugin: ProfilePlugin): PluginBase
-
     @Binds
     @AllConfigs
     @IntoMap
@@ -320,11 +269,11 @@ abstract class PluginsListModule {
     @IntKey(270)
     abstract fun bindVersionCheckerPlugin(plugin: VersionCheckerPlugin): PluginBase
 
-    // @Binds
-    // @NotNSClient
-    // @IntoMap
-    // @IntKey(280)
-    // abstract fun bindSmsCommunicatorPlugin(plugin: SmsCommunicatorPlugin): PluginBase
+    @Binds
+    @NotNSClient
+    @IntoMap
+    @IntKey(280)
+    abstract fun bindSmsCommunicatorPlugin(plugin: SmsCommunicatorPlugin): PluginBase
 
     @Binds
     @APS
@@ -343,12 +292,6 @@ abstract class PluginsListModule {
     @IntoMap
     @IntKey(310)
     abstract fun bindObjectivesPlugin(plugin: ObjectivesPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(320)
-    // abstract fun bindFoodPlugin(plugin: FoodPlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -398,12 +341,6 @@ abstract class PluginsListModule {
     @IntKey(369)
     abstract fun bindGarminPlugin(plugin: GarminPlugin): PluginBase
 
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(370)
-    // abstract fun bindMaintenancePlugin(plugin: MaintenancePlugin): PluginBase
-
     @Binds
     @AllConfigs
     @IntoMap
@@ -452,7 +389,6 @@ abstract class PluginsListModule {
     @IntKey(445)
     abstract fun bindAidexPlugin(plugin: AidexPlugin): PluginBase
 
-
     @Binds
     @AllConfigs
     @IntoMap
@@ -498,20 +434,20 @@ abstract class PluginsListModule {
     @Binds
     @AllConfigs
     @IntoMap
+    @IntKey(477)
+    abstract fun bindNotificationReaderPlugin(plugin: NotificationReaderPlugin): PluginBase
+
+    @Binds
+    @AllConfigs
+    @IntoMap
+    @IntKey(478)
+    abstract fun bindInstaraPlugin(plugin: InstaraPlugin): PluginBase
+
+    @Binds
+    @AllConfigs
+    @IntoMap
     @IntKey(479)
     abstract fun bindRandomBgPlugin(plugin: RandomBgPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(490)
-    // abstract fun bindConfigBuilderPlugin(plugin: ConfigBuilderPlugin): PluginBase
-
-    // @Binds
-    // @AllConfigs
-    // @IntoMap
-    // @IntKey(500)
-    // abstract fun bindThemeSwitcherPlugin(plugin: ThemeSwitcherPlugin): PluginBase
 
     @Binds
     @AllConfigs
@@ -536,6 +472,18 @@ abstract class PluginsListModule {
     @IntoMap
     @IntKey(615)
     abstract fun bindUnscentedKalmanFilterPlugin(plugin: UnscentedKalmanFilterPlugin): PluginBase
+
+    @Binds
+    @AllConfigs
+    @IntoMap
+    @IntKey(620)
+    abstract fun bindNoCalibrationPlugin(plugin: NoCalibrationPlugin): PluginBase
+
+    @Binds
+    @AllConfigs
+    @IntoMap
+    @IntKey(625)
+    abstract fun bindLinearCalibrationPlugin(plugin: LinearCalibrationPlugin): PluginBase
 
     @Qualifier
     annotation class AllConfigs

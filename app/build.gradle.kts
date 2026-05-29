@@ -180,6 +180,7 @@ dependencies {
     implementation(project(":plugins:aps"))
     implementation(project(":plugins:automation"))
     implementation(project(":plugins:automation-state"))
+    implementation(project(":plugins:calibration"))
     implementation(project(":plugins:configuration"))
     implementation(project(":plugins:constraints"))
     implementation(project(":plugins:main"))
