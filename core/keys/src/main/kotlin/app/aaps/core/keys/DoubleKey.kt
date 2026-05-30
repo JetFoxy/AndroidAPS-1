@@ -214,7 +214,7 @@ enum class DoubleKey(
     ApsAutoIsfSmbDeliveryRatio(
         key = "openapsama_smb_delivery_ratio",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio,
         summaryResId = R.string.openapsama_smb_delivery_ratio_summary,
@@ -224,7 +224,7 @@ enum class DoubleKey(
     ApsAutoIsfSmbDeliveryRatioMin(
         key = "openapsama_smb_delivery_ratio_min",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio_min,
         summaryResId = R.string.openapsama_smb_delivery_ratio_min_summary,
@@ -234,7 +234,7 @@ enum class DoubleKey(
     ApsAutoIsfSmbDeliveryRatioMax(
         key = "openapsama_smb_delivery_ratio_max",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio_max,
         summaryResId = R.string.openapsama_smb_delivery_ratio_max_summary,
