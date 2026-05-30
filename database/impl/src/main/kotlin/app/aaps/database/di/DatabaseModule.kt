@@ -395,7 +395,41 @@ open class DatabaseModule {
         }
     }
 
+    internal val migration38to39 = object : Migration(38, 39) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Remove carbsAbsorptionSpeed column from bolusCalculatorResults if present.
+            // This column was added by some older AAPS forks/versions and is not in our entity.
+            // Newer Room versions fail validation when extra columns exist after migration.
+            val cursor = db.query("PRAGMA table_info(`bolusCalculatorResults`)")
+            var hasCarbsAbsorptionSpeed = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(cursor.getColumnIndex("name")) == "carbsAbsorptionSpeed") {
+                    hasCarbsAbsorptionSpeed = true
+                    break
+                }
+            }
+            cursor.close()
+            if (hasCarbsAbsorptionSpeed) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `new_bolusCalculatorResults` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `version` INTEGER NOT NULL, `dateCreated` INTEGER NOT NULL, `isValid` INTEGER NOT NULL, `referenceId` INTEGER, `timestamp` INTEGER NOT NULL, `utcOffset` INTEGER NOT NULL, `targetBGLow` REAL NOT NULL, `targetBGHigh` REAL NOT NULL, `isf` REAL NOT NULL, `ic` REAL NOT NULL, `bolusIOB` REAL NOT NULL, `wasBolusIOBUsed` INTEGER NOT NULL, `basalIOB` REAL NOT NULL, `wasBasalIOBUsed` INTEGER NOT NULL, `glucoseValue` REAL NOT NULL, `wasGlucoseUsed` INTEGER NOT NULL, `glucoseDifference` REAL NOT NULL, `glucoseInsulin` REAL NOT NULL, `glucoseTrend` REAL NOT NULL, `wasTrendUsed` INTEGER NOT NULL, `trendInsulin` REAL NOT NULL, `cob` REAL NOT NULL, `wasCOBUsed` INTEGER NOT NULL, `cobInsulin` REAL NOT NULL, `carbs` REAL NOT NULL, `wereCarbsUsed` INTEGER NOT NULL, `carbsInsulin` REAL NOT NULL, `otherCorrection` REAL NOT NULL, `wasSuperbolusUsed` INTEGER NOT NULL, `superbolusInsulin` REAL NOT NULL, `wasTempTargetUsed` INTEGER NOT NULL, `totalInsulin` REAL NOT NULL, `percentageCorrection` INTEGER NOT NULL, `profileName` TEXT NOT NULL, `note` TEXT NOT NULL, `nightscoutSystemId` TEXT, `nightscoutId` TEXT, `pumpType` TEXT, `pumpSerial` TEXT, `temporaryId` INTEGER, `pumpId` INTEGER, `startId` INTEGER, `endId` INTEGER, FOREIGN KEY(`referenceId`) REFERENCES `bolusCalculatorResults`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO new_bolusCalculatorResults (id, version, dateCreated, isValid, referenceId, timestamp, utcOffset, targetBGLow, targetBGHigh, isf, ic, bolusIOB, wasBolusIOBUsed, basalIOB, wasBasalIOBUsed, glucoseValue, wasGlucoseUsed, glucoseDifference, glucoseInsulin, glucoseTrend, wasTrendUsed, trendInsulin, cob, wasCOBUsed, cobInsulin, carbs, wereCarbsUsed, carbsInsulin, otherCorrection, wasSuperbolusUsed, superbolusInsulin, wasTempTargetUsed, totalInsulin, percentageCorrection, profileName, note, nightscoutSystemId, nightscoutId, pumpType, pumpSerial, temporaryId, pumpId, startId, endId)
+                    SELECT id, version, dateCreated, isValid, referenceId, timestamp, utcOffset, targetBGLow, targetBGHigh, isf, ic, bolusIOB, wasBolusIOBUsed, basalIOB, wasBasalIOBUsed, glucoseValue, wasGlucoseUsed, glucoseDifference, glucoseInsulin, glucoseTrend, wasTrendUsed, trendInsulin, cob, wasCOBUsed, cobInsulin, carbs, wereCarbsUsed, carbsInsulin, otherCorrection, wasSuperbolusUsed, superbolusInsulin, wasTempTargetUsed, totalInsulin, percentageCorrection, profileName, note, nightscoutSystemId, nightscoutId, pumpType, pumpSerial, temporaryId, pumpId, startId, endId
+                    FROM `bolusCalculatorResults`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `bolusCalculatorResults`")
+                db.execSQL("ALTER TABLE new_bolusCalculatorResults RENAME TO `bolusCalculatorResults`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bolusCalculatorResults_referenceId` ON `bolusCalculatorResults` (`referenceId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bolusCalculatorResults_timestamp` ON `bolusCalculatorResults` (`timestamp`)")
+            }
+            dropCustomIndexes(db)
+        }
+    }
+
     /** List of all migrations for easy reply in tests. */
     @VisibleForTesting
-    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38)
+    internal val migrations = arrayOf(migration20to21, migration21to22, migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38, migration38to39)
 }
