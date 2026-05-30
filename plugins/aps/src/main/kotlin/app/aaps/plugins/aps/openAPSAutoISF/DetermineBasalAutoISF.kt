@@ -455,8 +455,12 @@ class DetermineBasalAutoISF @Inject constructor(
         // use autosens-adjusted sens to counteract autosens meal insulin dosing adjustments so that
         // autotuned CR is still in effect even when basals and ISF are being adjusted by TT or autosens
         // this avoids overdosing insulin for large meals when low temp targets are active
-        val csf = sens / profile.carb_ratio
-        consoleError.add("profile.sens: ${profile.sens}, sens: $sens, CSF: $csf")
+        val effectiveCR = profile.variable_carb_ratio ?: profile.carb_ratio
+        val csf = sens / effectiveCR
+        consoleError.add("profile.sens: ${profile.sens}, sens: $sens, baseCR: ${profile.carb_ratio}, effectiveCR: $effectiveCR, CSF: $csf")
+        if (profile.variable_carb_ratio != null) {
+            consoleError.add("Dynamic CR active: baseCR=${profile.carb_ratio} -> variableCR=${profile.variable_carb_ratio}")
+        }
 
         val maxCarbAbsorptionRate = 30 // g/h; maximum rate to assume carbs will absorb if no CI observed
         // limit Carb Impact to maxCarbAbsorptionRate * csf in mg/dL per 5m
@@ -779,7 +783,7 @@ class DetermineBasalAutoISF @Inject constructor(
         rT.IOB = iob_data.iob
         rT.reason.append(
             "COB: ${round(meal_data.mealCOB, 1).withoutZeros()}, Dev: ${convert_bg(deviation.toDouble())}, BGI: ${convert_bg(bgi)}, ISF: ${convert_bg(sens)}, CR: ${
-                round(profile.carb_ratio, 2)
+                round(effectiveCR, 2)
                     .withoutZeros()
             }, Target: ${convert_bg(target_bg)}, minPredBG ${convert_bg(minPredBG)}, minGuardBG ${convert_bg(minGuardBG)}, IOBpredBG ${convert_bg(lastIOBpredBG)}"
         )
@@ -1041,7 +1045,7 @@ class DetermineBasalAutoISF @Inject constructor(
             val maxBolus: Double
             if (microBolusAllowed && enableSMB && bg > threshold) {
                 // never bolus more than maxSMBBasalMinutes worth of basal
-                val mealInsulinReq = round(meal_data.mealCOB / profile.carb_ratio, 3)
+                val mealInsulinReq = round(meal_data.mealCOB / effectiveCR, 3)
                 val smb_max_range = smb_max_range_extension
                 if (iob_data.iob > mealInsulinReq && iob_data.iob > 0) {
                     consoleError.add("IOB ${iob_data.iob} > COB ${meal_data.mealCOB}; mealInsulinReq = $mealInsulinReq")
