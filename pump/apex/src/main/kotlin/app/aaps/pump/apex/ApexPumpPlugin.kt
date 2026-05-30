@@ -31,7 +31,10 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.events.EventAppExit
+import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
+import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
@@ -79,7 +82,8 @@ class ApexPumpPlugin @Inject constructor(
     val dateUtil: DateUtil,
     val pump: ApexPump,
     val config: Config,
-    private val constraintsChecker: ConstraintsChecker
+    private val constraintsChecker: ConstraintsChecker,
+    private val profileFunction: ProfileFunction
 ): PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -92,6 +96,7 @@ class ApexPumpPlugin @Inject constructor(
 ), Pump, PluginConstraints {
 
     private val disposable = CompositeDisposable()
+    private var lastProfileCheckMs = 0L
 
     private var service: ApexService? = null
     private val connection: ServiceConnection = object : ServiceConnection {
@@ -118,6 +123,10 @@ class ApexPumpPlugin @Inject constructor(
             .toObservable(EventAppExit::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe({ context.unbindService(connection) }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventApexPumpDataChanged::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({ checkProfileAfterHeartbeat() }, fabricPrivacy::logException)
     }
 
     override suspend fun onStop() {
@@ -126,6 +135,19 @@ class ApexPumpPlugin @Inject constructor(
         context.unbindService(connection)
         disposable.clear()
         super.onStop()
+    }
+
+    private fun checkProfileAfterHeartbeat() {
+        val now = System.currentTimeMillis()
+        if (now - lastProfileCheckMs < 5000) return
+        lastProfileCheckMs = now
+        val lastWritten = pump.lastWrittenProfile ?: return
+        val currentProfile = profileFunction.getProfile() ?: return
+        val currentRates = currentProfile.toApexReadableProfile()
+        if (currentRates.zip(lastWritten).any { (a, b) -> abs(a - b) > 0.01 }) {
+            aapsLogger.debug(LTag.PUMP, "Profile mismatch detected after heartbeat, triggering resync")
+            rxBus.send(EventProfileSwitchChanged())
+        }
     }
 
     override val isFakingTempsByExtendedBoluses = false
