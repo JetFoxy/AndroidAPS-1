@@ -13,6 +13,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.utils.receivers.DataInbox
 import app.aaps.shared.tests.BundleMock
 import app.aaps.shared.tests.TestBaseWithProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
@@ -22,6 +23,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -107,6 +109,33 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "no data")), result)
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `CancellationException on first bundle stops the loop and does not process remaining bundles`() = runTest {
+        whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
+        whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(false)
+        val bundle1 = BundleMock.mocked().apply {
+            putLong(Intents.EXTRA_TIMESTAMP, now - 60000)
+            putDouble(Intents.EXTRA_BG_ESTIMATE, 150.0)
+            putDouble(Intents.EXTRA_RAW, 0.0)
+            putString(Intents.EXTRA_BG_SLOPE_NAME, "Flat")
+        }
+        val bundle2 = BundleMock.mocked().apply {
+            putLong(Intents.EXTRA_TIMESTAMP, now - 120000)
+            putDouble(Intents.EXTRA_BG_ESTIMATE, 148.0)
+            putDouble(Intents.EXTRA_RAW, 0.0)
+            putString(Intents.EXTRA_BG_SLOPE_NAME, "Flat")
+        }
+        whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle1, bundle2))
+        whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
+            .thenThrow(CancellationException("Job was cancelled"))
+
+        try { worker.doWork() } catch (_: Exception) { /* CancellationException propagates after fix */ }
+
+        // Bug: CancellationException swallowed → both bundles attempted → times(2)
+        // Fix: CancellationException re-thrown → loop stops → only times(1)
+        verify(persistenceLayer, times(1)).insertCgmSourceData(any(), any(), any(), anyOrNull())
     }
 
     @Test

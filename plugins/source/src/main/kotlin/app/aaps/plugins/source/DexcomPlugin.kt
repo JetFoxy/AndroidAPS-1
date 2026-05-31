@@ -34,6 +34,7 @@ import app.aaps.core.utils.receivers.DataInbox
 import app.aaps.core.utils.receivers.Inbox
 import app.aaps.plugins.source.activities.RequestDexcomPermissionActivity
 import app.aaps.plugins.source.compose.BgSourceComposeContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -119,6 +120,8 @@ class DexcomPlugin @Inject constructor(
             for (bundle in bundles) {
                 try {
                     processBundle(bundle)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // processBundle early-returns on malformed-bundle conditions; anything that
                     // reaches the catch is a real exception (typically a DB write). Surface as

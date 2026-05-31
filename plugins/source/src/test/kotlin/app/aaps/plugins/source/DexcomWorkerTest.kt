@@ -13,6 +13,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.utils.receivers.DataInbox
 import app.aaps.shared.tests.BundleMock
 import app.aaps.shared.tests.TestBaseWithProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
@@ -22,6 +23,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -197,6 +199,31 @@ class DexcomWorkerTest : TestBaseWithProfile() {
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "no data")), result)
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `CancellationException on first bundle stops the loop and does not process remaining bundles`() = runTest {
+        whenever(dexcomPlugin.isEnabled()).thenReturn(true)
+        whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(false)
+        // Build bundles before any further whenever() calls to avoid Mockito stubbing state confusion
+        val gv1 = BundleMock.mocked().apply {
+            putLong("timestamp", (now - 60000) / 1000); putInt("glucoseValue", 150); putString("trendArrow", "Flat")
+        }
+        val gvBundle1 = BundleMock.mocked().apply { putBundle("0", gv1) }
+        val bundle1 = BundleMock.mocked().apply { putString("sensorType", "G6"); putBundle("glucoseValues", gvBundle1) }
+        val gv2 = BundleMock.mocked().apply {
+            putLong("timestamp", (now - 120000) / 1000); putInt("glucoseValue", 148); putString("trendArrow", "Flat")
+        }
+        val gvBundle2 = BundleMock.mocked().apply { putBundle("0", gv2) }
+        val bundle2 = BundleMock.mocked().apply { putString("sensorType", "G6"); putBundle("glucoseValues", gvBundle2) }
+
+        whenever(dataInbox.drain(eq(DexcomInbox))).thenReturn(listOf(bundle1, bundle2))
+        whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
+            .thenThrow(CancellationException("Job was cancelled"))
+
+        try { worker.doWork() } catch (_: Exception) { }
+
+        verify(persistenceLayer, times(1)).insertCgmSourceData(any(), any(), any(), anyOrNull())
     }
 
     @Test

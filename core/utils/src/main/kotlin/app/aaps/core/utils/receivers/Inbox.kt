@@ -1,6 +1,5 @@
 package app.aaps.core.utils.receivers
 
-import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
@@ -42,10 +41,11 @@ abstract class Inbox<T : Any>(
  */
 @Singleton
 class DataInbox @Inject constructor(
-    private val context: Context
+    private val workManager: WorkManager
 ) {
 
     private val queues = HashMap<Inbox<*>, MutableList<Any>>()
+    private val hasPendingWork = HashMap<Inbox<*>, Boolean>()
 
     @Synchronized
     private fun <T : Any> putInternal(slot: Inbox<T>, value: T) {
@@ -54,8 +54,10 @@ class DataInbox @Inject constructor(
 
     @Synchronized
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> drain(slot: Inbox<T>): List<T> =
-        (queues.remove(slot) as List<T>?) ?: emptyList()
+    fun <T : Any> drain(slot: Inbox<T>): List<T> {
+        hasPendingWork[slot] = false
+        return (queues.remove(slot) as List<T>?) ?: emptyList()
+    }
 
     /**
      * Append [value] to [slot]'s queue and enqueue the slot's worker under
@@ -75,10 +77,13 @@ class DataInbox @Inject constructor(
     @Synchronized
     fun <T : Any> putAndEnqueue(slot: Inbox<T>, value: T) {
         putInternal(slot, value)
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            slot.workName,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequest.Builder(slot.workerClass).build()
-        )
+        if (hasPendingWork[slot] != true) {
+            hasPendingWork[slot] = true
+            workManager.enqueueUniqueWork(
+                slot.workName,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                OneTimeWorkRequest.Builder(slot.workerClass).build()
+            )
+        }
     }
 }

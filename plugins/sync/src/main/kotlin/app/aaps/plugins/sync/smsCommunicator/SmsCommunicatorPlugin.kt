@@ -88,6 +88,7 @@ import app.aaps.plugins.sync.smsCommunicator.compose.SmsCommunicatorOtpScreen
 import app.aaps.plugins.sync.smsCommunicator.compose.SmsCommunicatorRepository
 import app.aaps.plugins.sync.smsCommunicator.keys.SmsIntentKey
 import app.aaps.plugins.sync.smsCommunicator.otp.OneTimePassword
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -222,6 +223,8 @@ class SmsCommunicatorPlugin @Inject constructor(
             for (bundle in bundles) {
                 try {
                     processBundle(bundle)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     aapsLogger.error(LTag.SMS, "Failed processing SMS bundle", e)
                     hadFailure = true
