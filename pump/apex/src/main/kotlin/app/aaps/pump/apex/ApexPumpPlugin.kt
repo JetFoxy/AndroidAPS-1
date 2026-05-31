@@ -33,7 +33,8 @@ import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.events.EventAppExit
-import app.aaps.core.interfaces.rx.events.EventProfileSwitchChanged
+import app.aaps.core.interfaces.di.ApplicationScope
+import app.aaps.core.interfaces.rx.events.EventProfileChangeRequested
 import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
@@ -56,10 +57,12 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import javax.inject.Provider
 import org.json.JSONException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 
 import org.json.JSONObject
 import javax.inject.Inject
@@ -83,7 +86,8 @@ class ApexPumpPlugin @Inject constructor(
     val pump: ApexPump,
     val config: Config,
     private val constraintsChecker: ConstraintsChecker,
-    private val profileFunction: ProfileFunction
+    private val profileFunction: ProfileFunction,
+    @ApplicationScope private val appScope: CoroutineScope
 ): PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -142,11 +146,13 @@ class ApexPumpPlugin @Inject constructor(
         if (now - lastProfileCheckMs < 5000) return
         lastProfileCheckMs = now
         val lastWritten = pump.lastWrittenProfile ?: return
-        val currentProfile = profileFunction.getProfile() ?: return
-        val currentRates = currentProfile.toApexReadableProfile()
-        if (currentRates.zip(lastWritten).any { (a, b) -> abs(a - b) > 0.01 }) {
-            aapsLogger.debug(LTag.PUMP, "Profile mismatch detected after heartbeat, triggering resync")
-            rxBus.send(EventProfileSwitchChanged())
+        appScope.launch(Dispatchers.IO) {
+            val currentProfile = profileFunction.getProfile() ?: return@launch
+            val currentRates = currentProfile.toApexReadableProfile()
+            if (currentRates.zip(lastWritten).any { (a, b) -> abs(a - b) > 0.01 }) {
+                aapsLogger.debug(LTag.PUMP, "Profile mismatch detected after heartbeat, triggering resync")
+                rxBus.send(EventProfileChangeRequested())
+            }
         }
     }
 
@@ -158,10 +164,10 @@ class ApexPumpPlugin @Inject constructor(
     override fun serialNumber() = preferences.get(ApexStringKey.LastConnectedSerialNumber)
 
     private val reservoirFlowConverted: StateFlow<PumpInsulin> by lazy {
-        pump.reservoirLevelFlow.map { PumpInsulin(it) }.stateIn(GlobalScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, PumpInsulin(0.0))
+        pump.reservoirLevelFlow.map { PumpInsulin(it) }.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, PumpInsulin(0.0))
     }
     private val lastBolusAmountFlowConverted: StateFlow<PumpInsulin?> by lazy {
-        pump.lastBolusAmountFlow.map { it?.let { amount -> PumpInsulin(amount) } }.stateIn(GlobalScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        pump.lastBolusAmountFlow.map { it?.let { amount -> PumpInsulin(amount) } }.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
     }
 
     override val baseBasalRate: PumpRate
