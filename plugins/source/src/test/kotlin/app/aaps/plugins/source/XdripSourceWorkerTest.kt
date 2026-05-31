@@ -23,7 +23,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
-import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -55,13 +54,19 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `When plugin disabled then return success`() {
+    fun `When plugin disabled the inbox is still drained so the pending-work gate clears`() {
         runTest {
             whenever(xdripSourcePlugin.isEnabled()).thenReturn(false)
+            val bundle = validBundle(now - 60000, 150.0)
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
 
             val result = worker.doWork()
 
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
+            // Regression: drain() MUST run even when disabled, otherwise DataInbox's pending-work
+            // flag stays set and silently wedges all future enqueues until the process restarts.
+            verify(dataInbox).drain(XdripInbox)
+            // Data drained while disabled is intentionally discarded, not stored.
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
     }
@@ -112,30 +117,25 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `CancellationException on first bundle stops the loop and does not process remaining bundles`() = runTest {
-        whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
-        whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(false)
-        val bundle1 = BundleMock.mocked().apply {
-            putLong(Intents.EXTRA_TIMESTAMP, now - 60000)
-            putDouble(Intents.EXTRA_BG_ESTIMATE, 150.0)
-            putDouble(Intents.EXTRA_RAW, 0.0)
-            putString(Intents.EXTRA_BG_SLOPE_NAME, "Flat")
-        }
-        val bundle2 = BundleMock.mocked().apply {
-            putLong(Intents.EXTRA_TIMESTAMP, now - 120000)
-            putDouble(Intents.EXTRA_BG_ESTIMATE, 148.0)
-            putDouble(Intents.EXTRA_RAW, 0.0)
-            putString(Intents.EXTRA_BG_SLOPE_NAME, "Flat")
-        }
-        whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle1, bundle2))
-        whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
-            .thenThrow(CancellationException("Job was cancelled"))
+    fun `When processing is cancelled then unprocessed bundles are re-queued and cancellation propagates`() {
+        runTest {
+            whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
+            whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(true)
+            val bundle1 = validBundle(now - 120000, 150.0)
+            val bundle2 = validBundle(now - 60000, 151.0)
+            val bundles = listOf(bundle1, bundle2)
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(bundles)
+            // Simulate WorkManager cancelling the coroutine during the first DB write.
+            whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
+                .thenThrow(CancellationException("Job was cancelled"))
 
-        try { worker.doWork() } catch (_: Exception) { /* CancellationException propagates after fix */ }
+            val thrown = runCatching { worker.doWork() }.exceptionOrNull()
 
-        // Bug: CancellationException swallowed → both bundles attempted → times(2)
-        // Fix: CancellationException re-thrown → loop stops → only times(1)
-        verify(persistenceLayer, times(1)).insertCgmSourceData(any(), any(), any(), anyOrNull())
+            // Cancellation must propagate, not be swallowed as a per-bundle failure.
+            Assertions.assertTrue(thrown is CancellationException)
+            // Nothing was committed, so the whole drained batch is re-queued for the next run.
+            verify(dataInbox).requeue(eq(XdripInbox), eq(bundles))
+        }
     }
 
     @Test
@@ -153,5 +153,14 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
             Assertions.assertEquals(ListenableWorker.Result.success(), result)
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
+    }
+
+    private fun validBundle(timestamp: Long, bg: Double) = BundleMock.mocked().apply {
+        putString(Intents.XDRIP_DATA_SOURCE, "G6 Native")
+        putLong(Intents.EXTRA_TIMESTAMP, timestamp)
+        putLong(Intents.EXTRA_SENSOR_STARTED_AT, timestamp)
+        putDouble(Intents.EXTRA_BG_ESTIMATE, bg)
+        putDouble(Intents.EXTRA_RAW, bg)
+        putString(Intents.EXTRA_BG_SLOPE_NAME, "Flat")
     }
 }

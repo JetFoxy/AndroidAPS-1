@@ -43,28 +43,47 @@ class DataInboxTest {
         dataInbox.putAndEnqueue(testInbox, "value2")
         dataInbox.putAndEnqueue(testInbox, "value3")
 
-        // Bug: enqueues one worker per put call → times(3)
-        // Fix: pending flag prevents re-enqueue → times(1)
         verify(workManager, times(1)).enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>())
     }
 
     @Test
     fun `drain clears pending flag so next put enqueues a new worker`() {
-        dataInbox.putAndEnqueue(testInbox, "value1")   // enqueues worker #1
-        dataInbox.drain(testInbox)                     // worker drains queue, flag cleared
-        dataInbox.putAndEnqueue(testInbox, "value2")   // should enqueue worker #2
+        dataInbox.putAndEnqueue(testInbox, "value1")
+        dataInbox.drain(testInbox)
+        dataInbox.putAndEnqueue(testInbox, "value2")
 
         verify(workManager, times(2)).enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>())
     }
 
     @Test
-    fun `drain returns all accumulated values`() {
+    fun `drain returns all accumulated values in order`() {
         dataInbox.putAndEnqueue(testInbox, "a")
         dataInbox.putAndEnqueue(testInbox, "b")
         dataInbox.putAndEnqueue(testInbox, "c")
 
         val drained = dataInbox.drain(testInbox)
 
-        assert(drained == listOf("a", "b", "c"))
+        assert(drained == listOf("a", "b", "c")) { "Expected [a, b, c] but got $drained" }
+    }
+
+    @Test
+    fun `requeue inserts values at front ahead of newly-arrived values`() {
+        // new value arrived while worker was processing
+        dataInbox.putAndEnqueue(testInbox, "new")
+        // worker re-queues items it couldn't commit
+        dataInbox.requeue(testInbox, listOf("cancelled1", "cancelled2"))
+
+        val drained = dataInbox.drain(testInbox)
+        assert(drained == listOf("cancelled1", "cancelled2", "new")) {
+            "Requeued values must come before newly-arrived values, got $drained"
+        }
+    }
+
+    @Test
+    fun `requeue enqueues a worker`() {
+        dataInbox.drain(testInbox)             // clear pending flag first
+        dataInbox.requeue(testInbox, listOf("x"))
+
+        verify(workManager, times(1)).enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>())
     }
 }
