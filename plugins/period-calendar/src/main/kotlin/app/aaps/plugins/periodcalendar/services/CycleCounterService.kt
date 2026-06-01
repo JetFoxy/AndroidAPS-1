@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.plugins.periodcalendar.model.CyclePhase
 import app.aaps.plugins.periodcalendar.model.CycleStartRecord
 import kotlinx.serialization.json.Json
+import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -159,23 +160,27 @@ class CycleCounterService
         }
 
         fun getAverageCycleLength(): Double {
+            // Include gap from last history entry to current cycle start so one real cycle
+            // length is measured rather than defaulting to 28 days.
             val history = cycleHistory
-            if (history.size < 2) return 28.0
-            val sorted = history.sortedBy { it.timestamp }
+            val currentStart = cycleStartTimestamp
+            val allStarts = history.map { it.timestamp }.toMutableList()
+            if (currentStart > 0L) allStarts.add(currentStart)
+            allStarts.sort()
+            if (allStarts.size < 2) return 28.0
             var totalDays = 0L
-            for (i in 1 until sorted.size) {
-                val diff = (sorted[i].timestamp - sorted[i - 1].timestamp) / (1000L * 60 * 60 * 24)
-                totalDays += diff
+            for (i in 1 until allStarts.size) {
+                totalDays += (allStarts[i] - allStarts[i - 1]) / (1000L * 60 * 60 * 24)
             }
-            return totalDays.toDouble() / (sorted.size - 1)
+            return totalDays.toDouble() / (allStarts.size - 1)
         }
 
         fun getPredictedNextStart(): Long? {
-            val history = cycleHistory
-            if (history.isEmpty()) return null
+            // Base prediction on current cycle start, not the previous one stored in history.
+            val currentStart = cycleStartTimestamp
+            if (currentStart == 0L) return null
             val avgLength = getAverageCycleLength()
-            val lastStart = history.last().timestamp
-            return lastStart + (avgLength * 1000L * 60 * 60 * 24).toLong()
+            return currentStart + (avgLength * 1000L * 60 * 60 * 24).toLong()
         }
 
         fun getPredictedCycleDayForDate(dateTimestamp: Long): Int {
@@ -203,7 +208,8 @@ class CycleCounterService
         fun getHistoricalCycleDays(): Map<Long, Int> {
             val result = mutableMapOf<Long, Int>()
             val history = cycleHistory
-            if (history.isEmpty()) return result
+            val currentStart = cycleStartTimestamp
+            if (history.isEmpty() && currentStart == 0L) return result
 
             val avgLength = getAverageCycleLength()
             val maxCyclesToShow = 3
@@ -219,14 +225,38 @@ class CycleCounterService
                 val cycleLength =
                     if (i < recentHistory.size - 1) {
                         (recentHistory[i + 1].timestamp - cycleStart) / (1000L * 60 * 60 * 24)
+                    } else if (currentStart > 0L && currentStart > cycleStart) {
+                        // Use actual gap to current cycle start instead of default avg
+                        (currentStart - cycleStart) / (1000L * 60 * 60 * 24)
                     } else {
                         avgLength.toLong()
                     }
+                val startDay = midnightOf(cycleStart)
                 for (dayOffset in 0 until cycleLength) {
-                    val dayTimestamp = cycleStart + dayOffset * 24L * 60 * 60 * 1000
-                    result[dayTimestamp] = (dayOffset.toInt() + 1).coerceIn(1, 99)
+                    result[startDay + dayOffset * 24L * 60 * 60 * 1000] = (dayOffset.toInt() + 1).coerceIn(1, 99)
                 }
             }
+
+            // Include current active cycle so its TDD data appears in statistics
+            if (currentStart > 0L) {
+                val startDay = midnightOf(currentStart)
+                val todayStart = midnightOf(System.currentTimeMillis())
+                val daysInCycle = ((todayStart - startDay) / (1000L * 60 * 60 * 24)).toInt() + 1
+                for (dayOffset in 0 until daysInCycle) {
+                    result[startDay + dayOffset * 24L * 60 * 60 * 1000] = (dayOffset.toInt() + 1).coerceIn(1, 99)
+                }
+            }
+
             return result
+        }
+
+        private fun midnightOf(timestamp: Long): Long {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = timestamp
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            return cal.timeInMillis
         }
     }
