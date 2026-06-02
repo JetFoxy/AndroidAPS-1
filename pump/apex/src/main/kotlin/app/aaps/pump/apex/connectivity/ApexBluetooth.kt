@@ -165,8 +165,12 @@ class ApexBluetooth @Inject constructor(
         connectionId++
         if (preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) return reconnect()
 
-        aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started")
-        bluetoothAdapter.bluetoothLeScanner.startScan(genericScanFilters(), scanSettings, scanCallback)
+        // Use device-name filter (includes serial) when serial is known, so we
+        // never pick up a different APEX pump nearby after a BT address reset.
+        val serial = preferences.get(ApexStringKey.SerialNumber)
+        val filters = if (serial.isNotEmpty()) scanFilters() else genericScanFilters()
+        aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started (serial=${serial.ifEmpty { "unknown" }})")
+        bluetoothAdapter.bluetoothLeScanner.startScan(filters, scanSettings, scanCallback)
     }
 
     @SuppressLint("MissingPermission")
