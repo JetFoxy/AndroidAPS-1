@@ -1,7 +1,10 @@
 package app.aaps.pump.apex
 
 import app.aaps.pump.apex.interfaces.ApexBluetoothCallback
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Binder
 import android.os.IBinder
 import android.os.SystemClock
@@ -363,12 +366,15 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }, fabricPrivacy::logException)
 
         pump.serialNumber = apexDeviceInfo.serialNumber
+
+        registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
     }
 
     override fun onDestroy() {
         aapsLogger.debug(LTag.PUMP, "Service destroyed")
         disposable.clear()
         serviceScope.cancel()
+        unregisterReceiver(screenOnReceiver)
         disconnect()
         super.onDestroy()
     }
@@ -1527,6 +1533,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 onHeartbeat()
             }
         }.start()
+    }
+
+    // Kick the reconnect loop when the screen turns on. Android sometimes drops
+    // BLE silently while the screen is off without firing onConnectionStateChange,
+    // leaving _status=DISCONNECTED but spawnLoop never re-started.
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_SCREEN_ON) return
+            if (!manualDisconnect &&
+                apexBluetooth.status == ApexBluetooth.Status.DISCONNECTED &&
+                !isDisconnectLoopRunning
+            ) {
+                aapsLogger.debug(LTag.PUMPCOMM, "SCREEN_ON: pump disconnected — kicking reconnect loop")
+                spawnLoop()
+            }
+        }
     }
 
     @Volatile private var isDisconnectLoopRunning = false
