@@ -35,7 +35,9 @@ class ApexComposeContent : ComposablePluginContent {
                 ToolbarConfig(
                     title = "Apex Pump",
                     navigationIcon = {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     },
                     actions = {
                         if (onSettings != null) {
