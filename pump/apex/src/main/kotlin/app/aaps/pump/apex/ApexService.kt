@@ -108,7 +108,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
-        const val SINGLE_VALUE_RESPONSE_TIMEOUT = 5000L
+        const val SINGLE_VALUE_RESPONSE_TIMEOUT = 10000L
         const val COMPLEX_VALUE_RESPONSE_TIMEOUT = 30000L
 
         const val USED_BASAL_PATTERN_INDEX = 7
@@ -173,6 +173,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     // Tracks whether we've already sent UpdateUsedBasalProfile for USED_BASAL_PATTERN_INDEX
     // to avoid re-sending on every heartbeat while pump returns stale currentBasalPattern.
     private var pendingBasalPatternIndex: Int = -1
+
+    // Zombie connection detector: GATT stays "connected" but pump stops responding.
+    // Each heartbeat that fails getStatus increments this; success or reconnect resets it.
+    // After 3 consecutive failures we force a reconnect to break the zombie state.
+    private var consecutiveHeartbeatTimeouts = 0
 
     val isReadyForExecutingCommands: Boolean get() = connectionFinished
 
@@ -1253,7 +1258,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         status.addAction(ApexDriverStatus.Action.Heartbeat, R.string.action_heartbeat)
-        if (!getStatus("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
+        if (!getStatus("HeartbeatHandler")) {
+            consecutiveHeartbeatTimeouts++
+            aapsLogger.warn(LTag.PUMPCOMM, "HeartbeatHandler: getStatus failed (consecutive timeouts: $consecutiveHeartbeatTimeouts)")
+            if (consecutiveHeartbeatTimeouts >= 3) {
+                consecutiveHeartbeatTimeouts = 0
+                aapsLogger.error(LTag.PUMPCOMM, "HeartbeatHandler: 3 consecutive getStatus failures — zombie connection, forcing reconnect")
+                disconnect(isReconnect = true, force = true)
+            }
+            return status.removeAction(ApexDriverStatus.Action.Heartbeat)
+        }
+        consecutiveHeartbeatTimeouts = 0
         if (!getBoluses("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
         status.removeAction(ApexDriverStatus.Action.Heartbeat)
 
@@ -1476,6 +1491,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             pump.isInitialized = true
             connectionFinished = true
             doNotReconnect = false
+            consecutiveHeartbeatTimeouts = 0
             aapsLogger.debug(LTag.PUMPCOMM, "Connected to pump ${apexDeviceInfo.serialNumber} (FW ${pump.firmwareVersion})")
             // After every reconnect, ask AAPS to immediately verify and re-upload the basal
             // profile if needed. The pump may lose profile slot data on a BLE disconnect,
@@ -1656,6 +1672,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return
         }
         if (type != getValueResult.targetObject) {
+            if (type == PumpObject.BolusEntry) {
+                // Pump streams bolus history in batches with multi-second gaps between them.
+                // A stale BolusEntry arriving while we wait for something else is normal —
+                // discard it and keep waiting rather than cancelling the current request.
+                aapsLogger.debug(LTag.PUMPCOMM, "Got stale BolusEntry while waiting for ${getValueResult.targetObject?.name} - discarding")
+                return
+            }
             aapsLogger.debug(LTag.PUMPCOMM, "Got incorrect object type (${type.name} vs ${getValueResult.targetObject?.name})")
             getValueResult.waiting = false
             synchronized(getValueResult) {
