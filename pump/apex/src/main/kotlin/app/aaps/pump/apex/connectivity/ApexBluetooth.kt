@@ -285,17 +285,17 @@ class ApexBluetooth @Inject constructor(
     private fun closeGatt() {
         aapsLogger.debug(LTag.PUMPBTCOMM, "Closing GATT")
 
-        // Clear Android's GATT attribute cache before closing. After many rapid
-        // reconnect cycles the cache accumulates stale state that prevents the pump
-        // from responding even after a hardware reset. refresh() is a hidden API.
+        // Disconnect first, then clear Android's GATT attribute cache.
+        // refresh() must be called after disconnect() so the BLE stack has already
+        // released the connection before we wipe the service-discovery cache.
+        // 300ms after refresh() mirrors Blueberry's timing and gives the stack time
+        // to fully process the cache clear before a new connectGatt() is issued.
+        bluetoothGatt?.disconnect()
         try {
             bluetoothGatt?.javaClass?.getMethod("refresh")?.invoke(bluetoothGatt)
         } catch (_: Exception) {}
-
-        bluetoothGatt?.disconnect()
+        SystemClock.sleep(300)
         bluetoothGatt?.close()
-
-        SystemClock.sleep(100)
         bluetoothGatt = null
         _status = Status.DISCONNECTED
     }
