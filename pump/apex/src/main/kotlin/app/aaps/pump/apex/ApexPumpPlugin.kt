@@ -121,6 +121,7 @@ class ApexPumpPlugin @Inject constructor(
 
     override suspend fun onStart() {
         super.onStart()
+        updatePumpDescription()
         aapsLogger.debug(LTag.PUMP, "Starting APEX plugin")
         context.bindService(Intent(context, ApexService::class.java), connection, Context.BIND_AUTO_CREATE)
         disposable += rxBus
@@ -249,9 +250,12 @@ class ApexPumpPlugin @Inject constructor(
     }
 
     fun updatePumpDescription() {
-        aapsLogger.debug(LTag.PUMP, "Updating pump description")
-        pumpDescription.maxTempAbsolute = pump.maxBasal
-        pumpDescription.basalMaximumRate = pump.maxBasal
+        val maxBasal = pump.maxBasal.takeIf { it > 0.0 }
+            ?: preferences.get(ApexDoubleKey.MaxBasal).takeIf { it > 0.0 }
+            ?: ApexDoubleKey.MaxBasal.max
+        aapsLogger.debug(LTag.PUMP, "Updating pump description, maxBasal=$maxBasal")
+        pumpDescription.maxTempAbsolute = maxBasal
+        pumpDescription.basalMaximumRate = maxBasal
     }
 
     override suspend fun loadTDDs(): PumpEnactResult {
