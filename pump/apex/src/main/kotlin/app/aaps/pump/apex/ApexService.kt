@@ -1427,6 +1427,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
                 if (version !is Version) {
                     aapsLogger.error(LTag.PUMPCOMM, "Failed to get version - disconnecting. Serial: ${apexDeviceInfo.serialNumber}")
+                    apexBluetooth.markConnectFailed()
                     return disconnect(isReconnect = true, force = true)
                 }
 
@@ -1492,6 +1493,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             connectionFinished = true
             doNotReconnect = false
             consecutiveHeartbeatTimeouts = 0
+            apexBluetooth.markConnectSuccess()
             aapsLogger.debug(LTag.PUMPCOMM, "Connected to pump ${apexDeviceInfo.serialNumber} (FW ${pump.firmwareVersion})")
             // After every reconnect, ask AAPS to immediately verify and re-upload the basal
             // profile if needed. The pump may lose profile slot data on a BLE disconnect,

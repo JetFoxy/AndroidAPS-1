@@ -73,6 +73,24 @@ class ApexBluetooth @Inject constructor(
     private var lastCommand: PumpCommand? = null
     private var _status: Status = Status.DISCONNECTED
 
+    // Tracks consecutive onConnect() failures (e.g. Get Version timeout).
+    // After 3 failures we clear the cached BT address to force a fresh scan and
+    // a new GATT client_if — this clears stale Android GATT state accumulated
+    // from many rapid reconnect cycles.
+    private var consecutiveConnectFailures = 0
+
+    fun markConnectSuccess() { consecutiveConnectFailures = 0 }
+
+    fun markConnectFailed() {
+        consecutiveConnectFailures++
+        aapsLogger.warn(LTag.PUMPBTCOMM, "onConnect failed (consecutive: $consecutiveConnectFailures)")
+        if (consecutiveConnectFailures >= 3) {
+            consecutiveConnectFailures = 0
+            aapsLogger.error(LTag.PUMPBTCOMM, "3 consecutive onConnect failures — clearing BT address to force fresh scan")
+            preferences.put(ApexStringKey.BluetoothAddress, "")
+        }
+    }
+
     val status: Status
         get() = _status
 
@@ -262,6 +280,13 @@ class ApexBluetooth @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         aapsLogger.debug(LTag.PUMPBTCOMM, "Closing GATT")
+
+        // Clear Android's GATT attribute cache before closing. After many rapid
+        // reconnect cycles the cache accumulates stale state that prevents the pump
+        // from responding even after a hardware reset. refresh() is a hidden API.
+        try {
+            bluetoothGatt?.javaClass?.getMethod("refresh")?.invoke(bluetoothGatt)
+        } catch (_: Exception) {}
 
         bluetoothGatt?.disconnect()
         bluetoothGatt?.close()
