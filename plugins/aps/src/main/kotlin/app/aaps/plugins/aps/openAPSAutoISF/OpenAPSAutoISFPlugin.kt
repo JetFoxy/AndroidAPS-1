@@ -66,6 +66,8 @@ import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.R
 import app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector
+import app.aaps.plugins.aps.openAPSSMB.ActivityClass
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassifier
 import app.aaps.plugins.aps.openAPSSMB.StepService
 import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
@@ -364,10 +366,27 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val activityRatio = activityMonitor(isTempTarget, glucoseStatus.glucose, targetBg, hour)
         val activityLog = if (consoleLog.size == 0) "Activity Monitor skipped" else consoleLog[0]
         consoleLog.clear()
-        var stepActivityDetected = false
-        var stepInactivityDetected = false
-        if (activityRatio < 1) { stepActivityDetected = true
-        } else if (activityRatio > 1) { stepInactivityDetected = true }
+
+        // ActivityClassifier fuses phone activity + steps + HR for richer classification
+        val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
+            .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
+        val activityClass = ActivityClassifier.classify(
+            steps15m     = recentSteps15Minutes,
+            avgHrLast15m = avgHrForActivity,
+            restingHr    = preferences.get(IntKey.ActivityRestingHr)
+        )
+        aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
+
+        // Apply activity target BG offset (capped at 180 mg/dL)
+        if (activityClass.targetBgOffsetMgdl > 0.0) {
+            targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+        }
+
+        // Map ActivityClass → existing step flags for downstream compatibility
+        val stepActivityDetected = activityClass == ActivityClass.AEROBIC
+        val stepInactivityDetected = activityClass == ActivityClass.REST && activityRatio > 1
         preferences.put(BooleanKey.ActivityMonitorStepsActive, stepActivityDetected)
         preferences.put(BooleanKey.ActivityMonitorStepsInactive, stepInactivityDetected)
         if (autoIsfMode) {
@@ -455,7 +474,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
             enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
             enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
-            maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
+            maxSMBBasalMinutes = (preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb) * activityClass.smbCapFactor).toInt(),
             maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
             bolus_increment = pump.pumpDescription.bolusStep,
             carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
@@ -1227,7 +1246,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     BooleanKey.ActivityMonitorOvernight,
                     IntKey.ActivityMonitorIdleStart,
                     IntKey.ActivityMonitorIdleEnd,
-                    BooleanKey.ActivityMonitorShowStepsFromSmartphone
+                    BooleanKey.ActivityMonitorShowStepsFromSmartphone,
+                    IntKey.ActivityRestingHr
                 )
             ),
             PreferenceSubScreenDef(
