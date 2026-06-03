@@ -35,24 +35,10 @@ class DexcomWorkerTest : TestBaseWithProfile() {
     @Mock lateinit var workerParameters: WorkerParameters
     @Mock lateinit var dataInbox: DataInbox
 
-    init {
-        addInjector { injector ->
-            if (injector is DexcomPlugin.DexcomWorker) {
-                injector.aapsLogger = aapsLogger
-                injector.dexcomPlugin = dexcomPlugin
-                injector.persistenceLayer = persistenceLayer
-                injector.dataInbox = dataInbox
-                injector.dateUtil = dateUtil
-                injector.preferences = preferences
-                injector.profileUtil = profileUtil
-            }
-        }
-    }
-
     @BeforeEach
     fun setupMock() {
         whenever(workerParameters.inputData).thenReturn(workDataOf())
-        worker = DexcomPlugin.DexcomWorker(context, workerParameters)
+        worker = DexcomPlugin.DexcomWorker(context, workerParameters, aapsLogger, fabricPrivacy, dexcomPlugin, preferences, dateUtil, dataInbox, persistenceLayer, profileUtil)
     }
 
     @Test
@@ -63,6 +49,24 @@ class DexcomWorkerTest : TestBaseWithProfile() {
             val result = worker.doWork()
 
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
+            verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `When plugin disabled the inbox is still drained so the pending-work gate clears`() {
+        runTest {
+            whenever(dexcomPlugin.isEnabled()).thenReturn(false)
+            val bundle = validBundle((now - 60000) / 1000L)
+            whenever(dataInbox.drain(eq(DexcomInbox))).thenReturn(listOf(bundle))
+
+            val result = worker.doWork()
+
+            Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
+            // Regression: drain() MUST run even when disabled, otherwise DataInbox's pending-work
+            // flag stays set and silently wedges all future enqueues until the process restarts.
+            verify(dataInbox).drain(DexcomInbox)
+            // Data drained while disabled is intentionally discarded, not stored.
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
     }
@@ -202,28 +206,26 @@ class DexcomWorkerTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `CancellationException on first bundle stops the loop and does not process remaining bundles`() = runTest {
-        whenever(dexcomPlugin.isEnabled()).thenReturn(true)
-        whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(false)
-        // Build bundles before any further whenever() calls to avoid Mockito stubbing state confusion
-        val gv1 = BundleMock.mocked().apply {
-            putLong("timestamp", (now - 60000) / 1000); putInt("glucoseValue", 150); putString("trendArrow", "Flat")
+    fun `When processing is cancelled then unprocessed bundles are re-queued and cancellation propagates`() {
+        val timestamp = (now - 60000) / 1000L
+        runTest {
+            whenever(dexcomPlugin.isEnabled()).thenReturn(true)
+            whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(true)
+            val bundle1 = validBundle(timestamp - 60)
+            val bundle2 = validBundle(timestamp)
+            val bundles = listOf(bundle1, bundle2)
+            whenever(dataInbox.drain(eq(DexcomInbox))).thenReturn(bundles)
+            // Simulate WorkManager cancelling the coroutine during the first DB write.
+            whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
+                .thenThrow(CancellationException("Job was cancelled"))
+
+            val thrown = runCatching { worker.doWork() }.exceptionOrNull()
+
+            // Cancellation must propagate, not be swallowed as a per-bundle failure.
+            Assertions.assertTrue(thrown is CancellationException)
+            // Nothing was committed, so the whole drained batch is re-queued for the next run.
+            verify(dataInbox).requeue(eq(DexcomInbox), eq(bundles))
         }
-        val gvBundle1 = BundleMock.mocked().apply { putBundle("0", gv1) }
-        val bundle1 = BundleMock.mocked().apply { putString("sensorType", "G6"); putBundle("glucoseValues", gvBundle1) }
-        val gv2 = BundleMock.mocked().apply {
-            putLong("timestamp", (now - 120000) / 1000); putInt("glucoseValue", 148); putString("trendArrow", "Flat")
-        }
-        val gvBundle2 = BundleMock.mocked().apply { putBundle("0", gv2) }
-        val bundle2 = BundleMock.mocked().apply { putString("sensorType", "G6"); putBundle("glucoseValues", gvBundle2) }
-
-        whenever(dataInbox.drain(eq(DexcomInbox))).thenReturn(listOf(bundle1, bundle2))
-        whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()))
-            .thenThrow(CancellationException("Job was cancelled"))
-
-        try { worker.doWork() } catch (_: Exception) { }
-
-        verify(persistenceLayer, times(1)).insertCgmSourceData(any(), any(), any(), anyOrNull())
     }
 
     @Test
@@ -241,5 +243,16 @@ class DexcomWorkerTest : TestBaseWithProfile() {
             Assertions.assertEquals(ListenableWorker.Result.success(), result)
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
+    }
+
+    private fun validBundle(timestamp: Long) = BundleMock.mocked().apply {
+        putString("sensorType", "G6")
+        putBundle("glucoseValues", BundleMock.mocked().apply {
+            putBundle("0", BundleMock.mocked().apply {
+                putLong("timestamp", timestamp)
+                putInt("glucoseValue", 150)
+                putString("trendArrow", "FortyFiveDown")
+            })
+        })
     }
 }

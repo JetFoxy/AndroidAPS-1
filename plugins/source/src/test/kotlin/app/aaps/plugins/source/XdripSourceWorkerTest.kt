@@ -34,23 +34,28 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     @Mock lateinit var workerParameters: WorkerParameters
     @Mock lateinit var dataInbox: DataInbox
 
-    init {
-        addInjector { injector ->
-            if (injector is XdripSourcePlugin.XdripSourceWorker) {
-                injector.aapsLogger = aapsLogger
-                injector.xdripSourcePlugin = xdripSourcePlugin
-                injector.persistenceLayer = persistenceLayer
-                injector.dataInbox = dataInbox
-                injector.dateUtil = dateUtil
-                injector.preferences = preferences
-            }
-        }
-    }
-
     @BeforeEach
     fun setupMock() {
         whenever(workerParameters.inputData).thenReturn(workDataOf())
-        worker = XdripSourcePlugin.XdripSourceWorker(context, workerParameters)
+        worker = XdripSourcePlugin.XdripSourceWorker(context, workerParameters, aapsLogger, fabricPrivacy, xdripSourcePlugin, persistenceLayer, preferences, dateUtil, dataInbox)
+    }
+
+    @Test
+    fun `When plugin disabled the inbox is still drained so the pending-work gate clears`() {
+        runTest {
+            whenever(xdripSourcePlugin.isEnabled()).thenReturn(false)
+            val bundle = validBundle(now - 60000, 150.0)
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
+
+            val result = worker.doWork()
+
+            Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
+            // Regression: drain() MUST run even when disabled, otherwise DataInbox's pending-work
+            // flag stays set and silently wedges all future enqueues until the process restarts.
+            verify(dataInbox).drain(XdripInbox)
+            // Data drained while disabled is intentionally discarded, not stored.
+            verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
+        }
     }
 
     @Test

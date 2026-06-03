@@ -73,6 +73,7 @@ fun OverviewScreenTablet(
     statusLightsDef: PreferenceSubScreenDef,
     onNavigate: (NavigationRequest) -> Unit,
     onTbrChipClick: () -> Unit,
+    onIobChipClick: () -> Unit,
     paddingValues: PaddingValues,
     activeSceneState: ActiveSceneState? = null,
     sceneExpired: Boolean = false,
@@ -172,7 +173,8 @@ fun OverviewScreenTablet(
                             cobUiState = cobUiState,
                             cycleDayText = cycleDayText,
                             onNavigate = onNavigate,
-                            onTbrChipClick = onTbrChipClick
+                            onTbrChipClick = onTbrChipClick,
+                            onIobChipClick = onIobChipClick
                         )
                     }
                 }
