@@ -377,8 +377,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         )
         aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
 
-        // Apply activity target BG offset (capped at 180 mg/dL)
-        if (activityClass.targetBgOffsetMgdl > 0.0) {
+        // Apply activity target BG offset only when no active TempTarget (TempTarget has priority)
+        if (activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
             targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
