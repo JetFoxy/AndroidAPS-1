@@ -512,4 +512,5 @@
     <string name="fsl_exp1_factor_summary">Used without xDrip 1 minute smoothing in between\n0.0 : max. effect\n1.0 : min. effect</string>
     <string name="calibration_duration_title">Calibration window duration (minutes)</string>
 
+    <string name="activity_resting_hr_title">Пульс покоя (уд/мин)</string>
 </resources>
