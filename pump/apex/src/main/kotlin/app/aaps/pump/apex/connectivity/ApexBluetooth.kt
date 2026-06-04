@@ -175,16 +175,16 @@ class ApexBluetooth @Inject constructor(
 
     @SuppressLint("MissingPermission")
     fun disconnect() = synchronized(connectionLock) {
-        if (bluetoothGatt == null && status == Status.CONNECTING) {
-            aapsLogger.debug(LTag.PUMPBTCOMM, "Already connecting! Ignoring repeated request")
-            return
-        }
-
         aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnecting")
         apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnecting)
         stopScan()
-        closeGatt()
-        apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
+        if (bluetoothGatt != null) {
+            closeGatt()
+            // State and onDisconnect() are signalled via the GATT STATE_DISCONNECTED callback.
+        } else {
+            _status = Status.DISCONNECTED
+            apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
+        }
     }
 
     private fun checkBT(): Boolean {
@@ -309,7 +309,6 @@ class ApexBluetooth @Inject constructor(
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnecting")
                 }
                 BluetoothGatt.STATE_DISCONNECTED -> {
-                    apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnected (status=$status)")
 
                     // Status 147 (0x93) typically means device already connected elsewhere.
@@ -319,17 +318,36 @@ class ApexBluetooth @Inject constructor(
                         preferences.put(ApexStringKey.BluetoothAddress, "")
                     }
 
-                    // Only close and signal disconnect for THIS gatt instance.
-                    // disconnect(isReconnect=true) immediately calls connect() after closing the old
-                    // GATT, so by the time this callback fires (after the 300ms sleep in closeGatt()),
-                    // bluetoothGatt may already point to a new GATT. Closing it here would kill the
-                    // new connection and leave spawnLoop unable to reconnect for 50 seconds.
+                    // Three-way check to correctly handle concurrent disconnect/reconnect scenarios:
+                    //
+                    //  Case A — bluetoothGatt == gatt (normal disconnect):
+                    //    This GATT is still current. Close it and signal the service.
+                    //
+                    //  Case B — bluetoothGatt != null && bluetoothGatt != gatt (new GATT racing):
+                    //    disconnect(isReconnect=true) closed the old GATT and immediately called
+                    //    connect(), which set up a NEW GATT before this callback could run.
+                    //    Don't close or signal onDisconnect: the new connection is in progress.
+                    //
+                    //  Case C — bluetoothGatt == null (closeGatt() already ran externally):
+                    //    Either the 25-second connect-timeout thread called closeGatt(), or
+                    //    disconnect() ran under its own lock before this callback arrived.
+                    //    _status is already DISCONNECTED; still signal the service so it restarts
+                    //    the reconnect loop (without this, the 25s timeout leaves no spawnLoop).
                     synchronized(connectionLock) {
-                        if (bluetoothGatt == gatt) {
-                            closeGatt()  // sets _status = DISCONNECTED
-                            Thread { callback?.onDisconnect() }.start()
-                        } else {
-                            aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback — new GATT already active, ignoring")
+                        when {
+                            bluetoothGatt == gatt -> {
+                                apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
+                                closeGatt()  // sets _status = DISCONNECTED
+                                Thread { callback?.onDisconnect() }.start()
+                            }
+                            bluetoothGatt != null -> {
+                                aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback — new GATT already active, ignoring")
+                            }
+                            else -> {
+                                aapsLogger.debug(LTag.PUMPBTCOMM, "GATT callback after external closeGatt() — signalling service")
+                                apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
+                                Thread { callback?.onDisconnect() }.start()
+                            }
                         }
                     }
                 }
