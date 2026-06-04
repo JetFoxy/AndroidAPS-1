@@ -310,7 +310,6 @@ class ApexBluetooth @Inject constructor(
                 }
                 BluetoothGatt.STATE_DISCONNECTED -> {
                     apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
-                    _status = Status.DISCONNECTED
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnected (status=$status)")
 
                     // Status 147 (0x93) typically means device already connected elsewhere.
@@ -320,8 +319,19 @@ class ApexBluetooth @Inject constructor(
                         preferences.put(ApexStringKey.BluetoothAddress, "")
                     }
 
-                    synchronized (connectionLock) { closeGatt() }
-                    Thread { callback?.onDisconnect() }.start()
+                    // Only close and signal disconnect for THIS gatt instance.
+                    // disconnect(isReconnect=true) immediately calls connect() after closing the old
+                    // GATT, so by the time this callback fires (after the 300ms sleep in closeGatt()),
+                    // bluetoothGatt may already point to a new GATT. Closing it here would kill the
+                    // new connection and leave spawnLoop unable to reconnect for 50 seconds.
+                    synchronized(connectionLock) {
+                        if (bluetoothGatt == gatt) {
+                            closeGatt()  // sets _status = DISCONNECTED
+                            Thread { callback?.onDisconnect() }.start()
+                        } else {
+                            aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback — new GATT already active, ignoring")
+                        }
+                    }
                 }
                 BluetoothGatt.STATE_CONNECTING -> {
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting")
