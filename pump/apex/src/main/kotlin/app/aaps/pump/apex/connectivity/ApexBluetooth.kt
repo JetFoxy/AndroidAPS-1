@@ -71,7 +71,7 @@ class ApexBluetooth @Inject constructor(
 
     private val readMutex = Mutex()
     private var lastCommand: PumpCommand? = null
-    private var _status: Status = Status.DISCONNECTED
+    @Volatile private var _status: Status = Status.DISCONNECTED
 
     // Tracks consecutive onConnect() failures (e.g. Get Version timeout).
     // After 3 failures we clear the cached BT address to force a fresh scan and
@@ -465,10 +465,8 @@ class ApexBluetooth @Inject constructor(
                 return
             }
             if (!result.device.name.startsWith("APEX")) {
-                aapsLogger.error(LTag.PUMPBTCOMM, "Got not a pump (${result.device.name}) - skipping")
-                synchronized (connectionLock) {
-                    _status = Status.DISCONNECTED
-                }
+                // Keep scanning — this device passed the service-UUID filter but isn't ours.
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Got non-pump device (${result.device.name}) — ignoring")
                 return
             }
 

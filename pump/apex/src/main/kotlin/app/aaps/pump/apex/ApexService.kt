@@ -162,14 +162,15 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private var getValueLastTaskTimestamp: Long = 0
     private var unreachableTimerTask: TimerTask? = null
+    private val timerLock = Any()
 
     private var lastBolusDateTime = DateTime(0)
     private val lastConnectedFlow = MutableStateFlow(System.currentTimeMillis())
     @Volatile private var cancelRequested = false
 
-    private var manualDisconnect = false
-    private var doNotReconnect = false
-    private var connectionFinished = false
+    @Volatile private var manualDisconnect = false
+    @Volatile private var doNotReconnect = false
+    @Volatile private var connectionFinished = false
 
     private var connectionId = 0
 
@@ -376,6 +377,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
         disconnect()
+        timer.cancel()
         super.onDestroy()
     }
 
@@ -842,12 +844,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         status.removeAction(ApexDriverStatus.Action.SettingBasalProfileContents)
 
         if (response == null) {
-            aapsLogger.error(LTag.PUMPCOMM, "[updateBasalPatternIndex caller=$caller] Timed out while trying to communicate with the pump")
+            aapsLogger.error(LTag.PUMPCOMM, "[updateCurrentBasalPattern caller=$caller] Timed out while trying to communicate with the pump")
             return false
         }
 
         if (response.code != CommandResponse.Code.Accepted) {
-            aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Failed to update basal pattern index: ${response.code.name}")
+            aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Failed to update basal profile rates: ${response.code.name}")
             return false
         }
 
@@ -1257,10 +1259,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // Reset watchdog: if the next heartbeat doesn't arrive within 3× the expected interval,
         // the pump has gone silent (silent BLE drop without GATT callback). Force a reconnect so
         // we don't stay stuck in a "phantom connected" state indefinitely.
-        unreachableTimerTask?.cancel()
-        unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
-            aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
-            disconnect(isReconnect = true, force = true)
+        synchronized(timerLock) {
+            unreachableTimerTask?.cancel()
+            unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
+                aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
+                disconnect(isReconnect = true, force = true)
+            }
         }
 
         status.addAction(ApexDriverStatus.Action.Heartbeat, R.string.action_heartbeat)
@@ -1344,7 +1348,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 getStatus("ApexService-updateAfterBolus")
                 return
             }
-            if (entry.index < 2) return
         }
 
         // Otherwise, just sync the bolus with the DB.
@@ -1490,8 +1493,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 spawnHeartbeatLoop()
             }
 
-            unreachableTimerTask?.cancel()
-            unreachableTimerTask = null
+            synchronized(timerLock) {
+                unreachableTimerTask?.cancel()
+                unreachableTimerTask = null
+            }
             notificationManager.dismiss(NotificationId.PUMP_UNREACHABLE)
             pump.lastDataTimeFlow.value = System.currentTimeMillis()
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
@@ -1603,15 +1608,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         lastConnectedFlow.value = System.currentTimeMillis()
 
-        if (unreachableTimerTask == null)
-            unreachableTimerTask = timer.schedule(120000) {
-                notificationManager.post(
-                    NotificationId.PUMP_UNREACHABLE,
-                    rh.gs(R.string.error_pump_unreachable),
-                    level = NotificationLevel.URGENT
-                )
-                aapsLogger.error(LTag.PUMP, "Pump unreachable!")
-            }
+        synchronized(timerLock) {
+            if (unreachableTimerTask == null)
+                unreachableTimerTask = timer.schedule(120000) {
+                    notificationManager.post(
+                        NotificationId.PUMP_UNREACHABLE,
+                        rh.gs(R.string.error_pump_unreachable),
+                        level = NotificationLevel.URGENT
+                    )
+                    aapsLogger.error(LTag.PUMP, "Pump unreachable!")
+                }
+        }
 
         if (!manualDisconnect) spawnLoop()
     }
