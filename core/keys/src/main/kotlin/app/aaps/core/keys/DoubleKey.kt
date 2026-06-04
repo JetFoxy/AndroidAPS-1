@@ -251,8 +251,8 @@ enum class DoubleKey(
         defaultedBySM = true,
         unitType = UnitType.DOUBLE
     ),
-    ApsDynamicCrAdjustmentFactor(key = "dynamic_cr_adjustment_factor", defaultValue = 0.5, min = 0.0, max = 2.0, titleResId = R.string.pref_title_aps_dynamic_cr_adjustment_factor, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio),
-    ApsDynamicCrWeightPercentage(key = "dynamic_cr_weight_percentage", defaultValue = 0.65, min = 0.0, max = 1.0, titleResId = R.string.pref_title_aps_dynamic_cr_weight_percentage, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio),
+    ApsDynamicCrAdjustmentFactor(key = "dynamic_cr_adjustment_factor", defaultValue = 0.5, min = 0.0, max = 2.0, titleResId = R.string.pref_title_aps_dynamic_cr_adjustment_factor, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio, unitType = UnitType.DOUBLE_2),
+    ApsDynamicCrWeightPercentage(key = "dynamic_cr_weight_percentage", defaultValue = 0.65, min = 0.0, max = 1.0, titleResId = R.string.pref_title_aps_dynamic_cr_weight_percentage, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio, unitType = UnitType.DOUBLE_2),
     ActivityMonitorRatio(key = "activity_ratio", defaultValue = 1.0, min = 0.0, max = 2.0, titleResId = R.string.activity_ratio_title, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
     ActivityScaleFactor(key = "activity_scale_factor", defaultValue = 1.0, min = 0.0, max = 1.5, titleResId = R.string.activity_scale_factor_title, summaryResId = R.string.activity_scale_factor_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorDetection, unitType = UnitType.DOUBLE_2),
     InactivityScaleFactor(key = "inactivity_scale_factor", defaultValue = 1.0, min = 0.0, max = 1.5, titleResId = R.string.inactivity_scale_factor_title, summaryResId = R.string.inactivity_scale_factor_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorDetection, unitType = UnitType.DOUBLE_2),
