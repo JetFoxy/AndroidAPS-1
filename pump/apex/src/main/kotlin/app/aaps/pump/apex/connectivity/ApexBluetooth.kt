@@ -244,7 +244,13 @@ class ApexBluetooth @Inject constructor(
 
             if (status == Status.CONNECTING) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out setting up GATT")
-                synchronized (connectionLock) { closeGatt() }
+                synchronized(connectionLock) { closeGatt() }
+                // Android may not deliver STATE_DISCONNECTED for phantom connections (device
+                // never responded to the GATT connect request). Fire onDisconnect() directly
+                // so the reconnect loop always restarts after a timeout. If STATE_DISCONNECTED
+                // does arrive later, Case C in the callback fires a second onDisconnect() which
+                // is safe — the second call is idempotent under existing guards.
+                Thread { callback?.onDisconnect() }.start()
             }
         }.start()
     }
