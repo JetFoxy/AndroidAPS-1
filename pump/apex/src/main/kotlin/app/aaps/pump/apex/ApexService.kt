@@ -1400,6 +1400,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     fun startConnection() {
         if (apexDeviceInfo.serialNumber.isEmpty()) return
+        // If the configured serial differs from the last successful connection, the stored BT
+        // address belongs to a different pump. Clear it to force a fresh BLE scan so we don't
+        // loop forever trying the wrong device (e.g. after serial change while service was down).
+        if (apexDeviceInfo.serialNumber != preferences.get(ApexStringKey.LastConnectedSerialNumber)) {
+            preferences.put(ApexStringKey.BluetoothAddress, "")
+        }
         manualDisconnect = false
         lastConnectCallTime = SystemClock.elapsedRealtime()
         apexBluetooth.connect()
