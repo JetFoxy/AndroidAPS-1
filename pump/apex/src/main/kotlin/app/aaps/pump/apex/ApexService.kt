@@ -1716,6 +1716,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 aapsLogger.debug(LTag.PUMPCOMM, "Got stale BolusEntry while waiting for ${getValueResult.targetObject?.name} - discarding")
                 return
             }
+            if (type == PumpObject.Heartbeat) {
+                // Heartbeat is a normal unsolicited pump interrupt sent every HEARTBEAT_PERIOD_MINUTES.
+                // It must NOT cancel a pending status/bolus request — processObject() will call
+                // onHeartbeat() regardless, so just keep waiting for the expected response.
+                aapsLogger.debug(LTag.PUMPCOMM, "Got heartbeat while waiting for ${getValueResult.targetObject?.name} — keeping wait")
+                return
+            }
             aapsLogger.debug(LTag.PUMPCOMM, "Got incorrect object type (${type.name} vs ${getValueResult.targetObject?.name})")
             getValueResult.waiting = false
             synchronized(getValueResult) {

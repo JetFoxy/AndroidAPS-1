@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.ActivityCompat
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -425,14 +426,25 @@ class ApexBluetooth @Inject constructor(
         override fun onDescriptorWrite(gatt: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) {
             super.onDescriptorWrite(gatt, descriptor, status)
             Thread {
-                aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
-                gatt?.setCharacteristicNotification(readCharacteristic, true)
-                prevCommandMs = SystemClock.uptimeMillis()
-                SystemClock.sleep(2000)  // Increased from 1000ms for FW 4.11 compatibility
-                if (_status != Status.DISCONNECTED) {
-                    _status = Status.CONNECTED
-                    Thread { callback?.onConnect() }.start()
-                    aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
+                // Acquire a partial WakeLock so Android Doze mode cannot throttle this thread
+                // during the 2-second FW 4.11 compatibility delay. Without it, the sleep()
+                // can stretch to 50-90s on a sleeping phone, causing GetStatus timeouts and
+                // spurious zombie-connection reconnects.
+                val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AAPS:ApexBleDescriptorWrite")
+                wakeLock.acquire(10_000L)
+                try {
+                    aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
+                    gatt?.setCharacteristicNotification(readCharacteristic, true)
+                    prevCommandMs = SystemClock.uptimeMillis()
+                    SystemClock.sleep(2000)  // Required for FW 4.11 BLE stack compatibility
+                    if (_status != Status.DISCONNECTED) {
+                        _status = Status.CONNECTED
+                        Thread { callback?.onConnect() }.start()
+                        aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
+                    }
+                } finally {
+                    wakeLock.release()
                 }
             }.start()
         }
