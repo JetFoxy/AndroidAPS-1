@@ -89,7 +89,7 @@ android {
         minSdk = Versions.minSdk
         targetSdk = Versions.targetSdk
 
-        buildConfigField("String", "VERSION", "\"${generateGitBuild()}\"")
+        buildConfigField("String", "VERSION", "\"${Versions.appVersion}\"")
         buildConfigField("String", "BUILDVERSION", "\"${generateGitBuild()}-${generateDate()}\"")
         buildConfigField("String", "REMOTE", "\"${generateGitRemote()}\"")
         buildConfigField("String", "HEAD", "\"${generateGitBuild()}\"")
