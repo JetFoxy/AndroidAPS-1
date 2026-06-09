@@ -32,5 +32,6 @@ enum class UnitDoubleKey(
         summaryResId = R.string.lgs_threshold_summary,
         defaultedBySM = true,
         dependency = BooleanKey.ApsUseDynamicSensitivity
-    )
+    ),
+    OverviewActivityTarget(key = "activity_target", defaultValue = 140.0, minMgdl = 108, maxMgdl = 180, titleResId = R.string.activity_target_title, defaultedBySM = true)
 }

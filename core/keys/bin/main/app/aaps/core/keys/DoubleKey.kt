@@ -209,12 +209,12 @@ enum class DoubleKey(
         defaultedBySM = true,
         unitType = UnitType.DOUBLE
     ),
-    ApsAutoIsfPpWeight(key = "pp_ISF_weight", defaultValue = 0.0, min = 0.0, max = 1.0, titleResId = R.string.pref_title_pp_weight, summaryResId = R.string.openapsama_pp_ISF_weight_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
+    ApsAutoIsfPpWeight(key = "pp_ISF_weight", defaultValue = 0.0, min = 0.0, max = 0.15, titleResId = R.string.pref_title_pp_weight, summaryResId = R.string.openapsama_pp_ISF_weight_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_3),
     ApsAutoIsfDuraWeight(key = "dura_ISF_weight", defaultValue = 0.0, min = 0.0, max = 3.0, titleResId = R.string.pref_title_dura_weight, summaryResId = R.string.openapsama_dura_ISF_weight_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
     ApsAutoIsfSmbDeliveryRatio(
         key = "openapsama_smb_delivery_ratio",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio,
         summaryResId = R.string.openapsama_smb_delivery_ratio_summary,
@@ -224,7 +224,7 @@ enum class DoubleKey(
     ApsAutoIsfSmbDeliveryRatioMin(
         key = "openapsama_smb_delivery_ratio_min",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio_min,
         summaryResId = R.string.openapsama_smb_delivery_ratio_min_summary,
@@ -234,7 +234,7 @@ enum class DoubleKey(
     ApsAutoIsfSmbDeliveryRatioMax(
         key = "openapsama_smb_delivery_ratio_max",
         defaultValue = 0.5,
-        min = 0.5,
+        min = 0.1,
         max = 1.0,
         titleResId = R.string.pref_title_smb_delivery_ratio_max,
         summaryResId = R.string.openapsama_smb_delivery_ratio_max_summary,
@@ -251,5 +251,13 @@ enum class DoubleKey(
         defaultedBySM = true,
         unitType = UnitType.DOUBLE
     ),
+    ApsDynamicCrAdjustmentFactor(key = "dynamic_cr_adjustment_factor", defaultValue = 0.5, min = 0.0, max = 2.0, titleResId = R.string.pref_title_aps_dynamic_cr_adjustment_factor, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio, unitType = UnitType.DOUBLE_2),
+    ApsDynamicCrWeightPercentage(key = "dynamic_cr_weight_percentage", defaultValue = 0.65, min = 0.0, max = 1.0, titleResId = R.string.pref_title_aps_dynamic_cr_weight_percentage, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio, unitType = UnitType.DOUBLE_2),
+    ActivityMonitorRatio(key = "activity_ratio", defaultValue = 1.0, min = 0.0, max = 2.0, titleResId = R.string.activity_ratio_title, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
+    ActivityScaleFactor(key = "activity_scale_factor", defaultValue = 1.0, min = 0.0, max = 1.5, titleResId = R.string.activity_scale_factor_title, summaryResId = R.string.activity_scale_factor_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorDetection, unitType = UnitType.DOUBLE_2),
+    InactivityScaleFactor(key = "inactivity_scale_factor", defaultValue = 1.0, min = 0.0, max = 1.5, titleResId = R.string.inactivity_scale_factor_title, summaryResId = R.string.inactivity_scale_factor_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorDetection, unitType = UnitType.DOUBLE_2),
+    FslCalOffset(key = "fslCal_Offset", defaultValue = 0.0, min = -50.0, max = 50.0, titleResId = R.string.fslCal_Offset_title, summaryResId = R.string.fslCal_Offset_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
+    FslCalSlope(key = "fslCal_Slope", defaultValue = 1.0, min = 0.5, max = 1.5, titleResId = R.string.fslCal_Slope_title, summaryResId = R.string.fslCal_Slope_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
+    FslSmoothAlpha(key = "fsl_exp1_factor", defaultValue = 1.0, min = 0.1, max = 1.0, titleResId = R.string.fsl_exp1_factor_title, summaryResId = R.string.fsl_exp1_factor_summary, defaultedBySM = true, unitType = UnitType.DOUBLE_2),
 
 }

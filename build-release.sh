@@ -7,7 +7,7 @@ echo "Keystore: /Users/jetcat/Downloads/123.jks"
 echo ""
 
 ./gradlew :app:assembleFullRelease \
-  -Pandroid.injected.signing.store.file=/Users/jetcat/Projects/Dia/AndroidAPS/123.jks \
+  -Pandroid.injected.signing.store.file=/Users/jetcat/Downloads/123.jks \
   -Pandroid.injected.signing.store.password=123456 \
   -Pandroid.injected.signing.key.alias=key0 \
   -Pandroid.injected.signing.key.password=123456

@@ -281,8 +281,14 @@ enum class IntKey(
     ),
 
     BgSourceRandomInterval(key = "randombg_interval_min", defaultValue = 5, min = 1, max = 15, titleResId = R.string.pref_title_random_bg_interval, defaultedBySM = true, unitType = UnitType.MIN),
+    ApsDynamicCrFormula(key = "dynamic_cr_formula", defaultValue = 0, min = 0, max = 1, titleResId = R.string.pref_title_aps_dynamic_cr_formula, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio),
+    FslCalibrationDuration(key = "Calibration_Duration", defaultValue = 20, min = 20, max = 20, titleResId = R.string.calibration_duration_title, defaultedBySM = true),
+    ActivityMonitorIdleStart(key = "inactivity_idle_start", defaultValue = 22, min = 0, max = 23, titleResId = R.string.inactivity_idle_start_title, summaryResId = R.string.inactivity_idle_start_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
+    ActivityMonitorIdleEnd(key = "inactivity_idle_end", defaultValue = 6, min = 0, max = 23, titleResId = R.string.inactivity_idle_end_title, summaryResId = R.string.inactivity_idle_end_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
     NsClientAlarmStaleData(key = "ns_alarm_stale_data_value", defaultValue = 16, min = 15, max = 120, titleResId = R.string.pref_title_alarm_stale_data, unitType = UnitType.MIN),
     NsClientUrgentAlarmStaleData(key = "ns_alarm_urgent_stale_data_value", defaultValue = 31, min = 30, max = 180, titleResId = R.string.pref_title_urgent_alarm_stale_data, unitType = UnitType.MIN),
 
     SiteRotationUserProfile(key = "site_rotation_user_profile", defaultValue = 0, min = 0, max = 2, titleResId = R.string.pref_title_site_rotation_profile),
+
+    ActivityRestingHr(key = "activity_resting_hr", defaultValue = 60, min = 40, max = 100, titleResId = R.string.activity_resting_hr_title),
 }
