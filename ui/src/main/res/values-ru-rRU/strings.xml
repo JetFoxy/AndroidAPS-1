@@ -304,4 +304,6 @@
     <string name="time_range">Диапазон времени</string>
     <string name="widget_small_description">AAPS Маленький</string>
     <string name="update_site_change">Обновить место установки</string>
+    <!-- Calibration entry rejection reasons -->
+    <!-- Calibration preflight messages shown in the dialog before submit -->
 </resources>
