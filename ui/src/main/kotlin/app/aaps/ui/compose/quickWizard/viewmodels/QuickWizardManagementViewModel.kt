@@ -16,6 +16,7 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.objects.wizard.QuickWizardEntry
 import app.aaps.core.objects.wizard.QuickWizardMode
+import app.aaps.core.data.model.TT
 import app.aaps.core.ui.compose.ScreenMode
 import app.aaps.ui.events.EventQuickWizardChange
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -163,6 +164,10 @@ class QuickWizardManagementViewModel @Inject constructor(
             editorTime = entry.time(),
             editorDuration = entry.duration(),
             editorCarbs2 = entry.carbs2(),
+            editorTtEnable = entry.ttEnable() == QuickWizardEntry.YES,
+            editorTtReason = TT.Reason.fromString(entry.ttReason()),
+            editorTtTarget = entry.ttTarget(),
+            editorTtDuration = entry.ttDuration(),
             hasUnsavedChanges = false
         )
     }
@@ -255,6 +260,12 @@ class QuickWizardManagementViewModel @Inject constructor(
                 entry.storage.put("duration", currentState.editorDuration)
                 entry.storage.put("carbs2", currentState.editorCarbs2)
 
+                // Temp target on execute
+                entry.storage.put("ttEnable", booleanToRadioNumber(currentState.editorTtEnable))
+                entry.storage.put("ttReason", currentState.editorTtReason.text)
+                entry.storage.put("ttTarget", currentState.editorTtTarget)
+                entry.storage.put("ttDuration", currentState.editorTtDuration)
+
                 quickWizard.addOrUpdate(entry)
                 rxBus.send(EventQuickWizardChange())
 
@@ -326,6 +337,10 @@ class QuickWizardManagementViewModel @Inject constructor(
                 newEntry.storage.put("time", sourceEntry.time())
                 newEntry.storage.put("duration", sourceEntry.duration())
                 newEntry.storage.put("carbs2", sourceEntry.carbs2())
+                newEntry.storage.put("ttEnable", sourceEntry.ttEnable())
+                newEntry.storage.put("ttReason", sourceEntry.ttReason())
+                newEntry.storage.put("ttTarget", sourceEntry.ttTarget())
+                newEntry.storage.put("ttDuration", sourceEntry.ttDuration())
 
                 quickWizard.addOrUpdate(newEntry)
                 rxBus.send(EventQuickWizardChange())
@@ -465,6 +480,22 @@ class QuickWizardManagementViewModel @Inject constructor(
 
     fun updateCarbs2(value: Int) {
         _uiState.update { it.copy(editorCarbs2 = value, hasUnsavedChanges = true) }
+    }
+
+    fun updateTtEnable(value: Boolean) {
+        _uiState.update { it.copy(editorTtEnable = value, hasUnsavedChanges = true) }
+    }
+
+    fun updateTtReason(value: TT.Reason) {
+        _uiState.update { it.copy(editorTtReason = value, hasUnsavedChanges = true) }
+    }
+
+    fun updateTtTarget(value: Double) {
+        _uiState.update { it.copy(editorTtTarget = value, hasUnsavedChanges = true) }
+    }
+
+    fun updateTtDuration(value: Long) {
+        _uiState.update { it.copy(editorTtDuration = value, hasUnsavedChanges = true) }
     }
 
     /**

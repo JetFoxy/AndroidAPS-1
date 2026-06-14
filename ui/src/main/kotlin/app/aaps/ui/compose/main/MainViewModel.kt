@@ -411,6 +411,9 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun executeQuickWizardMode(entry: QuickWizardEntry) {
+        if (entry.ttEnable() == QuickWizardEntry.YES) {
+            startTempTargetFromEntry(entry)
+        }
         val bg = iobCobCalculator.ads.actualBg() ?: return
         val profile = profileFunction.getProfile() ?: return
         val profileName = profileFunction.getProfileName()
@@ -445,6 +448,9 @@ class MainViewModel @Inject constructor(
                 title = entry.buttonText(),
                 message = message,
                 onOk = {
+                    if (entry.ttEnable() == QuickWizardEntry.YES) {
+                        startTempTargetFromEntry(entry)
+                    }
                     uel.log(
                         Action.BOLUS, Sources.QuickWizard,
                         entry.buttonText(),
@@ -477,6 +483,9 @@ class MainViewModel @Inject constructor(
                 title = entry.buttonText(),
                 message = message,
                 onOk = {
+                    if (entry.ttEnable() == QuickWizardEntry.YES) {
+                        startTempTargetFromEntry(entry)
+                    }
                     uel.log(
                         Action.CARBS, Sources.QuickWizard,
                         entry.buttonText(),
@@ -493,6 +502,30 @@ class MainViewModel @Inject constructor(
                     }
                     entry.markAsUsed()
                 }
+            )
+        )
+    }
+
+    private suspend fun startTempTargetFromEntry(entry: QuickWizardEntry) {
+        if (entry.ttEnable() != QuickWizardEntry.YES) return
+        val reason = TT.Reason.fromString(entry.ttReason())
+        val targetMgdl = entry.ttTarget()
+        val durationMs = entry.ttDuration()
+        val tempTarget = TT(
+            timestamp = dateUtil.now(),
+            duration = durationMs,
+            reason = reason,
+            lowTarget = targetMgdl,
+            highTarget = targetMgdl
+        )
+        persistenceLayer.insertAndCancelCurrentTemporaryTarget(
+            temporaryTarget = tempTarget,
+            action = Action.TT,
+            source = Sources.QuickWizard,
+            note = entry.buttonText(),
+            listValues = listOf(
+                ValueWithUnit.Mgdl(targetMgdl),
+                ValueWithUnit.Minute((durationMs / 60000L).toInt())
             )
         )
     }
