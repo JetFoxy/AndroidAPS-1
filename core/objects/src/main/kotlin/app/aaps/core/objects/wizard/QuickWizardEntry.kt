@@ -18,6 +18,7 @@ import app.aaps.core.objects.extensions.valueToUnits
 import app.aaps.core.utils.JsonHelper.safeGetDouble
 import app.aaps.core.utils.JsonHelper.safeGetInt
 import app.aaps.core.utils.JsonHelper.safeGetLong
+import app.aaps.core.utils.JsonHelper.safeGetLongAllowNull
 import app.aaps.core.utils.JsonHelper.safeGetString
 import app.aaps.core.utils.MidnightUtils
 import org.json.JSONException
@@ -87,7 +88,11 @@ class QuickWizardEntry @Inject constructor(
                 "validTo": 86340,
                 "device": "all",
                 "usePercentage": "default",
-                "percentage": 100
+                "percentage": 100,
+                "ttEnable": 1,
+                "ttReason": "CUSTOM",
+                "ttTarget": 100.0,
+                "ttDuration": 3600000
             }""".trimMargin()
         try {
             storage = JSONObject(emptyData)
@@ -113,6 +118,10 @@ class QuickWizardEntry @Inject constructor(
             useTemptarget: 0
             usePercentage: string, // default, custom
             percentage: int,
+            ttEnable: 0|1,
+            ttReason: string, // CUSTOM, ACTIVITY, EATING_SOON, HYPOGLYCEMIA
+            ttTarget: double, // mg/dL
+            ttDuration: long, // milliseconds
         }
      */
     fun from(entry: JSONObject, position: Int): QuickWizardEntry {
@@ -244,6 +253,14 @@ class QuickWizardEntry @Inject constructor(
     fun useAlarm(): Int = safeGetInt(storage, "useAlarm", NO)
 
     fun lastUsed(): Long = safeGetLong(storage, "lastUsed")
+
+    fun ttEnable(): Int = safeGetInt(storage, "ttEnable", NO)
+
+    fun ttReason(): String = safeGetString(storage, "ttReason", "CUSTOM")
+
+    fun ttTarget(): Double = safeGetDouble(storage, "ttTarget", 100.0)
+
+    fun ttDuration(): Long = safeGetLongAllowNull(storage, "ttDuration", 3600000L) ?: 3600000L
 
     fun markAsUsed() {
         storage.put("lastUsed", dateUtil.now())
