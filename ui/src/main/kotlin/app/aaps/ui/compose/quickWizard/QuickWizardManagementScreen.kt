@@ -342,6 +342,7 @@ fun QuickWizardManagementScreen(
                                     ttReason = uiState.editorTtReason,
                                     ttTarget = uiState.editorTtTarget,
                                     ttDuration = uiState.editorTtDuration,
+                                    glucoseUnit = uiState.glucoseUnit,
                                     showSuperBolusOption = uiState.showSuperBolusOption,
                                     showWearOptions = uiState.showWearOptions,
                                     maxCarbs = viewModel.getMaxCarbs(),

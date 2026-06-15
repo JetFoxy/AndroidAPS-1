@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Watch
 import app.aaps.core.ui.compose.icons.IcBolus
 import app.aaps.core.ui.compose.icons.IcCarbs
 import app.aaps.core.ui.compose.icons.IcQuickwizard
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.TT
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -135,6 +136,7 @@ fun QuickWizardEditor(
     ttReason: TT.Reason,
     ttTarget: Double,
     ttDuration: Long,
+    glucoseUnit: GlucoseUnit,
     showSuperBolusOption: Boolean,
     showWearOptions: Boolean,
     maxCarbs: Double,
@@ -425,24 +427,27 @@ fun QuickWizardEditor(
                     onReasonChange = onTtReasonChange,
                     modifier = Modifier.fillMaxWidth()
                 )
-                NumberInputRow(
-                    labelResId = CoreR.string.temporary_target,
-                    value = ttTarget,
-                    onValueChange = onTtTargetChange,
-                    valueRange = 60.0..200.0,
-                    step = 1.0,
-                    unitLabelResId = KeysR.string.units_mgdl,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                NumberInputRow(
-                    labelResId = CoreR.string.duration,
-                    value = (ttDuration / 60000.0),
-                    onValueChange = { onTtDurationChange((it * 60000.0).toLong()) },
-                    valueRange = 5.0..1440.0,
-                    step = 5.0,
-                    unitLabelResId = KeysR.string.units_min,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (ttReason == TT.Reason.CUSTOM) {
+                    val isMmol = glucoseUnit == GlucoseUnit.MMOL
+                    NumberInputRow(
+                        labelResId = CoreR.string.temporary_target,
+                        value = ttTarget,
+                        onValueChange = onTtTargetChange,
+                        valueRange = if (isMmol) 3.3..11.1 else 60.0..200.0,
+                        step = if (isMmol) 0.1 else 1.0,
+                        unitLabelResId = if (isMmol) KeysR.string.units_mmol else KeysR.string.units_mgdl,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    NumberInputRow(
+                        labelResId = CoreR.string.duration,
+                        value = (ttDuration / 60000.0),
+                        onValueChange = { onTtDurationChange((it * 60000.0).toLong()) },
+                        valueRange = 5.0..1440.0,
+                        step = 5.0,
+                        unitLabelResId = KeysR.string.units_min,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventShowSnackbar
+import app.aaps.core.interfaces.tempTargets.ttTargetMgdl
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -43,6 +46,8 @@ class QuickWizardManagementViewModel @Inject constructor(
     private val aapsSchedulers: AapsSchedulers,
     private val constraintChecker: ConstraintsChecker,
     private val preferences: Preferences,
+    private val profileFunction: ProfileFunction,
+    private val profileUtil: ProfileUtil,
     val rh: ResourceHelper,
     val dateUtil: DateUtil,
     private val aapsLogger: AAPSLogger
@@ -166,8 +171,9 @@ class QuickWizardManagementViewModel @Inject constructor(
             editorCarbs2 = entry.carbs2(),
             editorTtEnable = entry.ttEnable() == QuickWizardEntry.YES,
             editorTtReason = TT.Reason.fromString(entry.ttReason()),
-            editorTtTarget = entry.ttTarget(),
+            editorTtTarget = profileUtil.fromMgdlToUnits(entry.ttTarget(), profileFunction.getUnits()),
             editorTtDuration = entry.ttDuration(),
+            glucoseUnit = profileFunction.getUnits(),
             hasUnsavedChanges = false
         )
     }
@@ -260,10 +266,10 @@ class QuickWizardManagementViewModel @Inject constructor(
                 entry.storage.put("duration", currentState.editorDuration)
                 entry.storage.put("carbs2", currentState.editorCarbs2)
 
-                // Temp target on execute
+                // Temp target on execute (target stored as mg/dL, duration in ms)
                 entry.storage.put("ttEnable", booleanToRadioNumber(currentState.editorTtEnable))
                 entry.storage.put("ttReason", currentState.editorTtReason.text)
-                entry.storage.put("ttTarget", currentState.editorTtTarget)
+                entry.storage.put("ttTarget", profileUtil.convertToMgdl(currentState.editorTtTarget, currentState.glucoseUnit))
                 entry.storage.put("ttDuration", currentState.editorTtDuration)
 
                 quickWizard.addOrUpdate(entry)

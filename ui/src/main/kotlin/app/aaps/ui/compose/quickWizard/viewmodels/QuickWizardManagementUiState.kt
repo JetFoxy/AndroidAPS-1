@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.quickWizard.viewmodels
 
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.TT
 import app.aaps.core.objects.wizard.QuickWizardEntry
 import app.aaps.core.objects.wizard.QuickWizardMode
@@ -43,8 +44,9 @@ data class QuickWizardManagementUiState(
     // Temp target on execute
     val editorTtEnable: Boolean = false,
     val editorTtReason: TT.Reason = TT.Reason.CUSTOM,
-    val editorTtTarget: Double = 100.0,     // target in mg/dL (storage format)
+    val editorTtTarget: Double = 100.0,     // target in user units (display format)
     val editorTtDuration: Long = 3600000L,  // duration in milliseconds
+    val glucoseUnit: GlucoseUnit = GlucoseUnit.MGDL,
 
     // UI control
     val showNotesField: Boolean = false,

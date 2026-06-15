@@ -66,6 +66,8 @@ import app.aaps.ui.compose.quickLaunch.ResolvedQuickLaunchItem
 import app.aaps.ui.compose.scenes.ActiveSceneManager
 import app.aaps.ui.compose.scenes.SceneExecutor
 import app.aaps.ui.compose.scenes.SceneRepository
+import app.aaps.core.interfaces.tempTargets.ttDurationMinutes
+import app.aaps.core.interfaces.tempTargets.ttTargetMgdl
 import app.aaps.ui.compose.tempTarget.toTTPresetsWithNameRes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -509,8 +511,11 @@ class MainViewModel @Inject constructor(
     private suspend fun startTempTargetFromEntry(entry: QuickWizardEntry) {
         if (entry.ttEnable() != QuickWizardEntry.YES) return
         val reason = TT.Reason.fromString(entry.ttReason())
-        val targetMgdl = entry.ttTarget()
-        val durationMs = entry.ttDuration()
+        val (targetMgdl, durationMs) = if (reason == TT.Reason.CUSTOM) {
+            entry.ttTarget() to entry.ttDuration()
+        } else {
+            preferences.ttTargetMgdl(reason) to (preferences.ttDurationMinutes(reason).toLong() * 60_000L)
+        }
         val tempTarget = TT(
             timestamp = dateUtil.now(),
             duration = durationMs,
