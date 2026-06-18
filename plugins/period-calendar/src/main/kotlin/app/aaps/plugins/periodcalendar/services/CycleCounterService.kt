@@ -91,8 +91,9 @@ class CycleCounterService
         fun getCurrentCycleDay(): Int {
             val start = cycleStartTimestamp
             if (start == 0L) return 0
-            val now = System.currentTimeMillis()
-            val diffDays = ((now - start) / (1000L * 60 * 60 * 24)).toInt() + 1
+            val startMidnight = midnightOf(start)
+            val nowMidnight = midnightOf(System.currentTimeMillis())
+            val diffDays = ((nowMidnight - startMidnight) / (1000L * 60 * 60 * 24)).toInt() + 1
             return diffDays.coerceIn(0, 99)
         }
 
@@ -135,10 +136,10 @@ class CycleCounterService
 
         fun setCycleDay(day: Int) {
             val clampedDay = day.coerceIn(1, 99)
-            val now = System.currentTimeMillis()
-            val newStart = now - (clampedDay - 1) * 24L * 60 * 60 * 1000
+            val todayMidnight = midnightOf(System.currentTimeMillis())
+            val newStart = todayMidnight - (clampedDay - 1) * 24L * 60 * 60 * 1000
             val currentStart = cycleStartTimestamp
-            aapsLogger.debug(LTag.CORE, "setCycleDay: day=$clampedDay, now=$now, newStart=$newStart, currentStart=$currentStart")
+            aapsLogger.debug(LTag.CORE, "setCycleDay: day=$clampedDay, todayMidnight=$todayMidnight, newStart=$newStart, currentStart=$currentStart")
             if (currentStart > 0L && newStart != currentStart) {
                 val prevHistory = cycleHistory.toMutableList()
                 prevHistory.add(CycleStartRecord(currentStart))
@@ -186,7 +187,9 @@ class CycleCounterService
         fun getPredictedCycleDayForDate(dateTimestamp: Long): Int {
             val start = cycleStartTimestamp
             if (start == 0L) return 0
-            val diffMs = dateTimestamp - start
+            val startMidnight = midnightOf(start)
+            val dateMidnight = midnightOf(dateTimestamp)
+            val diffMs = dateMidnight - startMidnight
             if (diffMs < 0) return 0
             val diffDays = (diffMs / (1000L * 60 * 60 * 24)).toInt() + 1
             val avgLength = getAverageCycleLength()

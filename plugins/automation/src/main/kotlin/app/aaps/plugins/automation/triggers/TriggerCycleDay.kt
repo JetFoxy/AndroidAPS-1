@@ -40,8 +40,20 @@ class TriggerCycleDay(injector: HasAndroidInjector) : Trigger(injector) {
     }
 
     private fun getCurrentCycleDay(cycleStart: Long): Int {
-        val now = System.currentTimeMillis()
-        val diffDays = ((now - cycleStart) / (1000L * 60 * 60 * 24)).toInt() + 1
-        return diffDays.coerceIn(1, 99)
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = cycleStart
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val startMidnight = cal.timeInMillis
+        cal.timeInMillis = System.currentTimeMillis()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val nowMidnight = cal.timeInMillis
+        return ((nowMidnight - startMidnight) / (1000L * 60 * 60 * 24)).toInt() + 1
+            .coerceIn(1, 99)
     }
 }
