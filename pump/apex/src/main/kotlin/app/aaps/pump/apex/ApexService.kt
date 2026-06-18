@@ -189,6 +189,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     // EventPreferenceChange does not exist in 4.0; we check on each heartbeat instead.
     private var lastKnownSerial = ""
     private var lastKnownFwVer = ""
+    private var lastKnownMaxBolus = 0.0
+    private var lastKnownMaxBasal = 0.0
+    private var lastKnownAlarmLength = ""
+    private var lastKnownBolusSpeed = ""
+    private var lastKnownCalcBatteryType = ""
+    private var lastKnownBatteryLow = 0.0
+    private var lastKnownBatteryHigh = 0.0
+    private var lastKnownCalculateBattery = false
 
     val isReadyForExecutingCommands: Boolean get() = connectionFinished
 
@@ -358,6 +366,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // Initialize preference polling baseline (EventPreferenceChange not available in 4.0).
         lastKnownSerial = preferences.get(ApexStringKey.SerialNumber)
         lastKnownFwVer = preferences.get(ApexStringKey.FirmwareVer)
+        lastKnownMaxBolus = preferences.get(ApexDoubleKey.MaxBolus)
+        lastKnownMaxBasal = preferences.get(ApexDoubleKey.MaxBasal)
+        lastKnownAlarmLength = preferences.get(ApexStringKey.AlarmSoundLength)
+        lastKnownBolusSpeed = preferences.get(ApexStringKey.BolusSpeed)
+        lastKnownCalcBatteryType = preferences.get(ApexStringKey.CalcBatteryType)
+        lastKnownBatteryLow = preferences.get(ApexDoubleKey.BatteryLowVoltage)
+        lastKnownBatteryHigh = preferences.get(ApexDoubleKey.BatteryHighVoltage)
+        lastKnownCalculateBattery = preferences.get(ApexBooleanKey.CalculateBatteryPercentage)
 
         // Handle system-level BT disconnect broadcasts that may not fire GATT callback
         disposable += rxBus
@@ -1176,6 +1192,41 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         if (currentFwVer != lastKnownFwVer) {
             lastKnownFwVer = currentFwVer
             onFwVerChanged()
+        }
+        val currentMaxBolus = preferences.get(ApexDoubleKey.MaxBolus)
+        if (currentMaxBolus != lastKnownMaxBolus) {
+            lastKnownMaxBolus = currentMaxBolus
+            if (pump.maxBolus != currentMaxBolus) updateSettings("ApexService-PreferencesListener-MaxBolus")
+        }
+        val currentMaxBasal = preferences.get(ApexDoubleKey.MaxBasal)
+        if (currentMaxBasal != lastKnownMaxBasal) {
+            lastKnownMaxBasal = currentMaxBasal
+            if (pump.maxBasal != currentMaxBasal) updateSettings("ApexService-PreferencesListener-MaxBasal")
+        }
+        val currentAlarmLength = preferences.get(ApexStringKey.AlarmSoundLength)
+        if (currentAlarmLength != lastKnownAlarmLength) {
+            lastKnownAlarmLength = currentAlarmLength
+            if (pump.lastV2?.alarmLength?.name != currentAlarmLength) updateSettings("ApexService-PreferencesListener-AlarmSoundLength")
+        }
+        val currentBolusSpeed = preferences.get(ApexStringKey.BolusSpeed)
+        if (currentBolusSpeed != lastKnownBolusSpeed) {
+            lastKnownBolusSpeed = currentBolusSpeed
+            updateSettings("ApexService-PreferencesListener-BolusSpeed")
+        }
+        val currentCalcBatteryType = preferences.get(ApexStringKey.CalcBatteryType)
+        val currentBatteryLow = preferences.get(ApexDoubleKey.BatteryLowVoltage)
+        val currentBatteryHigh = preferences.get(ApexDoubleKey.BatteryHighVoltage)
+        val currentCalculateBattery = preferences.get(ApexBooleanKey.CalculateBatteryPercentage)
+        if (currentCalcBatteryType != lastKnownCalcBatteryType ||
+            currentBatteryLow != lastKnownBatteryLow ||
+            currentBatteryHigh != lastKnownBatteryHigh ||
+            currentCalculateBattery != lastKnownCalculateBattery
+        ) {
+            lastKnownCalcBatteryType = currentCalcBatteryType
+            lastKnownBatteryLow = currentBatteryLow
+            lastKnownBatteryHigh = currentBatteryHigh
+            lastKnownCalculateBattery = currentCalculateBattery
+            onBatteryStuffChanged()
         }
 
         if (pump.settingsAreUnadvised && preferences.get(ApexDoubleKey.MaxBasal) != 0.0 && preferences.get(ApexDoubleKey.MaxBolus) != 0.0) updateSettings("ApexService-onSettingsChanged")
