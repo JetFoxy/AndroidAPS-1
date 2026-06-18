@@ -237,6 +237,7 @@ class ApexPump @Inject constructor(
         var failed: Boolean = false,
         var lockHistory: Boolean = true,
         var useFallbackDose: Boolean = false,
+        var deadlineMs: Long = Long.MAX_VALUE,
     )
 
     enum class Update {

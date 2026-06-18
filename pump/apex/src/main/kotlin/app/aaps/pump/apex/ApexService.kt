@@ -17,6 +17,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.notifications.NotificationLevel
+import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpRate
@@ -108,6 +109,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Inject lateinit var config: Config
     @Inject lateinit var status: ApexDriverStatus
     @Inject lateinit var notificationManager: NotificationManager
+    @Inject lateinit var bolusProgressData: BolusProgressData
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
@@ -182,6 +184,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     // Each heartbeat that fails getStatus increments this; success or reconnect resets it.
     // After 3 consecutive failures we force a reconnect to break the zombie state.
     private var consecutiveHeartbeatTimeouts = 0
+
+    // Preference polling: track last-seen values to detect changes made while service is running.
+    // EventPreferenceChange does not exist in 4.0; we check on each heartbeat instead.
+    private var lastKnownSerial = ""
+    private var lastKnownFwVer = ""
 
     val isReadyForExecutingCommands: Boolean get() = connectionFinished
 
@@ -348,8 +355,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMP, "Service created")
         apexBluetooth.setCallback(this)
 
-        // TODO: EventPreferenceChange is not available in 4.0 - preference change handling to be implemented via Preferences listener
-        // Preference change handling was: FirmwareVer→onFwVerChanged, SerialNumber→onSerialChanged, BatteryStuff changes, MaxBolus/Basal/AlarmLength→updateSettings
+        // Initialize preference polling baseline (EventPreferenceChange not available in 4.0).
+        lastKnownSerial = preferences.get(ApexStringKey.SerialNumber)
+        lastKnownFwVer = preferences.get(ApexStringKey.FirmwareVer)
 
         // Handle system-level BT disconnect broadcasts that may not fire GATT callback
         disposable += rxBus
@@ -470,6 +478,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     fun bolus(dbi: DetailedBolusInfo, caller: String): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "bolus - $caller")
         cancelRequested = false  // reset stale flag from any previous bolus
+        if (pump.inProgressBolus != null) {
+            aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Bolus already in progress, refusing new bolus")
+            return false
+        }
         if (dbi.insulin > pump.maxBolus) {
             aapsLogger.error(LTag.PUMP, "[bolus caller=$caller] Requested ${dbi.insulin}U is greater than maximum set ${pump.maxBolus}")
             return false
@@ -550,14 +562,15 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             aapsLogger.debug(LTag.PUMP, "Initial bolus [${dbi.insulin}U] sync succeeded? $syncResult")
         }
 
-        // TODO: BolusProgressData.set/closeable removed in 4.0 - bolus progress handled by pumpSync
-        // BolusProgressData.set(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB, id = dbi.id)
-        // BolusProgressData.closeable = true
+        bolusProgressData.start(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB)
+        val stepSeconds = if (preferences.get(ApexStringKey.BolusSpeed) == BolusDeliverySpeed.Low.name) 5L else 1L
+        val deliveryDeadlineMs = now + ((dbi.insulin / 0.025).toLong() * stepSeconds + 120L) * 1000L
         pump.inProgressBolus = ApexPump.InProgressBolus(
             requestedDose = dbi.insulin,
             temporaryId = temporaryId,
             detailedBolusInfo = dbi,
             lockHistory = true,
+            deadlineMs = deliveryDeadlineMs,
         )
 
         return true
@@ -795,7 +808,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMPCOMM, "updateBasalPatternIndex - $caller")
 
         status.addAction(ApexDriverStatus.Action.SettingBasalProfileIndex, R.string.action_setting_basal_no)
-        var proto411 = pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_12) == true
+        var proto411 = pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) == true
         var response = executeWithResponse(UpdateUsedBasalProfile(apexDeviceInfo, id, proto411Plus = proto411))
 
         // Fallback: if got Invalid response, try opposite format
@@ -826,7 +839,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         if (!commandQueue.isRunning(Command.CommandType.BASAL_PROFILE) && "ApexPumpPlugin" !in caller) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Basal profile updated")
+            aapsLogger.debug(LTag.PUMPCOMM, "Firing profile change requested event")
+            rxBus.send(EventProfileChangeRequested())
         }
         return true
     }
@@ -1005,9 +1019,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 )
             )
 
-            // TODO: BolusProgressData and EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
-            // BolusProgressData.delivered = dose
-            // rxBus.send(EventOverviewBolusProgress(rh, delivered = dose, id = it.detailedBolusInfo.id))
+            bolusProgressData.updateProgress(PumpInsulin(dose))
         }
     }
 
@@ -1023,9 +1035,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 else
                     ApexDriverStatus.Action.Bolusing
             )
-            // TODO: BolusProgressData and EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
-            // BolusProgressData.delivered = BolusProgressData.insulin
-            // rxBus.send(EventOverviewBolusProgress(rh, percent = 100, id = it.detailedBolusInfo.id))
+            bolusProgressData.updateProgress(100)
 
             // Request new bolus history to fixup bolus ID.
             Thread { getBoluses("ApexService-onBolusCompleted") }.start()
@@ -1046,8 +1056,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
             if (cancelled) {
                 it.cancelled = true
-                // TODO: EventOverviewBolusProgress removed in 4.0 - UI updates handled by Compose
-                // rxBus.send(EventOverviewBolusProgress(status = rh.gs(R.string.status_bolus_cancelled), id = it.detailedBolusInfo.id))
+                bolusProgressData.updateProgress(
+                    percent = bolusProgressData.state.value?.percent ?: 0,
+                    status = rh.gs(R.string.status_bolus_cancelled),
+                )
             }
 
             if (it.currentDose >= 0.025) {
@@ -1154,6 +1166,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     }
 
     private fun onSettingsChanged(update: ApexPump.StatusUpdate) {
+        // Poll for preference changes (EventPreferenceChange not available in 4.0).
+        val currentSerial = preferences.get(ApexStringKey.SerialNumber)
+        if (currentSerial != lastKnownSerial) {
+            lastKnownSerial = currentSerial
+            onSerialChanged()
+        }
+        val currentFwVer = preferences.get(ApexStringKey.FirmwareVer)
+        if (currentFwVer != lastKnownFwVer) {
+            lastKnownFwVer = currentFwVer
+            onFwVerChanged()
+        }
+
         if (pump.settingsAreUnadvised && preferences.get(ApexDoubleKey.MaxBasal) != 0.0 && preferences.get(ApexDoubleKey.MaxBolus) != 0.0) updateSettings("ApexService-onSettingsChanged")
         val currentPattern = update.current.currentBasalPattern
         if (currentPattern == USED_BASAL_PATTERN_INDEX) {
@@ -1169,6 +1193,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private fun onBatteryChanged(update: ApexPump.StatusUpdate) {
         val cur = update.current
         update.previous?.let { old ->
+            // Don't compare accurate V2 voltage-based % against approximate V1 enum %.
+            // V1 reports coarse steps (0/25/50/75/100%) while V2 may calculate 83%+,
+            // causing spurious "battery replaced" events every heartbeat when battery is low.
+            if (!cur.batteryLevel.approximate && old.batteryLevel.approximate) return@let
             // Percentage became higher - battery was changed.
             if (cur.batteryLevel.percentage - 26 > old.batteryLevel.percentage && preferences.get(ApexBooleanKey.LogBatteryChange)) {
                 serviceScope.launch {
@@ -1280,6 +1308,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
         consecutiveHeartbeatTimeouts = 0
         if (!getBoluses("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
+
+        // Watchdog: if the bolus delivery deadline has passed and inProgressBolus is still set,
+        // onBolusEntry history match never fired (BLE drop, dose rounding, timestamp miss).
+        // Force-clear the flag so the next bolus isn't permanently refused.
+        pump.inProgressBolus?.let { bolus ->
+            if (System.currentTimeMillis() > bolus.deadlineMs) {
+                aapsLogger.error(LTag.PUMPCOMM, "inProgressBolus watchdog: deadline exceeded for ${bolus.requestedDose}U bolus (delivered ${bolus.currentDose}U), force-clearing flag")
+                synchronized(bolus) {
+                    bolus.failed = true
+                    bolus.notifyAll()
+                }
+                SystemClock.sleep(100)
+                pump.inProgressBolus = null
+            }
+        }
+
         status.removeAction(ApexDriverStatus.Action.Heartbeat)
 
         pump.lastDataTimeFlow.value = System.currentTimeMillis()

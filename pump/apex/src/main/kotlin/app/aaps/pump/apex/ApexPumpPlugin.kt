@@ -157,6 +157,17 @@ class ApexPumpPlugin @Inject constructor(
         }
     }
 
+    override fun applyBasalConstraints(absoluteRate: Constraint<Double>, profile: Profile): Constraint<Double> {
+        if (pump.maxBasal > 0) {
+            absoluteRate.setIfSmaller(
+                pump.maxBasal,
+                rh.gs(app.aaps.core.ui.R.string.limitingbasalratio, pump.maxBasal, rh.gs(app.aaps.core.ui.R.string.pumplimit)),
+                this
+            )
+        }
+        return absoluteRate
+    }
+
     override val isFakingTempsByExtendedBoluses = false
     override fun canHandleDST() = false
 
