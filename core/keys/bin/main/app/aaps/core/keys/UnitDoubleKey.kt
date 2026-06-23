@@ -33,5 +33,14 @@ enum class UnitDoubleKey(
         defaultedBySM = true,
         dependency = BooleanKey.ApsUseDynamicSensitivity
     ),
-    OverviewActivityTarget(key = "activity_target", defaultValue = 140.0, minMgdl = 108, maxMgdl = 180, titleResId = R.string.activity_target_title, defaultedBySM = true)
+    OverviewActivityTarget(key = "activity_target", defaultValue = 140.0, minMgdl = 108, maxMgdl = 180, titleResId = R.string.activity_target_title, defaultedBySM = true),
+    ApsAutoIsfHalfBasalExerciseTarget(
+        key = "half_basal_exercise_target",
+        defaultValue = 160.0,
+        minMgdl = 120,
+        maxMgdl = 200,
+        titleResId = R.string.pref_title_half_basal_exercise_target,
+        summaryResId = R.string.half_basal_exercise_target_summary,
+        defaultedBySM = true
+    )
 }
