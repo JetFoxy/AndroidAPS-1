@@ -1135,10 +1135,21 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     Alarm.MotorError -> rh.gs(R.string.alarm_hardware_fault, alarm.name)
                     Alarm.Unknown -> rh.gs(R.string.alarm_unknown_error)
                     Alarm.CheckGlucose -> rh.gs(R.string.alarm_check_bg)
+                    Alarm.ButtonError -> rh.gs(R.string.alarm_button_error)
+                    Alarm.BatteryError -> rh.gs(R.string.alarm_battery_error)
+                    Alarm.ResetError -> rh.gs(R.string.alarm_reset_error)
+                    Alarm.CommunicationError -> rh.gs(R.string.alarm_communication_error)
+                    Alarm.TDDLimitTriggered -> rh.gs(R.string.alarm_tdd_limit)
+                    Alarm.BolusOrBasalDoseAbnormal -> rh.gs(R.string.alarm_dose_abnormal)
+                    Alarm.ScreenError -> rh.gs(R.string.alarm_screen_error)
+                    Alarm.PressureAbnormal -> rh.gs(R.string.alarm_pressure_abnormal)
+                    Alarm.ConnectionAnomaly -> rh.gs(R.string.alarm_connection_anomaly)
                     else -> rh.gs(R.string.alarm_unknown_error_name, alarm.name)
                 }
-                val isUrgent = when(alarm) {
-                    Alarm.LowBattery, Alarm.LowReservoir, Alarm.CheckGlucose -> false
+                val isUrgent = when (alarm) {
+                    Alarm.LowBattery, Alarm.LowReservoir, Alarm.CheckGlucose,
+                    Alarm.ButtonError, Alarm.TDDLimitTriggered,
+                    Alarm.ScreenError, Alarm.ConnectionAnomaly -> false
                     else -> true
                 }
                 if (isUrgent) anyUrgent = true
@@ -1412,10 +1423,31 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             // Considering that in the condition.
             if (delta <= 1000 || (delta > 59000 && delta < 61000)) {
                 aapsLogger.debug(LTag.PUMP, "Syncing current bolus [${entry.standardDose * 0.025}U -> ${entry.standardPerformed * 0.025}U]")
-                val deltaU = abs(entry.standardDose * 0.025 - if (it.useFallbackDose) it.requestedDose else it.currentDose)
+                // Identify by requested dose (standardDose == requestedDose), not by currentDose.
+                // currentDose is the actually-delivered amount, which differs from standardDose when
+                // the reservoir runs out mid-bolus — causing a false "Not this bolus" rejection.
+                val deltaU = abs(entry.standardDose * 0.025 - it.requestedDose)
                 if (!it.cancelled && deltaU > 0.11) {
-                    aapsLogger.debug(LTag.PUMP, "Not this bolus: $delta > 0.11")
+                    aapsLogger.debug(LTag.PUMP, "Not this bolus: deltaU=$deltaU > 0.11")
                     return
+                }
+
+                // Detect partial delivery (reservoir depleted mid-bolus).
+                val deliveredU = entry.standardPerformed * 0.025
+                if (!it.cancelled && deliveredU < it.requestedDose - 0.11) {
+                    aapsLogger.error(LTag.PUMP, "Partial bolus: requested ${it.requestedDose}U delivered ${deliveredU}U — reservoir depleted?")
+                    notificationManager.post(
+                        NotificationId.PUMP_ERROR,
+                        rh.gs(R.string.error_partial_bolus, it.requestedDose, deliveredU),
+                        level = NotificationLevel.URGENT
+                    )
+                    serviceScope.launch {
+                        pumpSync.insertAnnouncement(
+                            error = rh.gs(R.string.error_partial_bolus, it.requestedDose, deliveredU),
+                            pumpType = PumpType.APEX_TRUCARE_III,
+                            pumpSerial = apexDeviceInfo.serialNumber,
+                        )
+                    }
                 }
 
                 // Normalize pumpId: 2-second bucket (handles ±1s pump timestamp variation for

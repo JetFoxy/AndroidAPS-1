@@ -146,6 +146,7 @@
     <string name="uel_cancel_bolus">Cancel Bolus</string>
 
     <!-- Alarm and notification strings -->
+    <string name="error_partial_bolus">Bolus partially delivered: %.2fU requested, %.2fU delivered (reservoir depleted?)</string>
     <string name="alarm_occlusion">Occlusion</string>
     <string name="alarm_reservoir_empty">Reservoir empty</string>
     <string name="alarm_battery_dead">Battery dead</string>
@@ -153,8 +154,17 @@
     <string name="alarm_w_reservoir_low">Warning: Low reservoir</string>
     <string name="alarm_hardware_fault">Hardware fault</string>
     <string name="alarm_unknown_error">Unknown error</string>
-    <string name="alarm_unknown_error_name">Unknown</string>
+    <string name="alarm_unknown_error_name">Unknown alarm: %s</string>
     <string name="alarm_check_bg">Check BG</string>
+    <string name="alarm_button_error">Button error</string>
+    <string name="alarm_battery_error">Battery error</string>
+    <string name="alarm_reset_error">Reset error</string>
+    <string name="alarm_communication_error">Communication error</string>
+    <string name="alarm_tdd_limit">Daily dose limit reached</string>
+    <string name="alarm_dose_abnormal">Dose delivery abnormal</string>
+    <string name="alarm_screen_error">Screen error</string>
+    <string name="alarm_pressure_abnormal">Pressure abnormal</string>
+    <string name="alarm_connection_anomaly">Connection anomaly</string>
     <string name="alarm_label">Alarm</string>
     <string name="notification_pump_is_suspended">Pump suspended</string>
     <string name="notification_pump_unsupported">Pump unsupported</string>

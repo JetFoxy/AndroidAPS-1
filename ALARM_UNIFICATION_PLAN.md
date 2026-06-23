@@ -176,6 +176,75 @@ it. Remove it; derive the int from `ordinal` (`fromLegacyId` → `entries[ordina
       `post()` to `URGENT` could double-alarm — resolve together with Phase 3 (runAlarm
       unification).
 
+---
+
+## Apex Alarm Taxonomy (from bb430 RE, 2026-06-23)
+
+Source: `doc/apex-re/bb430-alarm-error-handling.md`
+
+Closes the Phase 3 deferred item "per-driver pump-alarm taxonomy" for the Apex driver.
+Confirmed from Blueberry 4.30 static analysis (objs.txt / pp.txt) — no ARM64 runtime tracing needed
+because the complete `ApexWriteCommandId` enum contains no ACK command, and the two-path channel
+architecture directly maps to URGENT vs WARNING.
+
+### Key findings
+
+- All pump alarms share a single `pump_alarm_channel` at `IMPORTANCE_MAX (5)`.
+- `fullScreenIntent = true` on both severity paths in bb430.
+- No alarm-ACK BLE write command exists → current AAPS read-only behavior is correct (Scenario 1).
+
+### URGENT — ring + full-screen (24 alarms)
+
+Delivery-blocked, mechanical, clock/memory integrity, dosing-error alarms:
+
+| Alarm | Code | Reason |
+|-------|------|--------|
+| DeadBattery | 0x105 | Pump will shut down; delivery ends |
+| BatteryError | 0x106 | Bad battery fit; pump unreliable |
+| TimeError | 0x107 | Clock failure → time-based basal corrupted |
+| NoDelivery | 0x108 | Active delivery blocked |
+| ResetError | 0x109 | Pump reset; all delivery halted |
+| CommunicationError | 0x10a | Protocol failure; commands lost |
+| MotorError | 0x10b | Mechanical failure; delivery impossible |
+| EncoderError | 0x10c | Encoder failure → delivery accuracy unknown |
+| NoDosage | 0x10d | Reservoir empty; delivery ends |
+| NoReservoir | 0x10f | Reservoir absent; delivery impossible |
+| FRAMError | 0x202 | Non-volatile memory fault → settings may be corrupted |
+| TimeAnomalyError | 0x203 | Clock anomaly → basal schedule unreliable |
+| ClockError | 0x204 | Same class as TimeError |
+| MotorAbnormal | 0x206 | Motor anomaly → delivery accuracy compromised |
+| MotorPowerAbnormal | 0x207 | Motor power loss → delivery will fail |
+| BolusOrBasalDoseAbnormal | 0x208 | Dose delivery error detected |
+| PressureAbnormal | 0x20b | Pressure anomaly → occlusion-like condition |
+
+### WARNING — silent notification, no ring (7 alarms)
+
+Device-health / advisory — device still running, no immediate delivery failure:
+
+| Alarm | Code | Reason |
+|-------|------|--------|
+| LowBattery | 0x101 | Battery low; pump still running |
+| CheckGlucose | 0x102 | Advisory; no delivery failure |
+| ButtonError | 0x103 | Button stuck; not a delivery failure |
+| LowReservoir | 0x104 | Reservoir low; pump still running |
+| TDDLimitTriggered | 0x10e | User-set safety limit; not a device fault |
+| ScreenError | 0x201 | Display fault; delivery continues |
+| ConnectionAnomaly | 0x209 | BLE anomaly; may recover; delivery continues |
+
+### INFO — not shown (3 alarms)
+
+| Alarm | Code |
+|-------|------|
+| NoError | 0x100 |
+| Reserved1 | 0x205 |
+| Reserved2 | 0x20a |
+
+### ACK protocol
+
+**Scenario 1 (no ACK):** `ApexWriteCommandId` enum has no alarm-clear command. bb430 dismisses
+alarms UI-only; the pump clears them autonomously when the condition resolves. AAPS current behavior
+(read-only, no write after alarm receipt) is correct. No code change needed in `onAlarmsChanged()`.
+
 ## Code-review fixes (applied, compiles)
 
 - **Concurrent-alarm silencing:** replaced the single `soundingKey` write with a
