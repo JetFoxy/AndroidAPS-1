@@ -22,6 +22,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PermissionGroup
+import app.aaps.core.interfaces.plugin.PermissionProvider
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.pump.Pump
@@ -41,7 +42,10 @@ import javax.inject.Singleton
 class PluginStore @Inject constructor(
     private val aapsLogger: AAPSLogger,
     private val preferences: Preferences,
-    private val pumpWithConcentration: Lazy<PumpWithConcentration>
+    private val pumpWithConcentration: Lazy<PumpWithConcentration>,
+    // Lazy: a PermissionProvider (e.g. AutomationRuntime) transitively depends on ActivePlugin
+    // (= this PluginStore), so eager injection would form a Dagger dependency cycle.
+    private val permissionProviders: Lazy<Set<@JvmSuppressWildcards PermissionProvider>>
 ) : ActivePlugin {
 
     companion object {
@@ -328,8 +332,12 @@ class PluginStore @Inject constructor(
         return (globalMissing + pluginPerms + specialPluginPerms).distinctBy { it.permissions.toSet() }
     }
 
+    // Non-plugin feature permissions (e.g. standalone Automation) are included via permissionProviders
+    // below — queried dynamically, so a feature only contributes its permission while it actually needs it.
     override fun collectAllPermissions(context: Context): List<PermissionGroup> =
-        (globalPermissions(context) + plugins.filter { it.isEnabled() }.flatMap { it.requiredPermissions() })
+        (globalPermissions(context) +
+            plugins.filter { it.isEnabled() }.flatMap { it.requiredPermissions() } +
+            permissionProviders.get().flatMap { it.requiredPermissions() })
             .distinctBy { it.permissions.toSet() }
 
 }

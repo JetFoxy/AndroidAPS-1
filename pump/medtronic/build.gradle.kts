@@ -18,7 +18,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:utils"))
     implementation(project(":pump:common"))
-    api(project(":pump:rileylink"))
+    implementation(project(":pump:rileylink"))
 
     implementation(libs.androidx.hilt.navigation.compose)
 

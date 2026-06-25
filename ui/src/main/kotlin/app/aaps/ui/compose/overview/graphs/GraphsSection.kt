@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.interfaces.overview.graph.GraphConfig
-import app.aaps.core.interfaces.overview.graph.GraphConfig.Companion.ISF_COMPANION_TYPES
 import app.aaps.core.interfaces.overview.graph.SecondaryGraph
 import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.ui.compose.NumberInputRow
@@ -420,8 +419,7 @@ fun GraphsSection(
                         current.remove(type)
                     } else {
                         current.add(type)
-                        val maxSeries = if (current.all { it in ISF_COMPANION_TYPES }) ISF_COMPANION_TYPES.size else 2
-                        if (current.size > maxSeries) current.removeAt(0)
+                        if (current.size > 2) current.removeAt(0) // FIFO: drop oldest
                     }
                     if (current.isEmpty()) {
                         // Auto-remove graph when all series deselected
@@ -467,8 +465,7 @@ fun GraphsSection(
                             current.remove(type)
                         } else {
                             current.add(type)
-                            val maxSeries = if (current.all { it in ISF_COMPANION_TYPES }) ISF_COMPANION_TYPES.size else 2
-                            if (current.size > maxSeries) current.removeAt(0)
+                            if (current.size > 2) current.removeAt(0)
                         }
                         newGraphSeries = current
                     },
@@ -513,14 +510,14 @@ private fun seriesShortNameId(type: SeriesType): Int = when (type) {
     SeriesType.DEV_SLOPE       -> app.aaps.core.ui.R.string.devslope_shortname
     SeriesType.HEART_RATE      -> app.aaps.core.ui.R.string.heartRate_shortname
     SeriesType.STEPS           -> app.aaps.core.ui.R.string.steps_shortname
-    SeriesType.ACTIVITY        -> app.aaps.core.ui.R.string.activity_shortname
-    SeriesType.PREDICTIONS     -> app.aaps.core.ui.R.string.predictions_shortname
-    SeriesType.ACCE_ISF        -> app.aaps.core.ui.R.string.acceIsf_shortname
-    SeriesType.BG_ISF          -> app.aaps.core.ui.R.string.bgIsf_shortname
-    SeriesType.PP_ISF          -> app.aaps.core.ui.R.string.ppIsf_shortname
-    SeriesType.DRIFT_ISF       -> app.aaps.core.ui.R.string.driftIsf_shortname
-    SeriesType.DURA_ISF        -> app.aaps.core.ui.R.string.duraIsf_shortname
-    SeriesType.FINAL_ISF       -> app.aaps.core.ui.R.string.finalIsf_shortname
+    SeriesType.ACTIVITY         -> app.aaps.core.ui.R.string.activity_shortname
+    SeriesType.PREDICTIONS      -> app.aaps.core.ui.R.string.predictions_shortname
+    SeriesType.ACCE_ISF         -> app.aaps.core.ui.R.string.acceIsf_shortname
+    SeriesType.BG_ISF           -> app.aaps.core.ui.R.string.bgIsf_shortname
+    SeriesType.PP_ISF           -> app.aaps.core.ui.R.string.ppIsf_shortname
+    SeriesType.DRIFT_ISF        -> app.aaps.core.ui.R.string.driftIsf_shortname
+    SeriesType.DURA_ISF         -> app.aaps.core.ui.R.string.duraIsf_shortname
+    SeriesType.FINAL_ISF        -> app.aaps.core.ui.R.string.finalIsf_shortname
     SeriesType.IOB_TH_EFFECTIVE -> app.aaps.core.ui.R.string.iobThEffective_shortname
 }
 

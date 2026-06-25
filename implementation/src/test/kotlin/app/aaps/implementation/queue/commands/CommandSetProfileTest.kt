@@ -54,6 +54,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
             onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
+            on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -69,6 +70,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
             onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
+            on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -88,6 +90,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
             onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
+            on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -103,6 +106,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
             onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
+            on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -121,7 +125,9 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         whenever(activePlugin.activePump).thenReturn(testPumpPlugin)
         var received: PumpEnactResult? = null
         val callback = object : Callback() {
-            override fun run() { received = result }
+            override fun run() {
+                received = result
+            }
         }
 
         newCommand(callback = callback).executeWithCallback()
@@ -136,7 +142,9 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         whenever(rh.gs(app.aaps.core.ui.R.string.command_replaced)).thenReturn("replaced")
         var received: PumpEnactResult? = null
         val callback = object : Callback() {
-            override fun run() { received = result }
+            override fun run() {
+                received = result
+            }
         }
 
         newCommand(callback = callback).cancel(app.aaps.core.ui.R.string.command_replaced)
@@ -150,7 +158,9 @@ class CommandSetProfileTest : TestBaseWithProfile() {
         whenever(rh.gs(app.aaps.core.ui.R.string.command_replaced)).thenReturn("replaced")
         var received: PumpEnactResult? = null
         val callback = object : Callback() {
-            override fun run() { received = result }
+            override fun run() {
+                received = result
+            }
         }
 
         newCommand(callback = callback).cancel(app.aaps.core.ui.R.string.command_replaced, success = false)

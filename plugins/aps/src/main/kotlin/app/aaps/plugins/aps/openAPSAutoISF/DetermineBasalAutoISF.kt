@@ -217,6 +217,8 @@ class DetermineBasalAutoISF @Inject constructor(
         var max_bg = profile.max_bg
 
         var sensitivityRatio = 1.0
+        // var origin_sens = ""
+        var exercise_ratio = 1.0
         val high_temptarget_raises_sensitivity = profile.exercise_mode || profile.high_temptarget_raises_sensitivity
         val normalTarget = Constants.NORMAL_TARGET_MGDL // evaluate high/low temptarget against normal target, not scheduled target (which might change)
         // when temptarget is 160 mg/dL, run 50% basal (120 = 75%; 140 = 60%),  80 mg/dL with low_temptarget_lowers_sensitivity would give 1.5x basal, but is limited to autosens_max (1.2x by default)
@@ -236,6 +238,8 @@ class DetermineBasalAutoISF @Inject constructor(
                 // limit sensitivityRatio to profile.autosens_max (1.2x by default)
                 sensitivityRatio = min(sensitivityRatio, profile.autosens_max)
                 sensitivityRatio = round(sensitivityRatio, 2)
+                exercise_ratio = sensitivityRatio
+                // origin_sens = "from TT modifier"
                 consoleError.add("Sensitivity ratio set to $sensitivityRatio based on temp target of $target_bg; ")
             }
         } else {
@@ -244,7 +248,7 @@ class DetermineBasalAutoISF @Inject constructor(
         }
         var iobTH_reduction_ratio = 1.0
         if (iob_threshold_percent != 100) {
-            iobTH_reduction_ratio = profile_percentage / 100.0 * sensitivityRatio
+            iobTH_reduction_ratio = profile_percentage / 100.0 * exercise_ratio     // later: * activityRatio;
         }
         basal = profile.current_basal * sensitivityRatio
         basal = round_basal(basal)

@@ -20,7 +20,6 @@ import app.aaps.core.ui.compose.navigation.ElementType
 import app.aaps.core.ui.compose.navigation.NavigationRequest
 import app.aaps.ui.compose.main.TempTargetChipState
 import app.aaps.ui.compose.overview.chips.CobUiState
-import app.aaps.ui.compose.overview.chips.CycleDayChip
 import app.aaps.ui.compose.overview.chips.IobCobChipsRow
 import app.aaps.ui.compose.overview.chips.IobUiState
 import app.aaps.ui.compose.overview.chips.ProfileChip
@@ -49,7 +48,6 @@ fun OverviewChipsColumn(
     tbrState: TbrState,
     iobUiState: IobUiState,
     cobUiState: CobUiState,
-    cycleDayText: String = "",
     sensitivityUiState: SensitivityUiState,
     onNavigate: (NavigationRequest) -> Unit,
     onTbrChipClick: () -> Unit,
@@ -89,7 +87,6 @@ fun OverviewChipsColumn(
                             tempTargetReason = tempTargetReason,
                             tempTargetSceneManaged = tempTargetSceneManaged,
                             tbrState = tbrState,
-                            cycleDayText = cycleDayText,
                             onNavigate = onNavigate,
                             onTbrChipClick = onTbrChipClick
                         )
@@ -118,7 +115,6 @@ fun OverviewChipsColumn(
                 tempTargetReason = tempTargetReason,
                 tempTargetSceneManaged = tempTargetSceneManaged,
                 tbrState = tbrState,
-                cycleDayText = cycleDayText,
                 onNavigate = onNavigate,
                 onTbrChipClick = onTbrChipClick
             )
@@ -153,7 +149,6 @@ private fun NarrowChips(
     tempTargetReason: TT.Reason?,
     tempTargetSceneManaged: Boolean,
     tbrState: TbrState,
-    cycleDayText: String = "",
     onNavigate: (NavigationRequest) -> Unit,
     onTbrChipClick: () -> Unit
 ) {
@@ -200,9 +195,6 @@ private fun NarrowChips(
             state = tbrState,
             onClick = onTbrChipClick
         )
-        if (cycleDayText.isNotEmpty() && cycleDayText != "--") {
-            CycleDayChip(text = cycleDayText)
-        }
     }
 }
 

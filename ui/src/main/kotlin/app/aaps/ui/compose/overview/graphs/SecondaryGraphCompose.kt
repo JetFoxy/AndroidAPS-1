@@ -21,7 +21,6 @@ import app.aaps.core.graph.vico.AdaptiveStep
 import app.aaps.core.graph.vico.Square
 import app.aaps.core.interfaces.overview.graph.BolusType
 import app.aaps.core.interfaces.overview.graph.DeviationType
-import app.aaps.core.interfaces.overview.graph.GraphConfig.Companion.ISF_COMPANION_TYPES
 import app.aaps.core.interfaces.overview.graph.GraphDataPoint
 import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.interfaces.overview.graph.TreatmentGraphData
@@ -101,44 +100,37 @@ fun SecondaryGraphCompose(
     // Primary series = left axis (orderedTypes[0]), secondary series = right axis (orderedTypes[1])
     val primaryType = orderedTypes[0]
     val secondaryType = orderedTypes.getOrNull(1)
-    // ISF companion types share the same y-scale and all render on the primary axis together.
-    // Use dual-axis only when the two axes carry genuinely different scales.
-    val isDualAxis = secondaryType != null &&
-        !(primaryType in ISF_COMPANION_TYPES && secondaryType in ISF_COMPANION_TYPES)
+
+    // Specific case: BGI and DEVIATIONS share the same mg/dL unit and should share the vertical scale
+    val shareAxis = (primaryType == SeriesType.BGI && secondaryType == SeriesType.DEVIATIONS) ||
+        (primaryType == SeriesType.DEVIATIONS && secondaryType == SeriesType.BGI)
+
+    val isDualAxis = secondaryType != null && !shareAxis
+    val primaryTypes = if (shareAxis) orderedTypes else listOf(primaryType)
 
     val hasIob = primaryType == SeriesType.IOB
     val hasCob = primaryType == SeriesType.COB
 
-    // Collect flows for primary series
+    // Collect flows for primary series (includes share flow for DEV and BGI if together on the same graph with shareAxis true)
     val iobData = if (hasIob) viewModel.iobGraphFlow.collectAsStateWithLifecycle().value else null
     val cobData = if (hasCob) viewModel.cobGraphFlow.collectAsStateWithLifecycle().value else null
     val treatmentData = if (hasIob || hasCob) viewModel.treatmentGraphFlow.collectAsStateWithLifecycle().value else null
     val absIobData = if (primaryType == SeriesType.ABS_IOB) viewModel.absIobGraphFlow.collectAsStateWithLifecycle().value else null
-    val bgiData = if (primaryType == SeriesType.BGI) viewModel.bgiGraphFlow.collectAsStateWithLifecycle().value else null
-    val deviationsData = if (primaryType == SeriesType.DEVIATIONS) viewModel.deviationsGraphFlow.collectAsStateWithLifecycle().value else null
+    val bgiData = if (SeriesType.BGI in primaryTypes) viewModel.bgiGraphFlow.collectAsStateWithLifecycle().value else null
+    val deviationsData = if (SeriesType.DEVIATIONS in primaryTypes) viewModel.deviationsGraphFlow.collectAsStateWithLifecycle().value else null
     val ratioData = if (primaryType == SeriesType.SENSITIVITY) viewModel.ratioGraphFlow.collectAsStateWithLifecycle().value else null
     val varSensData = if (primaryType == SeriesType.VAR_SENSITIVITY) viewModel.varSensGraphFlow.collectAsStateWithLifecycle().value else null
     val devSlopeData = if (primaryType == SeriesType.DEV_SLOPE) viewModel.devSlopeGraphFlow.collectAsStateWithLifecycle().value else null
     val hrData = if (primaryType == SeriesType.HEART_RATE) viewModel.heartRateGraphFlow.collectAsStateWithLifecycle().value else null
     val stepsData = if (primaryType == SeriesType.STEPS) viewModel.stepsGraphFlow.collectAsStateWithLifecycle().value else null
-    // ISF companion types: collect for ALL requested types that go on the primary axis.
-    // When isDualAxis=false (all companions in one panel), secondaryType also renders on primary —
-    // guard prevents double-rendering when isDualAxis=true (secondary rendered separately).
-    val acceIsfData = if (SeriesType.ACCE_ISF in seriesTypes && (SeriesType.ACCE_ISF != secondaryType || !isDualAxis)) viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val bgIsfData = if (SeriesType.BG_ISF in seriesTypes && (SeriesType.BG_ISF != secondaryType || !isDualAxis)) viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val ppIsfData = if (SeriesType.PP_ISF in seriesTypes && (SeriesType.PP_ISF != secondaryType || !isDualAxis)) viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val driftIsfData = if (SeriesType.DRIFT_ISF in seriesTypes && (SeriesType.DRIFT_ISF != secondaryType || !isDualAxis)) viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val duraIsfData = if (SeriesType.DURA_ISF in seriesTypes && (SeriesType.DURA_ISF != secondaryType || !isDualAxis)) viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val finalIsfData = if (SeriesType.FINAL_ISF in seriesTypes && (SeriesType.FINAL_ISF != secondaryType || !isDualAxis)) viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value else null
-    val iobThEffectiveData = if (SeriesType.IOB_TH_EFFECTIVE in seriesTypes && (SeriesType.IOB_TH_EFFECTIVE != secondaryType || !isDualAxis)) viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value else null
     // Activity data: either as primary series OR as overlay (on IOB graph)
     val needsActivity = primaryType == SeriesType.ACTIVITY || (activityOverlay && hasIob)
     val activityData = if (needsActivity) viewModel.activityGraphFlow.collectAsStateWithLifecycle().value else null
     // Basal overlay only when IOB is primary and single-axis (no room for basal with dual-axis)
     val basalData = if (hasIob && !isDualAxis) viewModel.basalGraphFlow.collectAsStateWithLifecycle().value else null
 
-    // Collect flow for secondary (right axis) series
-    val secondaryLineData = when (secondaryType) {
+    // Collect flow for secondary (right axis) series - (emptyList() if DEV and BGI together)
+    val secondaryLineData = if (!isDualAxis) emptyList() else when (secondaryType) {
         SeriesType.IOB             -> viewModel.iobGraphFlow.collectAsStateWithLifecycle().value.let {
             it.iob.map { p -> GraphDataPoint(p.timestamp, p.value) }
         }
@@ -155,16 +147,16 @@ fun SecondaryGraphCompose(
         SeriesType.DEV_SLOPE       -> viewModel.devSlopeGraphFlow.collectAsStateWithLifecycle().value.dsMax
         SeriesType.HEART_RATE      -> viewModel.heartRateGraphFlow.collectAsStateWithLifecycle().value.heartRates
         SeriesType.STEPS           -> viewModel.stepsGraphFlow.collectAsStateWithLifecycle().value.steps
-        SeriesType.ACCE_ISF        -> viewModel.acceIsfGraphFlow.collectAsStateWithLifecycle().value.acceIsf
-        SeriesType.BG_ISF          -> viewModel.bgIsfGraphFlow.collectAsStateWithLifecycle().value.bgIsf
-        SeriesType.PP_ISF          -> viewModel.ppIsfGraphFlow.collectAsStateWithLifecycle().value.ppIsf
-        SeriesType.DRIFT_ISF       -> viewModel.driftIsfGraphFlow.collectAsStateWithLifecycle().value.driftIsf
-        SeriesType.DURA_ISF        -> viewModel.duraIsfGraphFlow.collectAsStateWithLifecycle().value.duraIsf
-        SeriesType.FINAL_ISF       -> viewModel.finalIsfGraphFlow.collectAsStateWithLifecycle().value.finalIsf
-        SeriesType.IOB_TH_EFFECTIVE -> viewModel.iobThEffectiveGraphFlow.collectAsStateWithLifecycle().value.iobThEffective
-        SeriesType.ACTIVITY        -> viewModel.activityGraphFlow.collectAsStateWithLifecycle().value.activity
-        SeriesType.PREDICTIONS     -> emptyList() // UI-only overlay flag, not a secondary series
-        null                       -> emptyList()
+        SeriesType.ACTIVITY         -> viewModel.activityGraphFlow.collectAsStateWithLifecycle().value.activity
+        SeriesType.PREDICTIONS      -> emptyList() // UI-only overlay flag, not a secondary series
+        SeriesType.ACCE_ISF         -> emptyList()
+        SeriesType.BG_ISF           -> emptyList()
+        SeriesType.PP_ISF           -> emptyList()
+        SeriesType.DRIFT_ISF        -> emptyList()
+        SeriesType.DURA_ISF         -> emptyList()
+        SeriesType.FINAL_ISF        -> emptyList()
+        SeriesType.IOB_TH_EFFECTIVE -> emptyList()
+        null                        -> emptyList()
     }
 
     // Cache last non-empty treatment data to survive reset() cycles
@@ -179,8 +171,7 @@ fun SecondaryGraphCompose(
 
     // Simple line series processing (excludes BASAL — it's a fixed flipped overlay on IOB)
     val processedSimpleSeries = remember(
-        stableTimeRange, absIobData, bgiData, ratioData, varSensData, devSlopeData, hrData, stepsData, activityData,
-        acceIsfData, bgIsfData, ppIsfData, driftIsfData, duraIsfData, finalIsfData, iobThEffectiveData
+        stableTimeRange, absIobData, bgiData, ratioData, varSensData, devSlopeData, hrData, stepsData, activityData
     ) {
         if (!hasRealTimeRange) return@remember emptyList()
         buildList {
@@ -209,27 +200,6 @@ fun SecondaryGraphCompose(
             }
             stepsData?.steps?.takeIf { it.isNotEmpty() }?.let {
                 add(SeriesType.STEPS to processPoints(it, minTimestamp, minX, maxX))
-            }
-            acceIsfData?.acceIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.ACCE_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            bgIsfData?.bgIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.BG_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            ppIsfData?.ppIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.PP_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            driftIsfData?.driftIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.DRIFT_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            duraIsfData?.duraIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.DURA_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            finalIsfData?.finalIsf?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.FINAL_ISF to processPoints(it, minTimestamp, minX, maxX))
-            }
-            iobThEffectiveData?.iobThEffective?.takeIf { it.isNotEmpty() }?.let {
-                add(SeriesType.IOB_TH_EFFECTIVE to processPoints(it, minTimestamp, minX, maxX))
             }
             if (primaryType == SeriesType.ACTIVITY) {
                 activityData?.let {
@@ -312,7 +282,7 @@ fun SecondaryGraphCompose(
         pts.map { (x, y) -> x to -y }
     }
     val basalMaxY = remember(basalData) {
-        if (basalData != null && basalData.maxBasal > 0.0) basalData.maxBasal * 4.0 else 1.0
+        if (basalData != null && basalData.maxBasal > 0.0) basalData.maxBasal / BASAL_HEIGHT_FRACTION else 1.0
     }
 
     val hasBasalLayer = hasIob && basalData != null && !isDualAxis
@@ -521,7 +491,7 @@ fun SecondaryGraphCompose(
     val nowLineColor = MaterialTheme.colorScheme.onSurface
     val nowLine = rememberNowLine(minTimestamp, nowTimestamp, nowLineColor)
     val decorations = remember(nowLine) { listOf(nowLine) }
-    // When basal overlay is active, reserve top 25% for basal by extending primary Y range
+    // When basal overlay is active, reserve the top BASAL_HEIGHT_FRACTION of the height for basal by extending primary Y range
     val primaryYMax = remember(hasBasalLayer, processedIob, processedSimpleSeries, processedCob) {
         if (!hasBasalLayer) return@remember null // auto-range when no basal
         val allY = buildList {
@@ -533,7 +503,7 @@ fun SecondaryGraphCompose(
         else {
             val dataMax = allY.max().coerceAtLeast(0.1)
             val dataMin = allY.min().coerceAtMost(0.0)
-            dataMin to (dataMax / 0.75) // extend so data fills 75%, top 25% reserved for basal
+            dataMin to (dataMax / (1 - BASAL_HEIGHT_FRACTION)) // data fills (1 - fraction); top fraction reserved for basal
         }
     }
     // Dual-axis zero alignment.
@@ -577,7 +547,7 @@ fun SecondaryGraphCompose(
     }
     val primaryRangeProvider = remember(maxX, primaryYMax, dualAxisRanges, hasPrimaryData, primaryConstantRange) {
         when {
-            // Basal overlay case takes precedence (reserves top 25% of axis for basal)
+            // Basal overlay case takes precedence (reserves the top BASAL_HEIGHT_FRACTION of axis for basal)
             primaryYMax != null          -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = primaryYMax.first, maxY = primaryYMax.second)
             // Dual-axis: use zero-aligned primary range so zeros line up with secondary axis
             dualAxisRanges != null       -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = dualAxisRanges.aMin, maxY = dualAxisRanges.aMax)
@@ -588,7 +558,7 @@ fun SecondaryGraphCompose(
             else                         -> CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX)
         }
     }
-    // Basal range: 0 at top, -maxBasal*4 at bottom → basal occupies top 25%
+    // Basal range: 0 at top, -basalMaxY at bottom → basal occupies the top BASAL_HEIGHT_FRACTION of the height
     val basalRangeProvider = remember(maxX, basalMaxY) {
         CartesianLayerRangeProvider.fixed(minX = 0.0, maxX = maxX, minY = -basalMaxY, maxY = 0.0)
     }
@@ -805,14 +775,7 @@ data class SeriesColors(
     val devSlope: Color,
     val heartRate: Color,
     val steps: Color,
-    val activity: Color,
-    val acceIsf: Color,
-    val bgIsf: Color,
-    val ppIsf: Color,
-    val driftIsf: Color,
-    val duraIsf: Color,
-    val finalIsf: Color,
-    val iobThEffective: Color
+    val activity: Color
 ) {
 
     fun colorFor(type: SeriesType): Color = when (type) {
@@ -826,15 +789,15 @@ data class SeriesColors(
         SeriesType.DEV_SLOPE       -> devSlope
         SeriesType.HEART_RATE      -> heartRate
         SeriesType.STEPS           -> steps
-        SeriesType.ACTIVITY        -> activity
-        SeriesType.ACCE_ISF        -> acceIsf
-        SeriesType.BG_ISF          -> bgIsf
-        SeriesType.PP_ISF          -> ppIsf
-        SeriesType.DRIFT_ISF       -> driftIsf
-        SeriesType.DURA_ISF        -> duraIsf
-        SeriesType.FINAL_ISF       -> finalIsf
-        SeriesType.IOB_TH_EFFECTIVE -> iobThEffective
-        SeriesType.PREDICTIONS     -> activity // unused — PREDICTIONS is a BG overlay flag, not a secondary series
+        SeriesType.ACTIVITY         -> activity
+        SeriesType.PREDICTIONS      -> activity // unused — PREDICTIONS is a BG overlay flag, not a secondary series
+        SeriesType.ACCE_ISF         -> activity
+        SeriesType.BG_ISF           -> activity
+        SeriesType.PP_ISF           -> activity
+        SeriesType.DRIFT_ISF        -> activity
+        SeriesType.DURA_ISF         -> activity
+        SeriesType.FINAL_ISF        -> activity
+        SeriesType.IOB_TH_EFFECTIVE -> activity
     }
 }
 
@@ -855,14 +818,7 @@ fun rememberSeriesColors(): SeriesColors {
             devSlope = Color(0xFFFFFF00),            // yellow (matches @color/devSlopePos)
             heartRate = Color(0xFFFFFF66),           // pale yellow (matches @color/heartRate #FFFFFF66)
             steps = Color(0xFF66FFB8),              // mint green (matches @color/steps)
-            activity = Color(0xFFD3F166),            // lime green (matches @color/activity)
-            acceIsf = Color(0xFFFF6B6B),             // red/coral for accelerometer ISF
-            bgIsf = Color(0xFF4ECDC4),              // teal for BG ISF
-            ppIsf = Color(0xFFFFBE5F),              // gold for post-prandial ISF
-            driftIsf = Color(0xFFB19CD9),           // lavender for drift ISF
-            duraIsf = Color(0xFFFFB6C1),            // light pink for duration ISF
-            finalIsf = Color(0xFF7FDBF7),           // light blue for final ISF
-            iobThEffective = Color(0xFFFFA500)      // orange for IOB threshold effective
+            activity = Color(0xFFD3F166)            // lime green (matches @color/activity)
         )
     }
 }

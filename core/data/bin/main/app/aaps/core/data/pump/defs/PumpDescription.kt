@@ -34,7 +34,7 @@ class PumpDescription {
     var isPatchPump = false
     var maxReservoirReading = 50
     var useHardwareLink = false
-
+    var extendedBolusMinAmount = 0.0
     fun resetSettings() {
         isBolusCapable = true
         bolusStep = 0.1

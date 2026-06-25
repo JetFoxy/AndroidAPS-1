@@ -93,7 +93,7 @@ class OpenAPSAMAPlugin @Inject constructor(
         .pluginName(R.string.openapsama)
         .shortName(R.string.oaps_shortname)
         .preferencesVisibleInSimpleMode(false)
-        .showInList { config.APS }
+        .showInList { config.APS || config.AAPSCLIENT }   // AAPSCLIENT: visible so a client can select the master's APS
         .description(R.string.description_ama),
     ownPreferences = listOf(ApsIntentKey::class.java),
     aapsLogger, rh, preferences
@@ -328,6 +328,7 @@ class OpenAPSAMAPlugin @Inject constructor(
         items = listOf(
             DoubleKey.ApsMaxBasal,
             DoubleKey.ApsAmaMaxIob,
+            // ApsUseAutosens gates whether autosens runs and feeds the sensitivity ratio into COB.
             BooleanKey.ApsUseAutosens,
             BooleanKey.ApsAmaAutosensAdjustTargets,
             DoubleKey.ApsAmaMin5MinCarbsImpact,

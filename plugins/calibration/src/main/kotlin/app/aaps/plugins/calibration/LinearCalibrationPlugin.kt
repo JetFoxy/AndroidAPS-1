@@ -1,6 +1,7 @@
 package app.aaps.plugins.calibration
 
 import app.aaps.core.data.iob.InMemoryGlucoseValue
+import app.aaps.core.data.model.CAL
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
@@ -12,6 +13,7 @@ import app.aaps.core.interfaces.calibration.AddEntryResult
 import app.aaps.core.interfaces.calibration.Calibration
 import app.aaps.core.interfaces.calibration.CalibrationContext
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.db.observeChanges
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -28,7 +30,11 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.ui.compose.icons.IcCalibration
 import app.aaps.plugins.calibration.compose.CalibrationComposeContent
 import app.aaps.plugins.calibration.db.CalibrationDatabase
-import app.aaps.plugins.calibration.db.CalibrationRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,10 +47,9 @@ class LinearCalibrationPlugin @Inject constructor(
     private val dateUtil: DateUtil,
     private val persistenceLayer: PersistenceLayer,
     private val notificationManager: NotificationManager,
-    private val repository: CalibrationRepository,
     private val glucoseStatusProvider: GlucoseStatusProvider,
-    private val database: CalibrationDatabase,
-    private val rxBus: RxBus
+    private val rxBus: RxBus,
+    private val database: CalibrationDatabase
 ) : PluginBase(
     PluginDescription()
         .mainType(PluginType.CALIBRATION)
@@ -55,6 +60,34 @@ class LinearCalibrationPlugin @Inject constructor(
         .composeContent { CalibrationComposeContent() },
     aapsLogger, rh
 ), Calibration, OwnDatabasePlugin {
+
+    private var scope: CoroutineScope? = null
+
+    override suspend fun onStart() {
+        super.onStart()
+        scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        // Calibration entries now live in the main DB and arrive both from local entry (master)
+        // and NS sync (follower). Re-emit EventCalibrationChanged on any change so the BG graph
+        // recomputes the fit — replaces the event the old repository fired on insert/invalidate.
+        scope?.launch {
+            persistenceLayer.observeChanges<CAL>().collect {
+                rxBus.send(EventCalibrationChanged())
+            }
+        }
+        // App-wide "Reset databases" wipes the table via Room clearAllTables, which bypasses the
+        // change-tracking flow above — observe the dedicated cleared signal so the graph recomputes.
+        scope?.launch {
+            persistenceLayer.databaseClearedFlow.collect {
+                rxBus.send(EventCalibrationChanged())
+            }
+        }
+    }
+
+    override suspend fun onStop() {
+        scope?.cancel()
+        scope = null
+        super.onStop()
+    }
 
     override suspend fun calibrate(
         data: MutableList<InMemoryGlucoseValue>,
@@ -81,7 +114,7 @@ class LinearCalibrationPlugin @Inject constructor(
             return data
         }
 
-        val entries = repository.getSince(sessionStart)
+        val entries = persistenceLayer.getValidCalibrationEntriesSince(sessionStart)
         val fit = fitLinearCalibration(entries, now)
         if (fit == null) {
             aapsLogger.debug(LTag.GLUCOSE) { "LinearCalibration: ${entries.size} entries (<$MIN_ENTRIES_FOR_FIT), identity" }
@@ -123,7 +156,7 @@ class LinearCalibrationPlugin @Inject constructor(
             // fit is in place, so its magnitude scales with slope. Scale the raw-units threshold
             // by the active slope so a sensor rate of e.g. 5 mg/dL/5min (the "stable enough"
             // bar) is treated identically whether or not calibration is multiplying the signal.
-            val activeFit = fitLinearCalibration(repository.getSince(sessionStart), timestamp)
+            val activeFit = fitLinearCalibration(persistenceLayer.getValidCalibrationEntriesSince(sessionStart), timestamp)
             val effectiveThreshold = if (activeFit != null && activeFit.isApplicable) {
                 DELTA_GATE_MGDL_PER_5MIN * activeFit.slope
             } else {
@@ -151,7 +184,7 @@ class LinearCalibrationPlugin @Inject constructor(
             end = timestamp,
             ascending = false
         ).first()
-        repository.insert(timestamp = timestamp, fingerstickMgdl = bgMgdl, sensorMgdlAtPairing = pair.value)
+        persistenceLayer.insertOrUpdateCalibrationEntry(CAL(timestamp = timestamp, fingerstickMgdl = bgMgdl, sensorMgdlAtPairing = pair.value))
         aapsLogger.debug(LTag.GLUCOSE) {
             "LinearCalibration.addEntry: fingerstick=$bgMgdl sensorAtPairing=${pair.value}"
         }
@@ -206,13 +239,10 @@ class LinearCalibrationPlugin @Inject constructor(
         )
     }
 
-    // Called from app-wide "reset databases" flows. Bypasses the repository (which is the
-    // path EventCalibrationChanged normally rides on), so emit the event here too — otherwise
-    // the BG graph keeps caching the old fit until the next BG arrives.
     override fun clearAllTables() {
         database.clearAllTables()
         aapsLogger.debug(LTag.DATABASE, "Cleared all CalibrationDatabase tables")
-        rxBus.send(EventCalibrationChanged())
+        // EventCalibrationChanged is emitted by the onStart coroutine scope via databaseClearedFlow
     }
 
     private companion object {

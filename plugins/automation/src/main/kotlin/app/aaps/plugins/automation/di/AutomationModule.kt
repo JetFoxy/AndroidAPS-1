@@ -1,8 +1,10 @@
 package app.aaps.plugins.automation.di
 
 import app.aaps.core.interfaces.automation.Automation
+import app.aaps.core.interfaces.plugin.PermissionProvider
 import app.aaps.plugins.automation.AutomationEventObject
-import app.aaps.plugins.automation.AutomationPlugin
+import app.aaps.plugins.automation.AutomationRuntime
+import app.aaps.plugins.automation.BtConnectionSource
 import app.aaps.plugins.automation.actions.Action
 import app.aaps.plugins.automation.actions.ActionAlarm
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
@@ -59,6 +61,7 @@ import dagger.Module
 import dagger.android.ContributesAndroidInjector
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 
 @Module(
     includes = [
@@ -128,6 +131,6 @@ abstract class AutomationModule {
     @InstallIn(SingletonComponent::class)
     interface Bindings {
 
-        @Binds fun bindAutomation(automationPlugin: AutomationPlugin): Automation
+        @Binds fun bindAutomation(automationRuntime: AutomationRuntime): Automation
     }
 }

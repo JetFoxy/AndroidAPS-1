@@ -154,7 +154,7 @@ class ApexBluetooth @Inject constructor(
     }
 
     @SuppressLint("MissingPermission")
-    fun connect() = synchronized (connectionLock) {
+    fun connect(): Unit = synchronized (connectionLock) {
         if (_status != Status.DISCONNECTED) {
             aapsLogger.debug(LTag.PUMPBTCOMM, "Already connecting! Ignoring repeated request")
             return
@@ -171,7 +171,7 @@ class ApexBluetooth @Inject constructor(
         val serial = preferences.get(ApexStringKey.SerialNumber)
         val filters = if (serial.isNotEmpty()) scanFilters() else genericScanFilters()
         aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started (serial=${serial.ifEmpty { "unknown" }})")
-        bluetoothAdapter.bluetoothLeScanner.startScan(filters, scanSettings, scanCallback)
+        bluetoothAdapter.bluetoothLeScanner?.startScan(filters, scanSettings, scanCallback)
     }
 
     @SuppressLint("MissingPermission")

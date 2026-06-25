@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>DynISF — Симуляция на реальных данных</title>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:#0f1117; color:#e0e0e0; font-family:-apple-system,Roboto,sans-serif; padding:20px; }
+.page { max-width:880px; margin:0 auto; }
+h1 { font-size:17px; font-weight:600; margin-bottom:4px; }
+.sub { font-size:13px; color:#666; margin-bottom:24px; }
+
+/* Параметры */
+.ctrl-row {
+  display:flex; gap:10px; align-items:center;
+  background:#1a1f2e; border:1px solid #2a2d3e; border-radius:10px;
+  padding:14px 16px; margin-bottom:20px; flex-wrap:wrap;
+}
+.ctrl-item { display:flex; align-items:center; gap:8px; }
+.ctrl-item label { font-size:12px; color:#888; white-space:nowrap; }
+.ctrl-item input[type=range] {
+  width:100px; -webkit-appearance:none; height:4px; border-radius:2px;
+  background:#333; outline:none;
+}
+.ctrl-item input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+  background:#3d6fdb; cursor:pointer;
+}
+.ctrl-num { font-size:14px; font-weight:700; color:#7c9fff; font-family:monospace; min-width:34px; }
+
+.mode-pill {
+  padding:5px 12px; border-radius:16px; font-size:12px; font-weight:600;
+  border:1px solid #3a3d4e; background:#0f1117; color:#888; cursor:pointer;
+}
+.mode-pill.on { background:#3d6fdb20; border-color:#7c9fff; color:#7c9fff; }
+
+/* Основной график */
+.chart-card {
+  background:#1a1f2e; border:1px solid #2a2d3e; border-radius:12px;
+  padding:18px; margin-bottom:16px;
+}
+.chart-title {
+  font-size:14px; font-weight:600; margin-bottom:14px;
+  display:flex; justify-content:space-between; align-items:center;
+}
+canvas { display:block; width:100%; }
+#mainChart { height:240px; }
+
+.legend {
+  display:flex; gap:16px; margin-top:10px; flex-wrap:wrap;
+}
+.leg { display:flex; align-items:center; gap:5px; font-size:11px; color:#888; }
+.ldot { width:24px; height:3px; border-radius:2px; }
+.ldot.circle { width:10px; height:10px; border-radius:50%; }
+
+/* Дельта-панель */
+.delta-card {
+  background:#1a1f2e; border:1px solid #2a2d3e; border-radius:12px;
+  padding:18px; margin-bottom:16px;
+}
+#deltaChart { height:80px; }
+
+/* Стат-строка */
+.stat-row { display:flex; gap:10px; margin-bottom:16px; }
+.stat-box {
+  flex:1; background:#1a1f2e; border:1px solid #2a2d3e;
+  border-radius:10px; padding:12px 14px;
+}
+.stat-box .lbl { font-size:11px; color:#555; margin-bottom:4px; }
+.stat-box .val { font-size:18px; font-weight:700; }
+.stat-box .val.green { color:#4caf50; }
+.stat-box .val.red   { color:#ef5350; }
+.stat-box .val.blue  { color:#7c9fff; }
+.stat-box .val.yellow{ color:#fbbf24; }
+
+/* Аннотация */
+.annotation {
+  background:#111827; border:1px solid #2a2d3e; border-radius:8px;
+  padding:12px 14px; font-size:13px; color:#9ca3af; line-height:1.6;
+}
+.annotation strong { color:#e0e0e0; }
+.annotation .good { color:#4caf50; }
+.annotation .bad  { color:#ef5350; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Как выглядел бы BG с этими настройками ISF</h1>
+<p class="sub">Реальные данные Nightscout + симуляция на основе DynamicISF-формулы</p>
+
+<!-- Управление -->
+<div class="ctrl-row">
+  <button class="mode-pill on" id="modeBtn" onclick="toggleMode()">ISF профиля</button>
+  <div class="ctrl-item">
+    <label>Velocity</label>
+    <input type="range" id="vel" min="10" max="100" value="42" oninput="redraw()">
+    <span class="ctrl-num" id="velLbl">42</span>
+  </div>
+  <div class="ctrl-item" id="adjCtrl">
+    <label>AdjFactor</label>
+    <input type="range" id="adj" min="20" max="150" value="50" oninput="redraw()">
+    <span class="ctrl-num" id="adjLbl">50%</span>
+  </div>
+  <div class="ctrl-item">
+    <label>Период</label>
+    <input type="range" id="days" min="1" max="3" value="1" step="1" oninput="redraw()">
+    <span class="ctrl-num" id="daysLbl">1 д</span>
+  </div>
+</div>
+
+<!-- Статистика -->
+<div class="stat-row">
+  <div class="stat-box"><div class="lbl">Факт. гипо</div><div class="val red" id="sHypoReal">3</div></div>
+  <div class="stat-box"><div class="lbl">Гипо с DynISF</div><div class="val" id="sHypoSim">—</div></div>
+  <div class="stat-box"><div class="lbl">Ср. BG (факт)</div><div class="val blue">8.4</div></div>
+  <div class="stat-box"><div class="lbl">Ср. BG (симул.)</div><div class="val yellow" id="sAvgSim">—</div></div>
+</div>
+
+<!-- Основной BG-график -->
+<div class="chart-card">
+  <div class="chart-title">
+    <span>BG по времени — факт vs симуляция</span>
+    <span style="font-size:12px;color:#555">последние 24 часа (demo)</span>
+  </div>
+  <canvas id="mainChart" width="840" height="420"></canvas>
+  <div class="legend">
+    <div class="leg"><div class="ldot" style="background:#7c9fff"></div>реальный BG (NS)</div>
+    <div class="leg"><div class="ldot" style="background:#fbbf24;"></div>симулированный BG</div>
+    <div class="leg"><div class="ldot circle" style="background:#ef5350"></div>гипо (факт)</div>
+    <div class="leg"><div class="ldot circle" style="background:#fbbf2455;border:2px solid #fbbf24"></div>гипо (симул.)</div>
+    <div class="leg"><div class="ldot circle" style="background:#3d6fdb"></div>болюс-коррекция</div>
+  </div>
+</div>
+
+<!-- Дельта-панель -->
+<div class="delta-card">
+  <div style="font-size:12px;color:#666;margin-bottom:8px">Разница BG: симуляция − реальность (положительное = лучше с DynISF)</div>
+  <canvas id="deltaChart" width="840" height="140"></canvas>
+</div>
+
+<!-- Пояснение -->
+<div class="annotation" id="annot"></div>
+
+</div>
+
+<script>
+// ──────────────────────────────────
+// Генерация псевдо-реальных данных
+// ──────────────────────────────────
+let useProfileMode = true;
+
+function toggleMode() {
+  useProfileMode = !useProfileMode;
+  const btn = document.getElementById('modeBtn');
+  btn.textContent = useProfileMode ? 'ISF профиля' : 'По TDD';
+  btn.classList.toggle('on', true);
+  document.getElementById('adjCtrl').style.opacity = useProfileMode ? '0.3' : '1';
+  document.getElementById('adjCtrl').style.pointerEvents = useProfileMode ? 'none' : 'auto';
+  redraw();
+}
+
+// 288 точек = 24 часа по 5 минут
+const N = 288;
+const profileISF = 2.5, targetBG = 5.8, divisor = 110, tdd = 44.2;
+
+// Симулируем «реальный» BG: дрейф + коррекции + еда
+function generateReal() {
+  const bg = [];
+  let v = 7.8;
+  const seed = [
+    {t:24, rise:3.5}, {t:60, rise:2.1}, {t:120, rise:4.8},
+    {t:150, rise:-0.8},{t:180, rise:2.2},{t:220, rise:3.0},
+    {t:250, rise:-0.5}
+  ];
+  const corr = [
+    {t:35, dose:2.5, isf:3.1},
+    {t:72, dose:1.8, isf:3.4},
+    {t:132, dose:3.2, isf:3.8},
+    {t:165, dose:0.8, isf:2.9},
+    {t:195, dose:2.0, isf:3.5},
+    {t:235, dose:2.5, isf:3.6},
+    {t:262, dose:1.2, isf:3.1},
+  ];
+  for (let i = 0; i < N; i++) {
+    let delta = (5.8 - v) * 0.015;
+    seed.forEach(s => {
+      const d = i - s.t;
+      if (d >= 0 && d < 40) delta += s.rise * Math.exp(-d/15) * 0.07;
+    });
+    corr.forEach(c => {
+      const d = i - c.t;
+      if (d >= 0 && d < 70) delta -= c.dose * c.isf * Math.exp(-d/25) / 70 * 0.3;
+    });
+    delta += (Math.random() - 0.5) * 0.06;
+    v = Math.max(2.8, Math.min(18, v + delta));
+    bg.push(v);
+  }
+  return { bg, corr };
+}
+
+// Симулируем BG с DynamicISF
+function generateSim(realBg, corr, vel, adjFactor, mode) {
+  const simBg = [...realBg];
+
+  corr.forEach(c => {
+    const bgAtCorr = realBg[c.t];
+    const effISF = calcISF(bgAtCorr, vel, adjFactor, mode);
+    const realDrop = c.dose * c.isf;
+    const simDrop  = c.dose * effISF;
+    const diff = simDrop - realDrop; // >0 = DynISF более агрессивен
+
+    for (let i = c.t; i < Math.min(N, c.t + 80); i++) {
+      const d = i - c.t;
+      simBg[i] = simBg[i] - diff * Math.exp(-d / 28) / 80 * 0.35;
+      simBg[i] = Math.max(2.5, Math.min(18, simBg[i]));
+    }
+  });
+  return simBg;
+}
+
+function calcISF(bgMmol, vel, adj, mode) {
+  const effDiv = divisor + (vel - 30) * 0.7;
+  const bg = bgMmol * 18, tgt = targetBG * 18;
+  const scaler = Math.log(tgt / effDiv + 1) / Math.log(bg / effDiv + 1);
+  if (mode === 'profile') {
+    return profileISF * (1 + (scaler - 1) * 0.5);
+  } else {
+    const base = 1800 / (tdd * Math.log(tgt / effDiv + 1));
+    return base * (adj / 100) * scaler;
+  }
+}
+
+const { bg: realBg, corr } = generateReal();
+
+function redraw() {
+  const vel = +document.getElementById('vel').value;
+  const adj = +document.getElementById('adj').value;
+  const days = +document.getElementById('days').value;
+  document.getElementById('velLbl').textContent = vel;
+  document.getElementById('adjLbl').textContent = adj + '%';
+  document.getElementById('daysLbl').textContent = days + ' д';
+
+  const mode = useProfileMode ? 'profile' : 'tdd';
+  const simBg = generateSim(realBg, corr, vel, adj, mode);
+
+  // Статистика
+  const countHypo = (arr) => arr.filter(v => v < 3.9).length;
+  const avg = (arr) => (arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1);
+  const hReal = countHypo(realBg), hSim = countHypo(simBg);
+  const el = document.getElementById('sHypoSim');
+  el.textContent = hSim;
+  el.className = 'val ' + (hSim < hReal ? 'green' : hSim > hReal ? 'red' : 'blue');
+  document.getElementById('sAvgSim').textContent = avg(simBg);
+
+  drawMain(realBg, simBg, corr, vel, adj, mode);
+  drawDelta(realBg, simBg);
+  updateAnnotation(realBg, simBg, hReal, hSim, vel, adj, mode);
+}
+
+function drawMain(real, sim, corr, vel, adj, mode) {
+  const canvas = document.getElementById('mainChart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const pL=52, pR=20, pT=16, pB=36;
+  const pW=W-pL-pR, pH=H-pT-pB;
+
+  ctx.clearRect(0,0,W,H);
+
+  const bgMin=2.5, bgMax=15.0;
+  const X = i   => pL + i/N * pW;
+  const Y = val => pT + (1-(val-bgMin)/(bgMax-bgMin))*pH;
+
+  // Время подписи
+  ctx.fillStyle='#444'; ctx.font='18px sans-serif';
+  for(let h=0; h<=24; h+=4) {
+    const x = X(h/24*N);
+    ctx.beginPath(); ctx.strokeStyle='#1e2330'; ctx.lineWidth=1;
+    ctx.moveTo(x,pT); ctx.lineTo(x,pT+pH); ctx.stroke();
+    ctx.fillText(h+':00', x-16, pT+pH+24);
+  }
+  // Y ось
+  [3,4,5,6,8,10,12].forEach(v => {
+    ctx.beginPath(); ctx.strokeStyle='#1e2330'; ctx.lineWidth=1;
+    ctx.moveTo(pL,Y(v)); ctx.lineTo(pL+pW,Y(v)); ctx.stroke();
+    ctx.fillStyle='#444'; ctx.font='18px sans-serif';
+    ctx.fillText(v, 4, Y(v)+5);
+  });
+
+  // Целевой диапазон
+  ctx.fillStyle='rgba(67,160,71,0.07)';
+  ctx.fillRect(pL, Y(7.8), pW, Y(4.0)-Y(7.8));
+
+  // Гипо-зона
+  ctx.fillStyle='rgba(239,83,80,0.07)';
+  ctx.fillRect(pL, Y(3.9), pW, pT+pH-Y(3.9));
+
+  ctx.strokeStyle='#ef535040'; ctx.lineWidth=1; ctx.setLineDash([4,3]);
+  ctx.beginPath(); ctx.moveTo(pL,Y(3.9)); ctx.lineTo(pL+pW,Y(3.9)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Симулированный BG
+  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=2; ctx.globalAlpha=0.7;
+  ctx.setLineDash([6,4]);
+  ctx.beginPath();
+  sim.forEach((v,i) => i===0 ? ctx.moveTo(X(i),Y(v)) : ctx.lineTo(X(i),Y(v)));
+  ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha=1;
+
+  // Реальный BG
+  ctx.strokeStyle='#7c9fff'; ctx.lineWidth=2.5;
+  ctx.beginPath();
+  real.forEach((v,i) => i===0 ? ctx.moveTo(X(i),Y(v)) : ctx.lineTo(X(i),Y(v)));
+  ctx.stroke();
+
+  // Болюсы-коррекции
+  corr.forEach(c => {
+    const x = X(c.t), y = Y(real[c.t]);
+    ctx.fillStyle='#3d6fdb';
+    ctx.beginPath(); ctx.arc(x,y,6,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#7c9fff'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.stroke();
+
+    // Эффективный ISF на этом болюсе
+    const eff = calcISF(real[c.t], vel, adj, mode);
+    ctx.fillStyle='rgba(124,159,255,0.7)'; ctx.font='16px monospace';
+    ctx.fillText('ISF '+eff.toFixed(1), x+12, y-4);
+  });
+
+  // Гипо-точки реальные
+  real.forEach((v,i) => {
+    if(v < 3.9) {
+      ctx.fillStyle='#ef5350';
+      ctx.beginPath(); ctx.arc(X(i),Y(v),5,0,Math.PI*2); ctx.fill();
+    }
+  });
+  // Гипо-симуляция
+  sim.forEach((v,i) => {
+    if(v < 3.9) {
+      ctx.fillStyle='rgba(251,191,36,0.4)';
+      ctx.strokeStyle='#fbbf24'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(X(i),Y(v),7,0,Math.PI*2);
+      ctx.fill(); ctx.stroke();
+    }
+  });
+}
+
+function drawDelta(real, sim) {
+  const canvas = document.getElementById('deltaChart');
+  const ctx = canvas.getContext('2d');
+  const W=canvas.width, H=canvas.height;
+  const pL=52, pR=20, pT=8, pB=20;
+  const pW=W-pL-pR, pH=H-pT-pB;
+  ctx.clearRect(0,0,W,H);
+
+  const deltas = sim.map((v,i) => v - real[i]);
+  const maxAbs = Math.max(...deltas.map(Math.abs), 0.5);
+  const X = i => pL + i/N * pW;
+  const Y0 = pT + pH/2;
+  const scl = (pH/2 - 4) / maxAbs;
+
+  // Нулевая линия
+  ctx.strokeStyle='#2a2d3e'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(pL,Y0); ctx.lineTo(pL+pW,Y0); ctx.stroke();
+  ctx.fillStyle='#444'; ctx.font='16px sans-serif';
+  ctx.fillText('0', 6, Y0+4);
+
+  // Заливка
+  deltas.forEach((d,i) => {
+    const x = X(i);
+    const h = d * scl;
+    ctx.fillStyle = d > 0 ? 'rgba(239,83,80,0.35)' : 'rgba(76,175,80,0.35)';
+    ctx.fillRect(x, d>0 ? Y0-h : Y0, pW/N+1, Math.abs(h));
+  });
+
+  ctx.fillStyle='#555'; ctx.font='15px sans-serif';
+  ctx.fillText('хуже с DynISF →', pL+8, pT+16);
+  ctx.fillText('← лучше с DynISF', pL+8, pT+pH-4);
+}
+
+function updateAnnotation(real, sim, hReal, hSim, vel, adj, mode) {
+  const avgReal = (real.reduce((a,b)=>a+b,0)/real.length).toFixed(1);
+  const avgSim  = (sim.reduce((a,b)=>a+b,0)/sim.length).toFixed(1);
+  const modeStr = mode==='profile' ? 'ISF профиля' : 'TDD-режим';
+  let txt = `<strong>${modeStr}</strong>, velocity = ${vel}` +
+    (mode==='tdd' ? `, adj = ${adj}%` : '') + '. ';
+
+  if (hSim < hReal) {
+    txt += `<span class="good">С этими настройками гипо стало бы меньше: ${hReal} → ${hSim}.</span> `;
+  } else if (hSim > hReal) {
+    txt += `<span class="bad">С этими настройками гипо стало бы больше: ${hReal} → ${hSim}. Попробуй снизить velocity или AdjFactor.</span> `;
+  } else {
+    txt += `Количество гипо не изменилось (${hReal}). `;
+  }
+  txt += `Среднее BG: факт <strong>${avgReal}</strong> → симул. <strong>${avgSim}</strong> ммоль/л.`;
+  document.getElementById('annot').innerHTML = txt;
+}
+
+redraw();
+</script>
+</body>
+</html>

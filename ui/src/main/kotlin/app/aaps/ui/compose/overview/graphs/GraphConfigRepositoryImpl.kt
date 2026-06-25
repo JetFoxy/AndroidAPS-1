@@ -4,7 +4,6 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.overview.graph.GraphConfig
 import app.aaps.core.interfaces.overview.graph.GraphConfigRepository
-import app.aaps.core.interfaces.overview.graph.GraphConfig.Companion.ISF_COMPANION_TYPES
 import app.aaps.core.interfaces.overview.graph.SecondaryGraph
 import app.aaps.core.interfaces.overview.graph.SeriesType
 import app.aaps.core.keys.StringNonKey
@@ -119,8 +118,7 @@ class GraphConfigRepositoryImpl @Inject constructor(
                     // Skip unknown series (forward compat)
                 }
             }
-            val maxSeries = if (series.all { it in ISF_COMPANION_TYPES }) ISF_COMPANION_TYPES.size else 2
-            return series.take(maxSeries)
+            return series.take(2)
         }
 
         fun fromJson(json: String): GraphConfig {

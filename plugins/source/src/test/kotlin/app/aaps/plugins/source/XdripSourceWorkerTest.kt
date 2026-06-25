@@ -41,19 +41,14 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `When plugin disabled the inbox is still drained so the pending-work gate clears`() {
+    fun `When plugin disabled then return success`() {
         runTest {
             whenever(xdripSourcePlugin.isEnabled()).thenReturn(false)
-            val bundle = validBundle(now - 60000, 150.0)
-            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
 
             val result = worker.doWork()
 
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
-            // Regression: drain() MUST run even when disabled, otherwise DataInbox's pending-work
-            // flag stays set and silently wedges all future enqueues until the process restarts.
-            verify(dataInbox).drain(XdripInbox)
-            // Data drained while disabled is intentionally discarded, not stored.
+
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
     }

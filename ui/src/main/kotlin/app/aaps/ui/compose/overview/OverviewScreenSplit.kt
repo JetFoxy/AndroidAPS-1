@@ -71,6 +71,7 @@ fun OverviewScreenSplit(
     sceneExpired: Boolean = false,
     onEndScene: () -> Unit = {},
     onDismissScene: () -> Unit = {},
+    endSceneEnabled: Boolean = true,
     formatDuration: (Long) -> String = { ms -> "${(ms / 60000L).toInt()}m" },
     modifier: Modifier = Modifier
 ) {
@@ -79,7 +80,6 @@ fun OverviewScreenSplit(
     val sensitivityUiState by chipsViewModel.sensitivityUiState.collectAsStateWithLifecycle()
     val iobUiState by chipsViewModel.iobUiState.collectAsStateWithLifecycle()
     val cobUiState by chipsViewModel.cobUiState.collectAsStateWithLifecycle()
-    val cycleDayText by chipsViewModel.cycleDayText.collectAsStateWithLifecycle()
     val statusState by statusViewModel.uiState.collectAsStateWithLifecycle()
 
     var statusExpanded by rememberSaveable { mutableStateOf(true) }
@@ -102,6 +102,7 @@ fun OverviewScreenSplit(
             expired = sceneExpired,
             onEndClick = onEndScene,
             onDismiss = onDismissScene,
+            endEnabled = endSceneEnabled,
             formatDuration = formatDuration
         )
 
@@ -151,7 +152,6 @@ fun OverviewScreenSplit(
                         tbrState = tbrState,
                         iobUiState = iobUiState,
                         cobUiState = cobUiState,
-                        cycleDayText = cycleDayText,
                         sensitivityUiState = sensitivityUiState,
                         onNavigate = onNavigate,
                         onTbrChipClick = onTbrChipClick,

@@ -21,12 +21,14 @@ import app.aaps.core.keys.interfaces.PreferenceItem
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.put
 import app.aaps.core.objects.extensions.store
+
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.sensitivity.extensions.isPSEvent5minBack
 import app.aaps.plugins.sensitivity.extensions.isTherapyEventEvent5minBack
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -172,18 +174,11 @@ class SensitivityWeightedAveragePlugin @Inject constructor(
 
     override fun configuration(): JsonObject =
         JsonObject(emptyMap())
-            .put(DoubleKey.AutosensMin, preferences)
-            .put(DoubleKey.AutosensMax, preferences)
             .put(DoubleKey.AbsorptionMaxTime, preferences)
-            .put(IntKey.AutosensPeriod, preferences)
 
     override fun applyConfiguration(configuration: JsonObject) {
         configuration
-            .store(DoubleKey.AutosensMin, preferences)
-            .store(DoubleKey.AutosensMax, preferences)
             .store(DoubleKey.AbsorptionMaxTime, preferences)
-            .store(IntKey.AutosensPeriod, preferences)
-
     }
 
     // SensitivityAAPSPlugin is always registered, so preferences are always available.

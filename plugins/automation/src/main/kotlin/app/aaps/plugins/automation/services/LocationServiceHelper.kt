@@ -26,8 +26,8 @@ class LocationServiceHelper @Inject constructor(
     private val notificationHolder: NotificationHolder
 ) {
 
-    fun startService(context: Context) {
-        if (!hasLocationPermission(context)) return
+    fun startService(context: Context): Boolean {
+        if (!hasLocationPermission(context)) return false
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 // The binder of the service that returns the instance that is created.
@@ -58,6 +58,7 @@ class LocationServiceHelper @Inject constructor(
             // this case.
             context.startForegroundService(Intent(context, LocationService::class.java))
         }
+        return true
     }
 
     fun stopService(context: Context) =

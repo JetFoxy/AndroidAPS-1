@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import app.aaps.core.data.model.BCR
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
+import app.aaps.core.data.model.CAL
 import app.aaps.core.data.model.DS
 import app.aaps.core.data.model.EB
 import app.aaps.core.data.model.EPS
@@ -63,6 +64,7 @@ class StoreDataForDbImpl @Inject constructor(
     private val profileSwitches: MutableList<PS> = mutableListOf()
     private val runningModes: MutableList<RM> = mutableListOf()
     private val foods: MutableList<FD> = mutableListOf()
+    private val calibrationEntries: MutableList<CAL> = mutableListOf()
 
     @VisibleForTesting val nsIdGlucoseValues: MutableList<GV> = mutableListOf()
     @VisibleForTesting val nsIdBoluses: MutableList<BS> = mutableListOf()
@@ -77,6 +79,7 @@ class StoreDataForDbImpl @Inject constructor(
     @VisibleForTesting val nsIdRunningModes: MutableList<RM> = mutableListOf()
     @VisibleForTesting val nsIdDeviceStatuses: MutableList<DS> = mutableListOf()
     @VisibleForTesting val nsIdFoods: MutableList<FD> = mutableListOf()
+    @VisibleForTesting val nsIdCalibrationEntries: MutableList<CAL> = mutableListOf()
 
     @VisibleForTesting val deleteTreatment: MutableList<String> = mutableListOf()
     private val deleteGlucoseValue: MutableList<String> = mutableListOf()
@@ -96,6 +99,7 @@ class StoreDataForDbImpl @Inject constructor(
     private val bgMutex = Mutex()
     private val treatmentsMutex = Mutex()
     private val nsIdMutex = Mutex()
+    private val calibrationMutex = Mutex()
 
     // Coalescing channels for fire-and-forget request* methods. CONFLATED so a burst
     // of N WS arrivals collapses into 1 (or 2) collector runs instead of queueing N
@@ -105,6 +109,7 @@ class StoreDataForDbImpl @Inject constructor(
     private val foodsRequests = Channel<Unit>(Channel.CONFLATED)
     private val deletedTreatmentsRequests = Channel<Unit>(Channel.CONFLATED)
     private val deletedGlucoseRequests = Channel<Unit>(Channel.CONFLATED)
+    private val calibrationRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
         appScope.launch { glucoseRequests.consumeEach { storeGlucoseValuesToDb() } }
@@ -112,6 +117,7 @@ class StoreDataForDbImpl @Inject constructor(
         appScope.launch { foodsRequests.consumeEach { storeFoodsToDb() } }
         appScope.launch { deletedTreatmentsRequests.consumeEach { updateDeletedTreatmentsInDb() } }
         appScope.launch { deletedGlucoseRequests.consumeEach { updateDeletedGlucoseValuesInDb() } }
+        appScope.launch { calibrationRequests.consumeEach { storeCalibrationEntriesToDb() } }
     }
 
     override fun requestStoreGlucoseValues() { glucoseRequests.trySend(Unit) }
@@ -119,6 +125,7 @@ class StoreDataForDbImpl @Inject constructor(
     override fun requestStoreFoods() { foodsRequests.trySend(Unit) }
     override fun requestUpdateDeletedTreatments() { deletedTreatmentsRequests.trySend(Unit) }
     override fun requestUpdateDeletedGlucoseValues() { deletedGlucoseRequests.trySend(Unit) }
+    override fun requestStoreCalibrationEntries() { calibrationRequests.trySend(Unit) }
 
     fun <T> HashMap<T, Int>.add(key: T, amount: Int) = synchronized(this) {
         if (containsKey(key)) merge(key, amount, Int::plus)
@@ -147,6 +154,19 @@ class StoreDataForDbImpl @Inject constructor(
             delay(pause)
         }
         nsClientRepository.addLog("● DONE PROCESSING BG", "")
+    }
+
+    override suspend fun storeCalibrationEntriesToDb() {
+        calibrationMutex.withLock {
+            snapshotAndClear(calibrationEntries)?.chunked(chunk)?.forEach { batch ->
+                val result = persistenceLayer.syncNsCalibrationEntries(batch.toMutableList())
+                updated.add(CAL::class.java.simpleName, result.updated.size)
+                inserted.add(CAL::class.java.simpleName, result.inserted.size)
+                invalidated.add(CAL::class.java.simpleName, result.invalidated.size)
+                sendLog("CalibrationEntry", CAL::class.java.simpleName)
+                delay(pause)
+            }
+        }
     }
 
     override suspend fun storeFoodsToDb() = treatmentsMutex.withLock {
@@ -349,6 +369,11 @@ class StoreDataForDbImpl @Inject constructor(
             nsIdUpdated.add(RM::class.java.simpleName, result.updatedNsId.size)
         }
 
+        snapshotAndClear(nsIdCalibrationEntries)?.let { batch ->
+            val result = persistenceLayer.updateCalibrationEntriesNsIds(batch)
+            nsIdUpdated.add(CAL::class.java.simpleName, result.updatedNsId.size)
+        }
+
         sendLog("GlucoseValue", GV::class.java.simpleName)
         sendLog("Bolus", BS::class.java.simpleName)
         sendLog("Carbs", CA::class.java.simpleName)
@@ -456,6 +481,8 @@ class StoreDataForDbImpl @Inject constructor(
     override fun addToNsIdFoods(payload: FD): Boolean = synchronized(nsIdFoods) { nsIdFoods.add(payload) }
     override fun addToDeleteTreatment(payload: String): Boolean = synchronized(deleteTreatment) { deleteTreatment.add(payload) }
     override fun addToDeleteGlucoseValue(payload: String): Boolean = synchronized(deleteGlucoseValue) { deleteGlucoseValue.add(payload) }
+    override fun addToCalibrationEntries(payload: MutableList<CAL>): Boolean = synchronized(calibrationEntries) { calibrationEntries.addAll(payload) }
+    override fun addToNsIdCalibrationEntries(payload: CAL): Boolean = synchronized(nsIdCalibrationEntries) { nsIdCalibrationEntries.add(payload) }
 
     override suspend fun updateDeletedGlucoseValuesInDb() = bgMutex.withLock {
         val ids = snapshotAndClear(deleteGlucoseValue) ?: return@withLock

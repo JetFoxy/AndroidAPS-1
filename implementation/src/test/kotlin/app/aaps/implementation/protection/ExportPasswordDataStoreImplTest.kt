@@ -14,6 +14,7 @@ class ExportPasswordDataStoreImplTest : TestBaseWithProfile() {
     val sut: ExportPasswordDataStoreImpl by lazy {
         ExportPasswordDataStoreImpl(aapsLogger, preferences, config)
     }
+    // constructor order: aapsLogger, preferences, config
 
     @Test
     fun exportPasswordStoreEnabled() {

@@ -6,20 +6,16 @@ import androidx.lifecycle.viewModelScope
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.profile.ProfileFunction
-import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventShowSnackbar
-import app.aaps.core.interfaces.tempTargets.ttTargetMgdl
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.objects.wizard.QuickWizardEntry
 import app.aaps.core.objects.wizard.QuickWizardMode
-import app.aaps.core.data.model.TT
 import app.aaps.core.ui.compose.ScreenMode
 import app.aaps.ui.events.EventQuickWizardChange
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,6 +27,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -46,8 +45,6 @@ class QuickWizardManagementViewModel @Inject constructor(
     private val aapsSchedulers: AapsSchedulers,
     private val constraintChecker: ConstraintsChecker,
     private val preferences: Preferences,
-    private val profileFunction: ProfileFunction,
-    private val profileUtil: ProfileUtil,
     val rh: ResourceHelper,
     val dateUtil: DateUtil,
     private val aapsLogger: AAPSLogger
@@ -82,6 +79,7 @@ class QuickWizardManagementViewModel @Inject constructor(
     init {
         loadData()
         observeQuickWizardChanges()
+        observeQuickWizardPrefChanges()
     }
 
     override fun onCleared() {
@@ -143,6 +141,19 @@ class QuickWizardManagementViewModel @Inject constructor(
     }
 
     /**
+     * Observe QuickWizard changes that don't originate from this screen — edits on another screen or
+     * a value synced from the main phone. [QuickWizard.changes] bumps after the domain cache reloads,
+     * so [loadData] reads fresh entries (no race with the cache update). The local-edit path is still
+     * covered by [EventQuickWizardChange] above.
+     */
+    private fun observeQuickWizardPrefChanges() {
+        quickWizard.changes
+            .drop(1) // skip initial value; loadData() in init already read the current entries
+            .onEach { loadData() }
+            .launchIn(viewModelScope)
+    }
+
+    /**
      * Load entry data into editor fields
      */
     private fun loadEntryIntoEditor(state: QuickWizardManagementUiState, entry: QuickWizardEntry): QuickWizardManagementUiState {
@@ -169,11 +180,6 @@ class QuickWizardManagementViewModel @Inject constructor(
             editorTime = entry.time(),
             editorDuration = entry.duration(),
             editorCarbs2 = entry.carbs2(),
-            editorTtEnable = entry.ttEnable() == QuickWizardEntry.YES,
-            editorTtReason = TT.Reason.fromString(entry.ttReason()),
-            editorTtTarget = profileUtil.fromMgdlToUnits(entry.ttTarget(), profileFunction.getUnits()),
-            editorTtDuration = entry.ttDuration(),
-            glucoseUnit = profileFunction.getUnits(),
             hasUnsavedChanges = false
         )
     }
@@ -266,12 +272,6 @@ class QuickWizardManagementViewModel @Inject constructor(
                 entry.storage.put("duration", currentState.editorDuration)
                 entry.storage.put("carbs2", currentState.editorCarbs2)
 
-                // Temp target on execute (target stored as mg/dL, duration in ms)
-                entry.storage.put("ttEnable", booleanToRadioNumber(currentState.editorTtEnable))
-                entry.storage.put("ttReason", currentState.editorTtReason.text)
-                entry.storage.put("ttTarget", profileUtil.convertToMgdl(currentState.editorTtTarget, currentState.glucoseUnit))
-                entry.storage.put("ttDuration", currentState.editorTtDuration)
-
                 quickWizard.addOrUpdate(entry)
                 rxBus.send(EventQuickWizardChange())
 
@@ -343,10 +343,6 @@ class QuickWizardManagementViewModel @Inject constructor(
                 newEntry.storage.put("time", sourceEntry.time())
                 newEntry.storage.put("duration", sourceEntry.duration())
                 newEntry.storage.put("carbs2", sourceEntry.carbs2())
-                newEntry.storage.put("ttEnable", sourceEntry.ttEnable())
-                newEntry.storage.put("ttReason", sourceEntry.ttReason())
-                newEntry.storage.put("ttTarget", sourceEntry.ttTarget())
-                newEntry.storage.put("ttDuration", sourceEntry.ttDuration())
 
                 quickWizard.addOrUpdate(newEntry)
                 rxBus.send(EventQuickWizardChange())
@@ -486,22 +482,6 @@ class QuickWizardManagementViewModel @Inject constructor(
 
     fun updateCarbs2(value: Int) {
         _uiState.update { it.copy(editorCarbs2 = value, hasUnsavedChanges = true) }
-    }
-
-    fun updateTtEnable(value: Boolean) {
-        _uiState.update { it.copy(editorTtEnable = value, hasUnsavedChanges = true) }
-    }
-
-    fun updateTtReason(value: TT.Reason) {
-        _uiState.update { it.copy(editorTtReason = value, hasUnsavedChanges = true) }
-    }
-
-    fun updateTtTarget(value: Double) {
-        _uiState.update { it.copy(editorTtTarget = value, hasUnsavedChanges = true) }
-    }
-
-    fun updateTtDuration(value: Long) {
-        _uiState.update { it.copy(editorTtDuration = value, hasUnsavedChanges = true) }
     }
 
     /**

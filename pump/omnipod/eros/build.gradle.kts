@@ -27,7 +27,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":pump:omnipod:common"))
     implementation(project(":pump:common"))
-    api(project(":pump:rileylink"))
+    implementation(project(":pump:rileylink"))
 
     api(libs.androidx.room.runtime)
     implementation(libs.androidx.room.rxjava3)

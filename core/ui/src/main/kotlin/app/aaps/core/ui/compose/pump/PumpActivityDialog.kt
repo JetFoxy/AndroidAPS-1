@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,13 +36,6 @@ import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.ui.R
 import app.aaps.core.ui.compose.AapsSpacing
 
-/**
- * Shared pump activity dialog showing pump status, queue info, and bolus progress.
- *
- * Two display modes:
- * - Modal (standard bolus): auto-opened, full scrim, not dismissable
- * - Non-modal (SMB / other): opened via FAB tap, dismissable
- */
 @Composable
 fun PumpActivityDialog(
     bolusState: BolusProgressState?,
@@ -52,7 +46,6 @@ fun PumpActivityDialog(
     onDismiss: () -> Unit
 ) {
     if (isModal) {
-        // Modal: full-screen scrim + centered card, not dismissable
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -60,7 +53,7 @@ fun PumpActivityDialog(
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                    onClick = { } // consume touches
+                    onClick = { }
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -68,11 +61,11 @@ fun PumpActivityDialog(
                 bolusState = bolusState,
                 pumpStatus = pumpStatus,
                 queueStatus = queueStatus,
-                onStop = onStop
+                onStop = onStop,
+                onDismiss = onDismiss
             )
         }
     } else {
-        // Non-modal: standard dialog, dismissable
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
@@ -81,7 +74,8 @@ fun PumpActivityDialog(
                 bolusState = bolusState,
                 pumpStatus = pumpStatus,
                 queueStatus = queueStatus,
-                onStop = onStop
+                onStop = onStop,
+                onDismiss = onDismiss
             )
         }
     }
@@ -92,7 +86,8 @@ private fun PumpActivityCard(
     bolusState: BolusProgressState?,
     pumpStatus: String,
     queueStatus: String?,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -105,19 +100,16 @@ private fun PumpActivityCard(
             modifier = Modifier.padding(AapsSpacing.xxLarge),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Bolus progress section
             if (bolusState != null) {
                 BolusProgressSection(
                     state = bolusState,
-                    onStop = onStop
+                    onStop = onStop,
+                    onDismiss = onDismiss
                 )
             }
 
-            // Hide pump/queue status once delivery progress starts (percent > 0)
-            // — the progress section already shows all needed info
-            val hideStatus = bolusState != null && bolusState.percent > 0
+            val hideStatus = bolusState != null && bolusState.percent > 0 && !bolusState.stalled
 
-            // Pump status section
             if (!hideStatus && pumpStatus.isNotEmpty()) {
                 if (bolusState != null) Spacer(modifier = Modifier.height(AapsSpacing.extraLarge))
                 Text(
@@ -129,7 +121,6 @@ private fun PumpActivityCard(
                 )
             }
 
-            // Queue status section
             if (!hideStatus && queueStatus != null) {
                 Spacer(modifier = Modifier.height(AapsSpacing.medium))
                 Text(
@@ -147,9 +138,9 @@ private fun PumpActivityCard(
 @Composable
 private fun BolusProgressSection(
     state: BolusProgressState,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    // Title
     Text(
         text = stringResource(R.string.goingtodeliver, state.insulin),
         style = MaterialTheme.typography.titleMedium,
@@ -160,8 +151,8 @@ private fun BolusProgressSection(
 
     Spacer(modifier = Modifier.height(AapsSpacing.large))
 
-    // Status text
-    if (state.status.isNotEmpty()) {
+    // ponytail: skip status text when stalled — contradicts "connection lost" message
+    if (state.status.isNotEmpty() && !state.stalled) {
         Text(
             text = state.status,
             style = MaterialTheme.typography.bodyMedium,
@@ -171,51 +162,79 @@ private fun BolusProgressSection(
         Spacer(modifier = Modifier.height(AapsSpacing.large))
     }
 
-    // Progress bar
-    if (state.percent > 0) {
-        LinearProgressIndicator(
-            progress = { state.percent / 100f },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(AapsSpacing.medium),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
-    } else {
-        // Indeterminate when no progress received yet
-        LinearProgressIndicator(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(AapsSpacing.medium),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
+    // ponytail: hide progress bar when stalled — frozen bar reads as live delivery
+    if (!state.stalled) {
+        if (state.percent > 0) {
+            LinearProgressIndicator(
+                progress = { state.percent / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(AapsSpacing.medium),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(AapsSpacing.medium),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(AapsSpacing.extraLarge))
     }
 
-    Spacer(modifier = Modifier.height(AapsSpacing.extraLarge))
-
-    // Stop button
-    if (state.percent < 100) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Button(
-                onClick = onStop,
-                enabled = !state.stopPressed && state.stopDeliveryEnabled,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                )
+    when {
+        state.stalled -> {
+            Text(
+                text = stringResource(R.string.clientcontrol_bolus_progress_stalled_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(AapsSpacing.medium))
+            Text(
+                text = stringResource(R.string.clientcontrol_bolus_progress_stalled_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(AapsSpacing.large))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = if (state.stopPressed) stringResource(R.string.stop_pressed)
-                    else stringResource(R.string.stop)
-                )
+                FilledTonalButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.dismiss))
+                }
+            }
+        }
+
+        state.percent < 100 -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Button(
+                    onClick = onStop,
+                    enabled = !state.stopPressed && state.stopDeliveryEnabled,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                ) {
+                    Text(
+                        text = if (state.stopPressed) stringResource(R.string.stop_pressed)
+                        else stringResource(R.string.stop)
+                    )
+                }
             }
         }
     }
 }
-
-// --- Previews ---
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable
@@ -235,7 +254,8 @@ private fun PreviewBolusInProgress() {
             ),
             pumpStatus = "Connected",
             queueStatus = null,
-            onStop = {}
+            onStop = {},
+            onDismiss = {}
         )
     }
 }
@@ -258,7 +278,8 @@ private fun PreviewBolusStopPressed() {
             ),
             pumpStatus = "",
             queueStatus = null,
-            onStop = {}
+            onStop = {},
+            onDismiss = {}
         )
     }
 }
@@ -281,7 +302,8 @@ private fun PreviewBolusCompleted() {
             ),
             pumpStatus = "",
             queueStatus = null,
-            onStop = {}
+            onStop = {},
+            onDismiss = {}
         )
     }
 }
@@ -304,7 +326,33 @@ private fun PreviewBolusIndeterminate() {
             ),
             pumpStatus = "Connecting for 5s",
             queueStatus = "BOLUS 2.50U",
-            onStop = {}
+            onStop = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PreviewBolusStalled() {
+    MaterialTheme {
+        PumpActivityCard(
+            bolusState = BolusProgressState(
+                insulin = 1.6,
+                isSMB = false,
+                isPriming = false,
+                percent = 85,
+                status = "Delivering 1.36U",
+                wearStatus = "Delivering 1.36U",
+                delivered = PumpInsulin(1.36),
+                stopPressed = false,
+                stopDeliveryEnabled = true,
+                stalled = true
+            ),
+            pumpStatus = "",
+            queueStatus = null,
+            onStop = {},
+            onDismiss = {}
         )
     }
 }
@@ -317,8 +365,8 @@ private fun PreviewPumpStatusOnly() {
             bolusState = null,
             pumpStatus = "Handshaking",
             queueStatus = "READSTATUS",
-            onStop = {}
+            onStop = {},
+            onDismiss = {}
         )
     }
 }
-

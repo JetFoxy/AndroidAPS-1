@@ -2,7 +2,6 @@ package app.aaps.ui.compose.overview
 
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.InMemoryGlucoseValue
-import app.aaps.core.data.model.AIV
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.EB
@@ -34,10 +33,10 @@ import app.aaps.core.interfaces.overview.graph.AcceIsfGraphData
 import app.aaps.core.interfaces.overview.graph.ActivityGraphData
 import app.aaps.core.interfaces.overview.graph.BasalGraphData
 import app.aaps.core.interfaces.overview.graph.BgDataPoint
+import app.aaps.core.interfaces.overview.graph.BgIsfGraphData
 import app.aaps.core.interfaces.overview.graph.BgInfoData
 import app.aaps.core.interfaces.overview.graph.BgRange
 import app.aaps.core.interfaces.overview.graph.BgiGraphData
-import app.aaps.core.interfaces.overview.graph.BgIsfGraphData
 import app.aaps.core.interfaces.overview.graph.BolusGraphPoint
 import app.aaps.core.interfaces.overview.graph.BolusType
 import app.aaps.core.interfaces.overview.graph.CarbsGraphPoint
@@ -235,8 +234,18 @@ class OverviewDataCacheImpl @AssistedInject constructor(
     override val heartRateGraphFlow: StateFlow<HeartRateGraphData> = _heartRateGraphFlow.asStateFlow()
     private val _stepsGraphFlow = MutableStateFlow(StepsGraphData(emptyList()))
     override val stepsGraphFlow: StateFlow<StepsGraphData> = _stepsGraphFlow.asStateFlow()
+    private val _treatmentGraphFlow = MutableStateFlow(TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList()))
+    override val treatmentGraphFlow: StateFlow<TreatmentGraphData> = _treatmentGraphFlow.asStateFlow()
+    private val _epsGraphFlow = MutableStateFlow<List<EpsGraphPoint>>(emptyList())
+    override val epsGraphFlow: StateFlow<List<EpsGraphPoint>> = _epsGraphFlow.asStateFlow()
+    private val _basalGraphFlow = MutableStateFlow(BasalGraphData(emptyList(), emptyList(), 0.0))
+    override val basalGraphFlow: StateFlow<BasalGraphData> = _basalGraphFlow.asStateFlow()
+    private val _targetLineFlow = MutableStateFlow(TargetLineData(emptyList()))
+    override val targetLineFlow: StateFlow<TargetLineData> = _targetLineFlow.asStateFlow()
+    private val _runningModeGraphFlow = MutableStateFlow(RunningModeGraphData(emptyList()))
+    override val runningModeGraphFlow: StateFlow<RunningModeGraphData> = _runningModeGraphFlow.asStateFlow()
 
-    // AutoISF graphs
+    // ISF graph flows
     private val _acceIsfGraphFlow = MutableStateFlow(AcceIsfGraphData(emptyList()))
     override val acceIsfGraphFlow: StateFlow<AcceIsfGraphData> = _acceIsfGraphFlow.asStateFlow()
     private val _bgIsfGraphFlow = MutableStateFlow(BgIsfGraphData(emptyList()))
@@ -251,17 +260,6 @@ class OverviewDataCacheImpl @AssistedInject constructor(
     override val finalIsfGraphFlow: StateFlow<FinalIsfGraphData> = _finalIsfGraphFlow.asStateFlow()
     private val _iobThEffectiveGraphFlow = MutableStateFlow(IobThEffectiveGraphData(emptyList()))
     override val iobThEffectiveGraphFlow: StateFlow<IobThEffectiveGraphData> = _iobThEffectiveGraphFlow.asStateFlow()
-
-    private val _treatmentGraphFlow = MutableStateFlow(TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList()))
-    override val treatmentGraphFlow: StateFlow<TreatmentGraphData> = _treatmentGraphFlow.asStateFlow()
-    private val _epsGraphFlow = MutableStateFlow<List<EpsGraphPoint>>(emptyList())
-    override val epsGraphFlow: StateFlow<List<EpsGraphPoint>> = _epsGraphFlow.asStateFlow()
-    private val _basalGraphFlow = MutableStateFlow(BasalGraphData(emptyList(), emptyList(), 0.0))
-    override val basalGraphFlow: StateFlow<BasalGraphData> = _basalGraphFlow.asStateFlow()
-    private val _targetLineFlow = MutableStateFlow(TargetLineData(emptyList()))
-    override val targetLineFlow: StateFlow<TargetLineData> = _targetLineFlow.asStateFlow()
-    private val _runningModeGraphFlow = MutableStateFlow(RunningModeGraphData(emptyList()))
-    override val runningModeGraphFlow: StateFlow<RunningModeGraphData> = _runningModeGraphFlow.asStateFlow()
 
     // NSClient status
     private val _nsClientStatusFlow = MutableStateFlow(AapsClientStatusData())
@@ -288,13 +286,6 @@ class OverviewDataCacheImpl @AssistedInject constructor(
                     rebuildBasalGraph()
                     rebuildHeartRateGraph()
                     rebuildStepsGraph()
-                    rebuildAcceIsfGraph()
-                    rebuildBgIsfGraph()
-                    rebuildPpIsfGraph()
-                    rebuildDriftIsfGraph()
-                    rebuildDuraIsfGraph()
-                    rebuildFinalIsfGraph()
-                    rebuildIobThEffectiveGraph()
                 }
         }
 
@@ -317,10 +308,12 @@ class OverviewDataCacheImpl @AssistedInject constructor(
 
             // Observe GlucoseValue changes
             scope.launch {
-                persistenceLayer.observeChanges(GV::class.java).collect { glucoseValues ->
-                    aapsLogger.debug(LTag.UI, "GV change detected, updating BgInfo (${glucoseValues.size} values)")
-                    updateBgInfoFromDatabase()
-                }
+                persistenceLayer.observeChanges(GV::class.java)
+                    .compensateForClockSkew(config, dateUtil)
+                    .collect { glucoseValues ->
+                        aapsLogger.debug(LTag.UI, "GV change detected, updating BgInfo (${glucoseValues.size} values)")
+                        updateBgInfoFromDatabase()
+                    }
             }
 
             // TT and EPS chip observers are handled below in Category B reactive graph observers
@@ -367,6 +360,7 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             )) {
                 scope.launch {
                     persistenceLayer.observeChanges(type)
+                        .compensateForClockSkew(config, dateUtil)
                         .debounce(300)
                         .collect { rebuildTreatmentGraph() }
                 }
@@ -374,6 +368,7 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             // Observe HR changes for treatment graph + heart rate graph
             scope.launch {
                 persistenceLayer.observeChanges(HR::class.java)
+                    .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect {
                         rebuildTreatmentGraph()
@@ -383,24 +378,11 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             // Observe SC changes for treatment graph + steps graph
             scope.launch {
                 persistenceLayer.observeChanges(SC::class.java)
+                    .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect {
                         rebuildTreatmentGraph()
                         rebuildStepsGraph()
-                    }
-            }
-            // Observe AIV changes for all AutoISF graphs
-            scope.launch {
-                persistenceLayer.observeChanges(AIV::class.java)
-                    .debounce(300)
-                    .collect {
-                        rebuildAcceIsfGraph()
-                        rebuildBgIsfGraph()
-                        rebuildPpIsfGraph()
-                        rebuildDriftIsfGraph()
-                        rebuildDuraIsfGraph()
-                        rebuildFinalIsfGraph()
-                        rebuildIobThEffectiveGraph()
                     }
             }
             // Observe running mode changes for graph + chip
@@ -448,6 +430,7 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             // EPS changes affect EPS graph, profile chip, TT chip, target line, and basal
             scope.launch {
                 persistenceLayer.observeChanges(EPS::class.java)
+                    .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect {
                         rebuildEpsGraph()
@@ -462,6 +445,7 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             // Observe basal-related DB changes
             scope.launch {
                 persistenceLayer.observeChanges(TB::class.java)
+                    .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect {
                         rebuildBasalGraph()
@@ -470,6 +454,7 @@ class OverviewDataCacheImpl @AssistedInject constructor(
             }
             scope.launch {
                 persistenceLayer.observeChanges(EB::class.java)
+                    .compensateForClockSkew(config, dateUtil)
                     .debounce(300)
                     .collect { rebuildBasalGraph() }
             }
@@ -1129,62 +1114,6 @@ class OverviewDataCacheImpl @AssistedInject constructor(
         _stepsGraphFlow.value = StepsGraphData(steps)
     }
 
-    private suspend fun rebuildAcceIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.acceIsf) }
-        _acceIsfGraphFlow.value = AcceIsfGraphData(data)
-    }
-
-    private suspend fun rebuildBgIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.bgIsf) }
-        _bgIsfGraphFlow.value = BgIsfGraphData(data)
-    }
-
-    private suspend fun rebuildPpIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.ppIsf) }
-        _ppIsfGraphFlow.value = PpIsfGraphData(data)
-    }
-
-    private suspend fun rebuildDriftIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.driftIsf) }
-        _driftIsfGraphFlow.value = DriftIsfGraphData(data)
-    }
-
-    private suspend fun rebuildDuraIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.duraIsf) }
-        _duraIsfGraphFlow.value = DuraIsfGraphData(data)
-    }
-
-    private suspend fun rebuildFinalIsfGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.finalIsf) }
-        _finalIsfGraphFlow.value = FinalIsfGraphData(data)
-    }
-
-    private suspend fun rebuildIobThEffectiveGraph() {
-        val (fromTime, toTime) = graphTimeRange() ?: return
-        val data = persistenceLayer.getAutoIsfValuesFromTimeToTime(fromTime, toTime)
-            .filter { it.isValid }
-            .map { aiv -> GraphDataPoint(timestamp = aiv.timestamp, value = aiv.iobThEffective) }
-        _iobThEffectiveGraphFlow.value = IobThEffectiveGraphData(data)
-    }
-
     override fun reset() {
         _timeRangeFlow.value = null
         _bgReadingsFlow.value = emptyList()
@@ -1209,6 +1138,11 @@ class OverviewDataCacheImpl @AssistedInject constructor(
         _varSensGraphFlow.value = VarSensGraphData(emptyList())
         _heartRateGraphFlow.value = HeartRateGraphData(emptyList())
         _stepsGraphFlow.value = StepsGraphData(emptyList())
+        _treatmentGraphFlow.value = TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList())
+        _epsGraphFlow.value = emptyList()
+        _basalGraphFlow.value = BasalGraphData(emptyList(), emptyList(), 0.0)
+        _targetLineFlow.value = TargetLineData(emptyList())
+        _runningModeGraphFlow.value = RunningModeGraphData(emptyList())
         _acceIsfGraphFlow.value = AcceIsfGraphData(emptyList())
         _bgIsfGraphFlow.value = BgIsfGraphData(emptyList())
         _ppIsfGraphFlow.value = PpIsfGraphData(emptyList())
@@ -1216,11 +1150,6 @@ class OverviewDataCacheImpl @AssistedInject constructor(
         _duraIsfGraphFlow.value = DuraIsfGraphData(emptyList())
         _finalIsfGraphFlow.value = FinalIsfGraphData(emptyList())
         _iobThEffectiveGraphFlow.value = IobThEffectiveGraphData(emptyList())
-        _treatmentGraphFlow.value = TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList())
-        _epsGraphFlow.value = emptyList()
-        _basalGraphFlow.value = BasalGraphData(emptyList(), emptyList(), 0.0)
-        _targetLineFlow.value = TargetLineData(emptyList())
-        _runningModeGraphFlow.value = RunningModeGraphData(emptyList())
         _nsClientStatusFlow.value = AapsClientStatusData()
         _calcProgressFlow.value = 100
     }

@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DynISF Advisor — Mockup</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #0f1117;
+  color: #e0e0e0;
+  font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+  min-height: 100vh;
+}
+
+/* ── Навбар ── */
+.navbar {
+  background: #1a1f2e;
+  border-bottom: 1px solid #2a2d3e;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.navbar .logo { font-size: 18px; font-weight: 700; color: #7c9fff; }
+.navbar .tagline { font-size: 13px; color: #666; }
+
+/* ── Контент ── */
+.container { max-width: 860px; margin: 0 auto; padding: 32px 20px; }
+
+/* ── Ввод ── */
+.input-card {
+  background: #1a1f2e;
+  border: 1px solid #2a2d3e;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 28px;
+}
+.input-card h2 { font-size: 15px; color: #aaa; margin-bottom: 16px; font-weight: 400; }
+.input-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.input-row input {
+  flex: 1;
+  background: #0f1117;
+  border: 1px solid #3a3d4e;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #e0e0e0;
+  font-size: 14px;
+  outline: none;
+}
+.input-row input:focus { border-color: #7c9fff; }
+.input-row input::placeholder { color: #555; }
+.btn-analyze {
+  background: #3d6fdb;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.btn-analyze:hover { background: #5580e8; }
+.days-row { display: flex; gap: 8px; }
+.day-chip {
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  border: 1px solid #3a3d4e;
+  color: #888;
+  cursor: pointer;
+  background: transparent;
+}
+.day-chip.active { background: #3d6fdb20; border-color: #7c9fff; color: #7c9fff; }
+.privacy-note { font-size: 11px; color: #555; margin-top: 10px; }
+.privacy-note a { color: #7c9fff; text-decoration: none; }
+
+/* ── Результаты ── */
+.results { display: none; }
+.results.visible { display: block; }
+
+.section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #666;
+  margin-bottom: 12px;
+}
+
+/* Статус плитки */
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+.stat-card {
+  background: #1a1f2e;
+  border: 1px solid #2a2d3e;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.stat-card .stat-label { font-size: 11px; color: #666; margin-bottom: 6px; }
+.stat-card .stat-val { font-size: 22px; font-weight: 700; color: #e0e0e0; }
+.stat-card .stat-sub { font-size: 11px; color: #888; margin-top: 3px; }
+.stat-card.good .stat-val { color: #66bb6a; }
+.stat-card.warn .stat-val { color: #ffa726; }
+.stat-card.bad .stat-val { color: #ef5350; }
+
+/* Кривая */
+.curve-section {
+  background: #1a1f2e;
+  border: 1px solid #2a2d3e;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+.curve-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.curve-top h3 { font-size: 14px; font-weight: 600; }
+.curve-params {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.param-chip {
+  background: #0f1117;
+  border: 1px solid #3a3d4e;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #aaa;
+  font-family: monospace;
+}
+.param-chip.suggested {
+  border-color: #ffa726;
+  color: #ffa726;
+  background: #1a1400;
+}
+canvas#mainCurve { width: 100%; height: 180px; display: block; }
+.curve-caption {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #888;
+  line-height: 1.6;
+}
+.curve-caption strong { color: #b0c4de; }
+
+/* Рекомендации */
+.recs { margin-bottom: 24px; }
+.rec-item {
+  background: #1a1f2e;
+  border: 1px solid #2a2d3e;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.rec-icon { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+.rec-text h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.rec-text p { font-size: 12px; color: #888; line-height: 1.5; }
+.rec-text .change {
+  display: inline-block;
+  margin-top: 6px;
+  background: #1a2b1a;
+  border: 1px solid #43a047;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-family: monospace;
+  color: #a5d6a7;
+}
+
+/* История ISF */
+.history-section {
+  background: #1a1f2e;
+  border: 1px solid #2a2d3e;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+.history-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+canvas#histChart { width: 100%; height: 120px; display: block; }
+.hist-legend {
+  display: flex; gap: 16px; font-size: 11px; color: #666; margin-top: 8px;
+}
+.hist-legend-item { display: flex; align-items: center; gap: 5px; }
+.hist-dot { width: 10px; height: 3px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="navbar">
+  <div class="logo">DynISF Advisor</div>
+  <div class="tagline">Анализ DynamicISF по данным Nightscout</div>
+</div>
+
+<div class="container">
+
+  <!-- ── Ввод ── -->
+  <div class="input-card">
+    <h2>Введите адрес вашего Nightscout и API-токен</h2>
+    <div class="input-row">
+      <input id="nsUrl" type="text" placeholder="https://your-site.herokuapp.com" value="https://demo.nightscout.io">
+      <input id="nsToken" type="password" placeholder="API токен" value="••••••••••">
+      <button class="btn-analyze" onclick="showResults()">Анализировать</button>
+    </div>
+    <div class="days-row">
+      <span style="font-size:12px;color:#666;margin-right:4px">За последние:</span>
+      <button class="day-chip" onclick="setDays(this,3)">3 дня</button>
+      <button class="day-chip active" onclick="setDays(this,7)">7 дней</button>
+      <button class="day-chip" onclick="setDays(this,14)">14 дней</button>
+      <button class="day-chip" onclick="setDays(this,30)">30 дней</button>
+    </div>
+    <p class="privacy-note">
+      Данные обрабатываются только для расчёта — не сохраняются. <a href="#">Как это работает?</a>
+    </p>
+  </div>
+
+  <!-- ── Результаты ── -->
+  <div class="results" id="results">
+
+    <!-- Статус-плитки -->
+    <div class="section-title">Обзор за 7 дней</div>
+    <div class="stat-grid">
+      <div class="stat-card warn">
+        <div class="stat-label">Средний TDD</div>
+        <div class="stat-val">44.2 U</div>
+        <div class="stat-sub">σ = 6.8 U (нестабильный)</div>
+      </div>
+      <div class="stat-card good">
+        <div class="stat-label">ISF профиля</div>
+        <div class="stat-val">2.5</div>
+        <div class="stat-sub">ммоль/л на единицу</div>
+      </div>
+      <div class="stat-card bad">
+        <div class="stat-label">Гипо после коррекций</div>
+        <div class="stat-val">4 раза</div>
+        <div class="stat-sub">из 18 коррекций</div>
+      </div>
+    </div>
+
+    <!-- Кривая ISF -->
+    <div class="curve-section">
+      <div class="curve-top">
+        <h3>Кривая ISF при текущих настройках</h3>
+        <div class="curve-params">
+          <span class="param-chip">velocity = 42</span>
+          <span class="param-chip">adj = 50%</span>
+          <span class="param-chip suggested">→ velocity = 36–38 ?</span>
+        </div>
+      </div>
+      <canvas id="mainCurve" width="820" height="320"></canvas>
+      <p class="curve-caption" id="curveCaption">
+        При вашем типичном BG <strong>8.4 ммоль/л</strong> алгоритм ослабляет ISF
+        с <strong>2.5 → 3.2</strong> (+28%). Красные точки — коррекции
+        которые привели к гипо.
+      </p>
+    </div>
+
+    <!-- Рекомендации -->
+    <div class="section-title">Рекомендации</div>
+    <div class="recs">
+      <div class="rec-item">
+        <div class="rec-icon">⚠️</div>
+        <div class="rec-text">
+          <h4>Velocity завышен для вашего TDD</h4>
+          <p>Ваш TDD нестабильный (σ=6.8U). При высоком velocity алгоритм слишком резко
+          реагирует на изменения суточной дозы — отсюда гипо после коррекций в дни
+          с низким TDD.</p>
+          <span class="change">velocity: 42 → 36</span>
+        </div>
+      </div>
+      <div class="rec-item">
+        <div class="rec-icon">✅</div>
+        <div class="rec-text">
+          <h4>AdjustmentFactor выглядит хорошо</h4>
+          <p>50% — разумный баланс для вашего ISF профиля 2.5. Кривая не слишком агрессивная
+          при высоком BG. Менять не нужно.</p>
+        </div>
+      </div>
+      <div class="rec-item">
+        <div class="rec-icon">💡</div>
+        <div class="rec-text">
+          <h4>TDD нестабилен — рассмотри режим «профиль ISF»</h4>
+          <p>Разброс TDD ±15% за 7 дней. При использовании «ISF из профиля» (не TDD-based)
+          кривая будет предсказуемее в дни гормональных изменений.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- История эффективного ISF -->
+    <div class="history-section">
+      <h3>Эффективный ISF по дням</h3>
+      <canvas id="histChart" width="820" height="200"></canvas>
+      <div class="hist-legend">
+        <div class="hist-legend-item">
+          <div class="hist-dot" style="background:#7c9fff;height:3px"></div>
+          <span>фактический ISF (обратный расчёт)</span>
+        </div>
+        <div class="hist-legend-item">
+          <div class="hist-dot" style="background:#555;height:1px;border-top:2px dashed #555"></div>
+          <span>ISF профиля (2.5)</span>
+        </div>
+        <div class="hist-legend-item">
+          <div class="hist-dot" style="background:#ef5350;height:8px;border-radius:50%;width:8px"></div>
+          <span>гипо</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+</div>
+
+<script>
+function setDays(el, n) {
+  document.querySelectorAll('.day-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function showResults() {
+  document.getElementById('results').classList.add('visible');
+  setTimeout(() => {
+    drawCurve();
+    drawHistory();
+    window.scrollTo({ top: 300, behavior: 'smooth' });
+  }, 50);
+}
+
+function drawCurve() {
+  const canvas = document.getElementById('mainCurve');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const padL = 52, padR = 20, padT = 16, padB = 32;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  ctx.clearRect(0, 0, W, H);
+
+  const bgMin = 3.5, bgMax = 16.0;
+  const isfMin = 0.8, isfMax = 5.0;
+  const profileISF = 2.5, targetBG = 5.8, divisor = 108;
+  const adj = 0.5, velocity = 42;
+
+  function xPos(bg)  { return padL + (bg - bgMin) / (bgMax - bgMin) * plotW; }
+  function yPos(isf) { return padT + (1 - (isf - isfMin) / (isfMax - isfMin)) * plotH; }
+  function mmol(v)   { return v * 18; }
+  function calcISF(bg) {
+    const effDiv = divisor + (velocity - 30) * 0.8;
+    const s = Math.log(mmol(targetBG) / effDiv + 1) / Math.log(mmol(bg) / effDiv + 1);
+    return profileISF * (1 + (s - 1) * adj);
+  }
+
+  // Сетка
+  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1;
+  [1,2,3,4].forEach(i => {
+    const y = yPos(i);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+    ctx.fillStyle = '#555'; ctx.font = '20px sans-serif';
+    ctx.fillText(i.toFixed(0), 6, y + 6);
+  });
+  [4,6,8,10,12,14].forEach(bg => {
+    const x = xPos(bg);
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+    ctx.fillStyle = '#555'; ctx.font = '20px sans-serif';
+    ctx.fillText(bg, x - 8, padT + plotH + 24);
+  });
+
+  // Целевой диапазон
+  ctx.fillStyle = 'rgba(67,160,71,0.10)';
+  ctx.fillRect(xPos(4.5), padT, xPos(7.0) - xPos(4.5), plotH);
+
+  // Профиль ISF (пунктир)
+  ctx.strokeStyle = '#444'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(padL, yPos(profileISF)); ctx.lineTo(padL + plotW, yPos(profileISF)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Кривая DynISF
+  ctx.strokeStyle = '#7c9fff'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  let started = false;
+  for (let bg = bgMin; bg <= bgMax; bg += 0.1) {
+    const isf = calcISF(bg);
+    const x = xPos(bg), y = yPos(isf);
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Реальные данные (облако точек — BG vs фактический ISF)
+  const realPoints = [
+    {bg: 9.2, isf: 3.4}, {bg: 8.5, isf: 3.1}, {bg: 10.1, isf: 3.8},
+    {bg: 7.8, isf: 2.9}, {bg: 9.8, isf: 3.5}, {bg: 11.2, isf: 4.1},
+    {bg: 8.1, isf: 3.0}, {bg: 6.9, isf: 2.7},
+  ];
+  const hypoPoints = [
+    {bg: 9.5, isf: 3.6}, {bg: 10.4, isf: 3.9}, {bg: 9.1, isf: 3.4}, {bg: 8.7, isf: 3.2},
+  ];
+
+  realPoints.forEach(p => {
+    ctx.fillStyle = 'rgba(124,159,255,0.5)';
+    ctx.beginPath(); ctx.arc(xPos(p.bg), yPos(p.isf), 5, 0, Math.PI * 2); ctx.fill();
+  });
+  hypoPoints.forEach(p => {
+    ctx.fillStyle = 'rgba(239,83,80,0.7)';
+    ctx.beginPath(); ctx.arc(xPos(p.bg), yPos(p.isf), 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ef5350'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(xPos(p.bg), yPos(p.isf), 9, 0, Math.PI * 2); ctx.stroke();
+  });
+
+  // Средний BG
+  const avgBG = 8.4;
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 1;
+  ctx.setLineDash([4,3]);
+  ctx.beginPath(); ctx.moveTo(xPos(avgBG), padT); ctx.lineTo(xPos(avgBG), padT + plotH); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#aaa'; ctx.font = '18px sans-serif';
+  ctx.fillText('ср. BG', xPos(avgBG) + 4, padT + 14);
+}
+
+function drawHistory() {
+  const canvas = document.getElementById('histChart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const padL = 52, padR = 20, padT = 12, padB = 28;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 7 дней данных
+  const days = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  const isfData = [2.8, 3.1, 3.4, 2.9, 3.6, 3.8, 3.1];
+  const hypoDay = [false, false, true, false, true, false, true];
+  const profileISF = 2.5;
+  const isfMin = 1.5, isfMax = 4.5;
+
+  function xPos(i)   { return padL + (i / (days.length - 1)) * plotW; }
+  function yPos(isf) { return padT + (1 - (isf - isfMin) / (isfMax - isfMin)) * plotH; }
+
+  // Сетка
+  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1;
+  [2, 3, 4].forEach(v => {
+    ctx.beginPath(); ctx.moveTo(padL, yPos(v)); ctx.lineTo(padL + plotW, yPos(v)); ctx.stroke();
+    ctx.fillStyle = '#555'; ctx.font = '18px sans-serif';
+    ctx.fillText(v.toFixed(0), 8, yPos(v) + 5);
+  });
+
+  // Профиль ISF
+  ctx.strokeStyle = '#444'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(padL, yPos(profileISF)); ctx.lineTo(padL + plotW, yPos(profileISF)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Закрашенная область под кривой
+  ctx.fillStyle = 'rgba(124,159,255,0.08)';
+  ctx.beginPath();
+  ctx.moveTo(xPos(0), padT + plotH);
+  isfData.forEach((v, i) => ctx.lineTo(xPos(i), yPos(v)));
+  ctx.lineTo(xPos(days.length - 1), padT + plotH);
+  ctx.closePath(); ctx.fill();
+
+  // Кривая ISF
+  ctx.strokeStyle = '#7c9fff'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  isfData.forEach((v, i) => i === 0 ? ctx.moveTo(xPos(i), yPos(v)) : ctx.lineTo(xPos(i), yPos(v)));
+  ctx.stroke();
+
+  // Точки + гипо
+  isfData.forEach((v, i) => {
+    if (hypoDay[i]) {
+      ctx.fillStyle = '#ef5350';
+      ctx.beginPath(); ctx.arc(xPos(i), yPos(v), 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ef5350'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(xPos(i), yPos(v), 11, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#7c9fff';
+      ctx.beginPath(); ctx.arc(xPos(i), yPos(v), 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#666'; ctx.font = '18px sans-serif';
+    ctx.fillText(days[i], xPos(i) - 8, padT + plotH + 20);
+  });
+}
+</script>
+</body>
+</html>

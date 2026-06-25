@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.scenes
 
 import app.aaps.core.data.model.ActiveSceneState
+import app.aaps.core.data.model.SceneLifecycle
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.keys.StringNonKey
@@ -72,10 +73,12 @@ class ActiveSceneManager @Inject constructor(
     /** Get the current active state */
     fun getActiveState(): ActiveSceneState? = _activeSceneState.value
 
-    /** Update the prior state (called after scene activation to store record IDs) */
-    fun updatePriorState(priorState: ActiveSceneState.PriorState) {
+    /** Update the scope fields (called after scene activation to store record IDs) */
+    fun updateScoped(priorSmb: Boolean? = null, scopedRecords: ActiveSceneState.ScopedRecords? = null) {
         val state = _activeSceneState.value ?: return
-        val updated = state.copy(priorState = priorState)
+        var updated = state
+        if (priorSmb != null) updated = updated.copy(priorSmb = priorSmb)
+        if (scopedRecords != null) updated = updated.copy(scopedRecords = scopedRecords)
         _activeSceneState.value = updated
         persistActiveState(updated)
     }
@@ -85,7 +88,9 @@ class ActiveSceneManager @Inject constructor(
             put("sceneId", state.scene.id)
             put("activatedAt", state.activatedAt)
             put("durationMs", state.durationMs)
-            put("priorState", state.priorState.toJson())
+            put("lifecycle", state.lifecycle.name)
+            state.priorSmb?.let { put("priorSmb", it) }
+            put("scopedRecords", state.scopedRecords.toJson())
         }
         preferences.put(StringNonKey.ActiveScene, json.toString())
     }
@@ -97,12 +102,13 @@ class ActiveSceneManager @Inject constructor(
             val json = JSONObject(raw)
             val sceneId = json.getString("sceneId")
             val scene = sceneRepository.getScene(sceneId) ?: return null
-            val priorJson = json.getJSONObject("priorState")
             ActiveSceneState(
                 scene = scene,
                 activatedAt = json.getLong("activatedAt"),
                 durationMs = json.getLong("durationMs"),
-                priorState = priorJson.toPriorState()
+                lifecycle = if (json.has("lifecycle")) SceneLifecycle.valueOf(json.getString("lifecycle")) else SceneLifecycle.ACTIVE,
+                priorSmb = if (json.has("priorSmb")) json.getBoolean("priorSmb") else null,
+                scopedRecords = if (json.has("scopedRecords")) json.getJSONObject("scopedRecords").toScopedRecords() else ActiveSceneState.ScopedRecords()
             )
         } catch (_: Exception) {
             null
@@ -110,20 +116,26 @@ class ActiveSceneManager @Inject constructor(
     }
 }
 
-// --- PriorState serialization ---
+// --- ScopedRecords serialization ---
 
-private fun ActiveSceneState.PriorState.toJson(): JSONObject = JSONObject().apply {
-    smbEnabled?.let { put("smbEnabled", it) }
-    sceneTtId?.let { put("sceneTtId", it) }
-    scenePsId?.let { put("scenePsId", it) }
-    sceneRunningModeId?.let { put("sceneRunningModeId", it) }
-    sceneTherapyEventId?.let { put("sceneTherapyEventId", it) }
+private fun ActiveSceneState.ScopedRecords.toJson(): JSONObject = JSONObject().apply {
+    ttId?.let { put("ttId", it) }
+    ttNsId?.let { put("ttNsId", it) }
+    psId?.let { put("psId", it) }
+    psNsId?.let { put("psNsId", it) }
+    rmId?.let { put("rmId", it) }
+    rmNsId?.let { put("rmNsId", it) }
+    teId?.let { put("teId", it) }
+    teNsId?.let { put("teNsId", it) }
 }
 
-private fun JSONObject.toPriorState(): ActiveSceneState.PriorState = ActiveSceneState.PriorState(
-    smbEnabled = if (has("smbEnabled")) getBoolean("smbEnabled") else null,
-    sceneTtId = if (has("sceneTtId")) getLong("sceneTtId") else null,
-    scenePsId = if (has("scenePsId")) getLong("scenePsId") else null,
-    sceneRunningModeId = if (has("sceneRunningModeId")) getLong("sceneRunningModeId") else null,
-    sceneTherapyEventId = if (has("sceneTherapyEventId")) getLong("sceneTherapyEventId") else null
+private fun JSONObject.toScopedRecords(): ActiveSceneState.ScopedRecords = ActiveSceneState.ScopedRecords(
+    ttId = if (has("ttId")) getLong("ttId") else null,
+    ttNsId = if (has("ttNsId")) getString("ttNsId") else null,
+    psId = if (has("psId")) getLong("psId") else null,
+    psNsId = if (has("psNsId")) getString("psNsId") else null,
+    rmId = if (has("rmId")) getLong("rmId") else null,
+    rmNsId = if (has("rmNsId")) getString("rmNsId") else null,
+    teId = if (has("teId")) getLong("teId") else null,
+    teNsId = if (has("teNsId")) getString("teNsId") else null
 )
