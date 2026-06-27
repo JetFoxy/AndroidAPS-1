@@ -78,7 +78,8 @@ class DynamicCarbRatioCalculator @Inject constructor() {
     ): Double {
         val bgPower = currentGlucose / insulinFactor + 1
         val targetPower = targetGlucose / insulinFactor + 1
-        return ln(bgPower) / ln(targetPower)
+        val logRatio = ln(bgPower) / ln(targetPower)
+        return 1.0 + (logRatio - 1.0) * adjustmentFactor
     }
 
     private fun calculateSigmoidRatio(
