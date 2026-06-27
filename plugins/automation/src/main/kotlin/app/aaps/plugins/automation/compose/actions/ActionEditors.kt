@@ -182,9 +182,12 @@ fun ActionProfileSwitchEditor(
         onValueChange = { a.inputProfileName.value = it; onChange() },
         label = stringResource(R.string.profilename)
     )
+    Text(
+        text = stringResource(R.string.preserve_current_percentage),
+        style = MaterialTheme.typography.bodyMedium
+    )
     InputDropdownOnOffEditor(
-        label = stringResource(R.string.preserve_current_percentage),
-        value = a.preserveCurrentPercentage,
+        on = a.preserveCurrentPercentage,
         onValueChange = { a.preserveCurrentPercentage = it; onChange() }
     )
     if (!a.preserveCurrentPercentage) {

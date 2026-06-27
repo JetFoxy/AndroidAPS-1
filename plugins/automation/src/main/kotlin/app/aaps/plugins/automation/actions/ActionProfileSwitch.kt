@@ -58,7 +58,7 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
             return pumpEnactResultProvider.get().success(false).comment(app.aaps.core.ui.R.string.notexists)
         }
         val effectivePercentage = if (preserveCurrentPercentage) {
-            profileFunction.getProfile()?.value?.originalPercentage ?: percentage.value.toInt()
+            profileFunction.getProfile()?.percentage ?: percentage.value.toInt()
         } else {
             percentage.value.toInt()
         }
