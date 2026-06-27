@@ -151,7 +151,9 @@ open class OpenAPSSMBPlugin @Inject constructor(
 
     override fun getIsfMgdl(profile: Profile, caller: String): Double? {
         val start = dateUtil.now()
-        val multiplier = (profile as ProfileSealed.EPS).value.originalPercentage / 100.0
+        val multiplier = if (preferences.get(BooleanKey.ApsDynIsfProfilePercentage))
+            (profile as ProfileSealed.EPS).value.originalPercentage / 100.0
+        else 1.0
         val sensitivity = runBlocking { calculateVariableIsf(start, multiplier) }
         if (sensitivity.second == null)
             notificationManager.post(
@@ -586,7 +588,8 @@ open class OpenAPSSMBPlugin @Inject constructor(
             out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
             variable_sens = if (dynIsfMode) dynIsfResult.variableSensitivity ?: 0.0 else 0.0,
             insulinDivisor = dynIsfResult.insulinDivisor,
-            TDD = dynIsfResult.tdd ?: 0.0
+            TDD = dynIsfResult.tdd ?: 0.0,
+            use_TDD_for_predictions = !preferences.get(BooleanKey.ApsDynIsfUseProfileSens)
         )
         if (variableCR != null) {
             aapsLogger.debug(LTag.APS, "Dynamic CR active: baseCR=$baseCR -> variableCR=$variableCR")
