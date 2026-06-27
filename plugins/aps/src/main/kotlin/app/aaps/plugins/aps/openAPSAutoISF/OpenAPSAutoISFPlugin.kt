@@ -318,6 +318,10 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         // End of check, start gathering data
 
         val autoIsfMode = supportsDynamicIsf()
+        val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
+        val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
+
+        val now = dateUtil.now()
         autoIsfValues = AIV(
             timestamp = now,
             acceIsf = 1.0,
@@ -328,10 +332,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             finalIsf = 1.0,
             iobThEffective = 0.0
         )
-        val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
-        val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
-
-        val now = dateUtil.now()
         val tb = processedTbrEbData.getTempBasalIncludingConvertedExtended(now)
         val currentTemp = CurrentTemp(
             duration = tb?.plannedRemainingMinutes ?: 0,
