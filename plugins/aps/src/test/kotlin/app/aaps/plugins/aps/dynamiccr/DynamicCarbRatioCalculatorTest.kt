@@ -29,8 +29,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -53,8 +52,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -78,8 +76,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -101,8 +98,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.SIGMOID,
             tdd = 50.0,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             tddFactor = 1.0,
             autosensMin = 0.7,
             autosensMax = 1.2
@@ -125,8 +121,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.SIGMOID,
             tdd = 50.0,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             tddFactor = 1.0,
             autosensMin = 0.7,
             autosensMax = 1.2
@@ -150,8 +145,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.SIGMOID,
             tdd = 50.0,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             tddFactor = 1.0,
             autosensMin = 0.7,
             autosensMax = 1.2
@@ -177,8 +171,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -201,8 +194,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -226,8 +218,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = lowFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -238,8 +229,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = highFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -262,8 +252,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 65,
-            useCustomPeakTime = false,
+            insulinFactor = 55,
             sensitivity = sensitivity
         )
 
@@ -274,8 +263,7 @@ class DynamicCarbRatioCalculatorTest {
             adjustmentFactor = adjustmentFactor,
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
-            insulinPeakTime = 75,
-            useCustomPeakTime = true,
+            insulinFactor = 45,
             sensitivity = sensitivity
         )
 

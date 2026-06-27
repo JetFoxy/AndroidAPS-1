@@ -441,8 +441,6 @@ open class OpenAPSSMBPlugin @Inject constructor(
                 val formulaIndex = preferences.get(IntKey.ApsDynamicCrFormula)
                 val formula = if (formulaIndex == 0) DynamicCarbRatioCalculator.Formula.LOGARITHMIC else DynamicCarbRatioCalculator.Formula.SIGMOID
                 val tdd = if (dynIsfMode) dynIsfResult.tdd ?: 0.0 else 0.0
-                val insulinDivisor = dynIsfResult.insulinDivisor
-                val useCustomPeakTime = preferences.get(BooleanKey.ApsDynamicCrUseCustomPeakTime)
                 val tddFactor = if (dynIsfResult.tdd7D != null && dynIsfResult.tdd7D!! > 0) (dynIsfResult.tdd ?: 0.0) / dynIsfResult.tdd7D!! else 1.0
                 dynamicCarbRatioCalculator.calculateDynamicCR(
                     baseCR = baseCR,
@@ -451,8 +449,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
                     adjustmentFactor = adjustmentFactor,
                     formula = formula,
                     tdd = tdd,
-                    insulinPeakTime = 120 - insulinDivisor,
-                    useCustomPeakTime = useCustomPeakTime,
+                    insulinFactor = dynIsfResult.insulinDivisor,
                     tddFactor = tddFactor,
                     autosensMin = preferences.get(DoubleKey.AutosensMin),
                     autosensMax = preferences.get(DoubleKey.AutosensMax),

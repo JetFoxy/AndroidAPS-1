@@ -409,8 +409,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 val tdd7D = tddCalculator.averageTDD(tddCalculator.calculate(7, allowMissingDays = false))?.data?.totalAmount ?: 0.0
                 val tdd = if (tdd7D > 0) (tdd1D * 0.33) + (tdd7D * 0.67) else tdd1D
                 val tddFactor = if (tdd7D > 0) tdd / tdd7D else 1.0
-                val insulinDivisor = getInsulinDivisor()
-                val useCustomPeakTime = preferences.get(BooleanKey.ApsDynamicCrUseCustomPeakTime)
                 dynamicCarbRatioCalculator.calculateDynamicCR(
                     baseCR = baseCR,
                     currentGlucose = currentGlucose,
@@ -418,8 +416,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     adjustmentFactor = adjustmentFactor,
                     formula = formula,
                     tdd = tdd,
-                    insulinPeakTime = 120 - insulinDivisor,
-                    useCustomPeakTime = useCustomPeakTime,
+                    insulinFactor = getInsulinDivisor(),
                     tddFactor = tddFactor,
                     autosensMin = preferences.get(DoubleKey.AutosensMin),
                     autosensMax = preferences.get(DoubleKey.AutosensMax),
