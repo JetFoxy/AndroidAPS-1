@@ -351,8 +351,7 @@ class DynamicCarbRatioCalculatorTest {
                 adjustmentFactor = adjustmentFactor,
                 formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
                 tdd = tdd,
-                insulinPeakTime = 65,
-                useCustomPeakTime = false,
+                insulinFactor = 55,
                 sensitivity = sensitivity
             )
             results.add(result)
