@@ -37,7 +37,7 @@ class DynamicCarbRatioCalculatorTest {
     }
 
     @Test
-    fun `calculateDynamicCR with logarithmic formula - high glucose increases CR`() {
+    fun `calculateDynamicCR with logarithmic formula - high glucose decreases CR`() {
         val baseCR = 10.0
         val currentGlucose = 200.0
         val targetGlucose = 100.0
@@ -56,12 +56,12 @@ class DynamicCarbRatioCalculatorTest {
             sensitivity = sensitivity
         )
 
-        assertThat(result).isGreaterThan(baseCR)
-        assertThat(result).isAtMost(baseCR * 2.0)
+        assertThat(result).isLessThan(baseCR)
+        assertThat(result).isAtLeast(baseCR * 0.5)
     }
 
     @Test
-    fun `calculateDynamicCR with logarithmic formula - low glucose decreases CR`() {
+    fun `calculateDynamicCR with logarithmic formula - low glucose increases CR`() {
         val baseCR = 10.0
         val currentGlucose = 70.0
         val targetGlucose = 100.0
@@ -80,8 +80,8 @@ class DynamicCarbRatioCalculatorTest {
             sensitivity = sensitivity
         )
 
-        assertThat(result).isLessThan(baseCR)
-        assertThat(result).isAtLeast(baseCR * 0.5)
+        assertThat(result).isGreaterThan(baseCR)
+        assertThat(result).isAtMost(baseCR * 2.0)
     }
 
     @Test
@@ -108,33 +108,9 @@ class DynamicCarbRatioCalculatorTest {
     }
 
     @Test
-    fun `calculateDynamicCR with sigmoid formula - high glucose increases CR`() {
+    fun `calculateDynamicCR with sigmoid formula - high glucose decreases CR`() {
         val baseCR = 10.0
         val currentGlucose = 200.0
-        val targetGlucose = 100.0
-        val adjustmentFactor = 0.5
-
-        val result = calculator.calculateDynamicCR(
-            baseCR = baseCR,
-            currentGlucose = currentGlucose,
-            targetGlucose = targetGlucose,
-            adjustmentFactor = adjustmentFactor,
-            formula = DynamicCarbRatioCalculator.Formula.SIGMOID,
-            tdd = 50.0,
-            insulinFactor = 55,
-            tddFactor = 1.0,
-            autosensMin = 0.7,
-            autosensMax = 1.2
-        )
-
-        assertThat(result).isGreaterThan(baseCR)
-        assertThat(result).isAtMost(baseCR * 2.0)
-    }
-
-    @Test
-    fun `calculateDynamicCR with sigmoid formula - low glucose decreases CR`() {
-        val baseCR = 10.0
-        val currentGlucose = 70.0
         val targetGlucose = 100.0
         val adjustmentFactor = 0.5
 
@@ -156,7 +132,31 @@ class DynamicCarbRatioCalculatorTest {
     }
 
     @Test
-    fun `calculateDynamicCR respects safety limits very high glucose capped at 2x`() {
+    fun `calculateDynamicCR with sigmoid formula - low glucose increases CR`() {
+        val baseCR = 10.0
+        val currentGlucose = 70.0
+        val targetGlucose = 100.0
+        val adjustmentFactor = 0.5
+
+        val result = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = currentGlucose,
+            targetGlucose = targetGlucose,
+            adjustmentFactor = adjustmentFactor,
+            formula = DynamicCarbRatioCalculator.Formula.SIGMOID,
+            tdd = 50.0,
+            insulinFactor = 55,
+            tddFactor = 1.0,
+            autosensMin = 0.7,
+            autosensMax = 1.2
+        )
+
+        assertThat(result).isGreaterThan(baseCR)
+        assertThat(result).isAtMost(baseCR * 2.0)
+    }
+
+    @Test
+    fun `calculateDynamicCR respects safety limits very high glucose capped at half base`() {
         val baseCR = 10.0
         val currentGlucose = 400.0
         val targetGlucose = 100.0
@@ -175,11 +175,11 @@ class DynamicCarbRatioCalculatorTest {
             sensitivity = sensitivity
         )
 
-        assertThat(result).isAtMost(baseCR * 2.0)
+        assertThat(result).isAtLeast(baseCR * 0.5)
     }
 
     @Test
-    fun `calculateDynamicCR respects safety limits very low glucose capped at half base`() {
+    fun `calculateDynamicCR respects safety limits very low glucose capped at 2x`() {
         val baseCR = 10.0
         val currentGlucose = 40.0
         val targetGlucose = 100.0
@@ -198,7 +198,7 @@ class DynamicCarbRatioCalculatorTest {
             sensitivity = sensitivity
         )
 
-        assertThat(result).isAtLeast(baseCR * 0.5)
+        assertThat(result).isAtMost(baseCR * 2.0)
     }
 
     @Test
@@ -233,7 +233,7 @@ class DynamicCarbRatioCalculatorTest {
             sensitivity = sensitivity
         )
 
-        assertThat(resultHigh).isGreaterThan(resultLow)
+        assertThat(resultHigh).isLessThan(resultLow)
     }
 
     @Test
@@ -358,7 +358,7 @@ class DynamicCarbRatioCalculatorTest {
         }
 
         for (i in 1 until results.size) {
-            assertThat(results[i]).isGreaterThan(results[i - 1])
+            assertThat(results[i]).isLessThan(results[i - 1])
         }
     }
 }
