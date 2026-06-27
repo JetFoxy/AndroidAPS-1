@@ -8,6 +8,8 @@
     <string name="description_ns_client_v3">Synchronizes your data with Nightscout using v3 API</string>
     <string name="blocked_by_charging">Blocked by charging options</string>
     <string name="blocked_by_connectivity">Blocked by connectivity options</string>
+    <string name="status">Status</string>
+    <string name="no_write_permission">No write permission to Nightscout</string>
     <string name="no_connectivity">No connectivity</string>
     <string name="unsupported_ns_version">Unsupported version of Nightscout</string>
     <string name="ns_malfunction">NSClient malfunction. Consider NS and NSClient restart.</string>
