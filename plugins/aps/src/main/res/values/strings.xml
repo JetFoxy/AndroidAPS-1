@@ -2,6 +2,7 @@
 <resources>
     <!--Autotune-->
     <string name="dyn_isf_adjust_title" formatted="false">DynamicISF Adjustment Factor %</string>
+    <string name="dyn_isf_velocity_title" formatted="false">DynamicISF Velocity %</string>
     <string name="openapssmb">OpenAPS SMB</string>
     <string name="openaps_smb_dynamic_isf">Dynamic ISF</string>
     <string name="openaps_auto_isf">Auto ISF</string>

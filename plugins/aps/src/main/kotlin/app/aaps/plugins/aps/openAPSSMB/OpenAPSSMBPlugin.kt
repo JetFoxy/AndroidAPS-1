@@ -341,12 +341,14 @@ open class OpenAPSSMBPlugin @Inject constructor(
         if (isTempTarget) {
             if ((preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens) && targetBg > normalTarget)
                 || (preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens) && targetBg < normalTarget)) {
-                val c = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget) - normalTarget
+                val c = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)) - normalTarget
                 if (c * (c + targetBg - normalTarget) > 0.0) {
-                    val sensitivityRatio = Round.roundTo((c / (c + targetBg - normalTarget)).apply {
-                        coerceAtLeast(preferences.get(DoubleKey.AutosensMin))
-                        coerceAtMost(preferences.get(DoubleKey.AutosensMax))
-                    }, 0.01)
+                    val sensitivityRatio = Round.roundTo(
+                        (c / (c + targetBg - normalTarget)).coerceIn(
+                            preferences.get(DoubleKey.AutosensMin),
+                            preferences.get(DoubleKey.AutosensMax)
+                        ), 0.01
+                    )
                     aapsLogger.debug(LTag.APS, "Scaling sensitivity by TT ratio: $sensitivityRatio")
                     baseSensitivity /= sensitivityRatio
                 }
@@ -407,6 +409,11 @@ open class OpenAPSSMBPlugin @Inject constructor(
                 R.string.dyn_isf_adjust_title,
                 IntKey.ApsDynIsfAdjustmentFactor.min.toDouble(),
                 IntKey.ApsDynIsfAdjustmentFactor.max.toDouble()
+            ) && hardLimits.checkHardLimits(
+                preferences.get(IntKey.ApsDynIsfVelocity).toDouble(),
+                R.string.dyn_isf_velocity_title,
+                IntKey.ApsDynIsfVelocity.min.toDouble(),
+                IntKey.ApsDynIsfVelocity.max.toDouble()
             )
         val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
         val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
@@ -586,7 +593,10 @@ open class OpenAPSSMBPlugin @Inject constructor(
         }
         val microBolusAllowed = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
         val flatBGsDetected = bgQualityCheck.state == BgQualityCheck.State.FLAT
-        val effectiveDynIsfMode = dynIsfMode && dynIsfResult.tddPartsCalculated()
+        val effectiveDynIsfMode = dynIsfMode && dynIsfResult.tddPartsCalculated() &&
+            dynIsfResult.variableSensitivity != null &&
+            dynIsfResult.variableSensitivity!!.isFinite() &&
+            dynIsfResult.variableSensitivity!! > 0.0
 
         // Refuse to run the algorithm with degenerate ISF inputs — division by these would produce NaN/Infinity in the result.
         val invalidInputs = !oapsProfile.sens.isFinite() || oapsProfile.sens <= 0.0 ||
