@@ -353,6 +353,17 @@ enum class IntKey(
         unitType = UnitType.PERCENT,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    ApsDynIsfVelocity(
+        key = "dynisf_velocity",
+        defaultValue = 50,
+        min = 0,
+        max = 100,
+        titleResId = R.string.pref_title_dynisf_velocity,
+        summaryResId = R.string.dynisf_velocity_summary,
+        dependency = BooleanKey.ApsUseDynamicSensitivity,
+        unitType = UnitType.PERCENT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     AutosensPeriod(
         key = "openapsama_autosens_period",
         defaultValue = 24,

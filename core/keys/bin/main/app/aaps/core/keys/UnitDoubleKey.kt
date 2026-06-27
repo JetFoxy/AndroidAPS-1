@@ -47,5 +47,15 @@ enum class UnitDoubleKey(
         titleResId = R.string.pref_title_half_basal_exercise_target,
         summaryResId = R.string.half_basal_exercise_target_summary,
         defaultedBySM = true
+    ),
+    ApsDynIsfBgCap(
+        key = "dynisf_bg_cap",
+        defaultValue = 400.0,
+        minMgdl = 100,
+        maxMgdl = 600,
+        titleResId = R.string.pref_title_dynisf_bg_cap,
+        summaryResId = R.string.dynisf_bg_cap_summary,
+        dependency = BooleanKey.ApsUseDynamicSensitivity,
+        defaultedBySM = true
     )
 }
