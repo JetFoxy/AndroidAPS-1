@@ -582,7 +582,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             TDD = dynIsfResult.tdd ?: 0.0
         )
         if (variableCR != null) {
-            consoleError.add("Dynamic CR active: baseCR=$baseCR -> variableCR=$variableCR")
+            aapsLogger.debug(LTag.APS, "Dynamic CR active: baseCR=$baseCR -> variableCR=$variableCR")
         }
         val microBolusAllowed = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
         val flatBGsDetected = bgQualityCheck.state == BgQualityCheck.State.FLAT
