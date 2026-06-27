@@ -175,8 +175,6 @@ fun ActionProfileSwitchEditor(
     profileNames: List<String>,
     onChange: () -> Unit
 ) {
-    // Show the stored value only if it still exists in the profile list;
-    // otherwise render an empty field so the user must explicitly pick one.
     val displayValue = if (a.inputProfileName.value in profileNames) a.inputProfileName.value else ""
     AutomationDropdown(
         value = displayValue,
@@ -184,6 +182,21 @@ fun ActionProfileSwitchEditor(
         onValueChange = { a.inputProfileName.value = it; onChange() },
         label = stringResource(R.string.profilename)
     )
+    InputDropdownOnOffEditor(
+        label = stringResource(R.string.preserve_current_percentage),
+        value = a.preserveCurrentPercentage,
+        onValueChange = { a.preserveCurrentPercentage = it; onChange() }
+    )
+    if (!a.preserveCurrentPercentage) {
+        NumberInputRow(
+            labelResId = app.aaps.core.ui.R.string.percent,
+            value = a.percentage.value,
+            onValueChange = { a.percentage.value = it; onChange() },
+            valueRange = InputPercent.MIN..InputPercent.MAX,
+            step = 5.0,
+            unitLabelResId = KeysR.string.units_percent
+        )
+    }
 }
 
 @Composable

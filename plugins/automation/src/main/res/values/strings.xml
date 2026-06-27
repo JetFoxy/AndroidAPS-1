@@ -47,6 +47,7 @@
     <string name="notification_message">Notification: %1$s</string>
     <string name="profilename">Change profile to</string>
     <string name="changengetoprofilename">Change profile to %1$s</string>
+    <string name="preserve_current_percentage">Preserve current percentage</string>
     <string name="automation_trigger_pump_last_connection_label">Last connection to pump</string>
     <string name="automation_trigger_pump_last_connection_compared">Last connection to pump %1$s %2$s min ago</string>
     <string name="alreadyset">Already set</string>
