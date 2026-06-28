@@ -1051,7 +1051,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 else
                     ApexDriverStatus.Action.Bolusing
             )
-            bolusProgressData.updateProgress(100)
+            bolusProgressData.completeAndAutoClear()
 
             // Request new bolus history to fixup bolus ID.
             Thread { getBoluses("ApexService-onBolusCompleted") }.start()
