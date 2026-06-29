@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.HardLimits
 import app.aaps.core.interfaces.utils.Round
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
@@ -90,6 +91,7 @@ class SafetyPlugin @Inject constructor(
     }
 
     override suspend fun isAdvancedFilteringEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
+        if (preferences.get(BooleanKey.AlwaysPromoteAdvancedFiltering)) return value
         if (!persistenceLayer.isAdvancedFilteringSupported()) value.set(false, rh.gs(R.string.smbalwaysdisabled), this)
         return value
     }
@@ -182,7 +184,8 @@ class SafetyPlugin @Inject constructor(
                 hardLimits.ageEntryValues().zip(hardLimits.ageEntries()).associate { it.first.toString() to it.second.toString() }
             ),
             DoubleKey.SafetyMaxBolus,
-            IntKey.SafetyMaxCarbs
+            IntKey.SafetyMaxCarbs,
+            BooleanKey.AlwaysPromoteAdvancedFiltering
         ),
         icon = pluginDescription.icon
     )

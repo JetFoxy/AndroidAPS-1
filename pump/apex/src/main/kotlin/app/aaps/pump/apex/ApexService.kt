@@ -54,6 +54,7 @@ import app.aaps.pump.apex.connectivity.commands.device.UpdateSystemState
 import app.aaps.pump.apex.connectivity.commands.device.UpdateUsedBasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.Alarm
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmObject
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
@@ -191,6 +192,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private var lastKnownFwVer = ""
     private var lastKnownMaxBolus = 0.0
     private var lastKnownMaxBasal = 0.0
+    private var lastKnownAlarmType = ""
     private var lastKnownAlarmLength = ""
     private var lastKnownBolusSpeed = ""
     private var lastKnownCalcBatteryType = ""
@@ -368,6 +370,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         lastKnownFwVer = preferences.get(ApexStringKey.FirmwareVer)
         lastKnownMaxBolus = preferences.get(ApexDoubleKey.MaxBolus)
         lastKnownMaxBasal = preferences.get(ApexDoubleKey.MaxBasal)
+        lastKnownAlarmType = preferences.get(ApexStringKey.AlarmSignalType)
         lastKnownAlarmLength = preferences.get(ApexStringKey.AlarmSoundLength)
         lastKnownBolusSpeed = preferences.get(ApexStringKey.BolusSpeed)
         lastKnownCalcBatteryType = preferences.get(ApexStringKey.CalcBatteryType)
@@ -743,6 +746,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMPCOMM, "updateSettings - $caller")
 
         status.addAction(ApexDriverStatus.Action.UpdatingSettings, R.string.action_updating_settings)
+        val alarmType = AlarmType.valueOf(preferences.get(ApexStringKey.AlarmSignalType))
         val alarmLength = AlarmLength.valueOf(preferences.get(ApexStringKey.AlarmSoundLength))
         val maxBolus = (preferences.get(ApexDoubleKey.MaxBolus) / 0.025).roundToInt()
         val maxBasal = (preferences.get(ApexDoubleKey.MaxBasal) / 0.025).roundToInt()
@@ -754,6 +758,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         val command = pump.lastV1!!.toUpdateSettingsV1(
             apexDeviceInfo,
             alarmLength,
+            alarmType = alarmType,
             maxSingleBolus = maxBolus,
             maxBasalRate = maxBasal,
             enableAdvancedBolus = false,
@@ -1214,6 +1219,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             lastKnownMaxBasal = currentMaxBasal
             if (pump.maxBasal != currentMaxBasal) updateSettings("ApexService-PreferencesListener-MaxBasal")
         }
+        val currentAlarmType = preferences.get(ApexStringKey.AlarmSignalType)
+        if (currentAlarmType != lastKnownAlarmType) {
+            lastKnownAlarmType = currentAlarmType
+            if (pump.lastV1?.alarmType?.name != currentAlarmType) updateSettings("ApexService-PreferencesListener-AlarmType")
+        }
         val currentAlarmLength = preferences.get(ApexStringKey.AlarmSoundLength)
         if (currentAlarmLength != lastKnownAlarmLength) {
             lastKnownAlarmLength = currentAlarmLength
@@ -1310,6 +1320,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         preferences.put(ApexDoubleKey.MaxBasal, update.current.maxBasal)
         preferences.put(ApexDoubleKey.MaxBolus, update.current.maxBolus)
+        status.alarmType?.let { preferences.put(ApexStringKey.AlarmSignalType, it.name) }
         apexPumpPlugin.updatePumpDescription()
 
         onAlarmsChanged(update)

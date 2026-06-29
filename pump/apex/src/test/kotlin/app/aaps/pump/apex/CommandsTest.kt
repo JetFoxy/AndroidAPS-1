@@ -1,6 +1,7 @@
 package app.aaps.pump.apex
 
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
+import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
@@ -13,6 +14,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.StatusV1
 import app.aaps.pump.apex.connectivity.commands.pump.TDDEntry
 import app.aaps.pump.apex.connectivity.commands.pump.Version
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
+import app.aaps.pump.apex.utils.keys.ApexStringKey
 import app.aaps.shared.tests.TestBase
 import org.joda.time.DateTime
 import org.junit.jupiter.api.Test
@@ -119,6 +121,30 @@ class CommandsTest : TestBase() {
         assert(!data.totalDailyDoseLimitEnabled)
         assert(data.screenTimeout == 300)
         assert(data.currentBasalRate == 36)
+    }
+
+    @Test
+    fun settings_alarmTypePreferenceExists() {
+        assert(ApexStringKey.AlarmSignalType.defaultValue == AlarmType.Sound.name)
+        assert(ApexStringKey.AlarmSignalType.entries.keys == setOf(
+            AlarmType.Sound.name,
+            AlarmType.Vibration.name,
+            AlarmType.VibrationAndSound.name
+        ))
+    }
+
+    @Test
+    fun statusV1_toUpdateSettingsV1_usesProvidedAlarmType() {
+        val command = deserialiseHead(PumpObject.StatusV1, ubyteArrayOf(0xaau, 0x60u, 0x01u, 0xa3u, 0x00u, 0xaau, 0x04u, 0x01u, 0x00u, 0x00u, 0x06u, 0x01u, 0x00u, 0x01u, 0x14u, 0x04u, 0x00u, 0x00u, 0x00u, 0x00u, 0x2cu, 0x01u, 0xb7u, 0x05u, 0x00u, 0x00u, 0x96u, 0x00u, 0x00u, 0x00u, 0xa0u, 0x00u, 0x0cu, 0x03u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x19u, 0x01u, 0x1cu, 0x15u, 0x0eu, 0x00u, 0x00u, 0x00u, 0x15u, 0x35u, 0x01u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x24u, 0x00u, 0x0du, 0x0eu, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0xc5u, 0xb3u).toByteArray())
+        val data = StatusV1(command, info)
+
+        val update = data.toUpdateSettingsV1(
+            info = info,
+            alarmLength = AlarmLength.Short,
+            alarmType = AlarmType.VibrationAndSound
+        )
+
+        assert(update.alarmType == AlarmType.VibrationAndSound)
     }
 
     @Test

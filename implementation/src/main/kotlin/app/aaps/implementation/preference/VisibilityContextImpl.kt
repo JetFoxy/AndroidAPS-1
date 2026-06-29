@@ -11,6 +11,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.sync.NsClient
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.VisibilityContext
 import app.aaps.core.keys.interfaces.Preferences
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +80,7 @@ class VisibilityContextImpl @Inject constructor(
         get() = activePlugin.activePump.isBatteryChangeLoggingEnabled()
 
     override val advancedFilteringSupported: Boolean
-        get() = cachedAdvancedFiltering
+        get() = cachedAdvancedFiltering || preferences.get(BooleanKey.AlwaysPromoteAdvancedFiltering)
 
     override val isPumpInitialized: Boolean
         get() = activePlugin.activePump.isInitialized()

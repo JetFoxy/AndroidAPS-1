@@ -9,6 +9,7 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.compose.icons.IcProfile
 import app.aaps.core.utils.JsonHelper
 import app.aaps.plugins.automation.R
@@ -28,26 +29,39 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
 
     var inputProfileName: InputProfileName = InputProfileName("")
     var percentage: InputPercent = InputPercent()
-    var preserveCurrentPercentage: Boolean = false
     val iCfg: ICfg
         get() = insulin.iCfg
 
     override fun friendlyName(): Int = R.string.profilename
-    override fun shortDescription(): String = rh.gs(R.string.changengetoprofilename, inputProfileName.value)
+    override fun shortDescription(): String =
+        rh.gs(R.string.change_to_profile_with_percentage, inputProfileName.value, percentage.value.toInt())
     override fun composeIcon() = IcProfile
     override fun composeIconTint() = IconTint.Profile
 
     override suspend fun doAction(): PumpEnactResult {
-        val activeProfileName = profileFunction.getProfileName()
         if (inputProfileName.value == "") {
             aapsLogger.error(LTag.AUTOMATION, "Selected profile not initialized")
             return pumpEnactResultProvider.get().success(false).comment(app.aaps.core.ui.R.string.error_field_must_not_be_empty)
         }
-        if (profileFunction.getProfile() == null) {
+        val activeProfile = profileFunction.getProfile()
+        if (activeProfile == null) {
             aapsLogger.error(LTag.AUTOMATION, "ProfileFunctions not initialized")
             return pumpEnactResultProvider.get().success(false).comment(app.aaps.core.ui.R.string.noprofile)
         }
-        if (inputProfileName.value == activeProfileName) {
+        val activeProfileName: String
+        val activePercentage: Int
+        val hasActiveTimeshift: Boolean
+        if (activeProfile is ProfileSealed.EPS) {
+            activeProfileName = activeProfile.value.originalProfileName
+            activePercentage = activeProfile.value.originalPercentage
+            hasActiveTimeshift = activeProfile.value.originalTimeshift != 0L
+        } else {
+            activeProfileName = profileFunction.getOriginalProfileName()
+            activePercentage = activeProfile.percentage
+            hasActiveTimeshift = activeProfile.timeshift != 0
+        }
+        val requestedPercentage = percentage.value.toInt()
+        if (inputProfileName.value == activeProfileName && requestedPercentage == activePercentage && !hasActiveTimeshift) {
             aapsLogger.debug(LTag.AUTOMATION, "Profile is already switched")
             return pumpEnactResultProvider.get().success(true).comment(R.string.alreadyset)
         }
@@ -57,23 +71,18 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
             aapsLogger.error(LTag.AUTOMATION, "Selected profile does not exist! - ${inputProfileName.value}")
             return pumpEnactResultProvider.get().success(false).comment(app.aaps.core.ui.R.string.notexists)
         }
-        val effectivePercentage = if (preserveCurrentPercentage) {
-            profileFunction.getProfile()?.percentage ?: percentage.value.toInt()
-        } else {
-            percentage.value.toInt()
-        }
         val result = profileFunction.createProfileSwitch(
             profileStore = profileStore,
             profileName = inputProfileName.value,
             durationInMinutes = 0,
-            percentage = effectivePercentage,
+            percentage = requestedPercentage,
             timeShiftInHours = 0,
             timestamp = dateUtil.now(), action = app.aaps.core.data.ue.Action.PROFILE_SWITCH,
             source = Sources.Automation,
             note = title,
             listValues = listOf(
                 ValueWithUnit.SimpleString(inputProfileName.value),
-                ValueWithUnit.Percent(effectivePercentage)
+                ValueWithUnit.Percent(requestedPercentage)
             ),
             iCfg = iCfg
         )
@@ -86,7 +95,6 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
         val data = JSONObject()
             .put("profileToSwitchTo", inputProfileName.value)
             .put("percentage", percentage.value)
-            .put("preserveCurrentPercentage", preserveCurrentPercentage)
         return JSONObject()
             .put("type", this.javaClass.simpleName)
             .put("data", data)
@@ -97,9 +105,10 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
         val o = JSONObject(data)
         inputProfileName.value = JsonHelper.safeGetString(o, "profileToSwitchTo", "")
         percentage.value = JsonHelper.safeGetDouble(o, "percentage", 100.0)
-        preserveCurrentPercentage = o.optBoolean("preserveCurrentPercentage", false)
         return this
     }
 
-    override fun isValid(): Boolean = profileRepository.profile.value?.getSpecificProfile(inputProfileName.value) != null
+    override fun isValid(): Boolean =
+        percentage.value in InputPercent.MIN..InputPercent.MAX &&
+            profileRepository.profile.value?.getSpecificProfile(inputProfileName.value) != null
 }

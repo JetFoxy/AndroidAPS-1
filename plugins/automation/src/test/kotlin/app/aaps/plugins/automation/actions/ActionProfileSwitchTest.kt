@@ -3,6 +3,7 @@ package app.aaps.plugins.automation.actions
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.PS
 import app.aaps.plugins.automation.R
+import app.aaps.plugins.automation.elements.InputPercent
 import app.aaps.plugins.automation.elements.InputProfileName
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -13,13 +14,15 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.skyscreamer.jsonassert.JSONAssert
 
-private const val STRING_JSON = """{"data":{"profileToSwitchTo":"Test","percentage":100.0,"preserveCurrentPercentage":false},"type":"ActionProfileSwitch"}"""
+private const val STRING_JSON = """{"data":{"profileToSwitchTo":"Test","percentage":100.0},"type":"ActionProfileSwitch"}"""
 
 class ActionProfileSwitchTest : ActionsTestBase() {
 
@@ -29,6 +32,7 @@ class ActionProfileSwitchTest : ActionsTestBase() {
     @BeforeEach fun setUp() {
         whenever(rh.gs(R.string.profilename)).thenReturn("Change profile to")
         whenever(rh.gs(R.string.changengetoprofilename)).thenReturn("Change profile to %s")
+        whenever(rh.gs(R.string.change_to_profile_with_percentage)).thenReturn("Change profile to %1\$s at %2\$d%%")
         whenever(rh.gs(R.string.alreadyset)).thenReturn("Already set")
         whenever(rh.gs(app.aaps.core.ui.R.string.notexists)).thenReturn("not exists")
         whenever(rh.gs(app.aaps.core.ui.R.string.error_field_must_not_be_empty)).thenReturn("The field must not be empty")
@@ -43,12 +47,11 @@ class ActionProfileSwitchTest : ActionsTestBase() {
     }
 
     @Test fun shortDescriptionTest() = runTest {
-        assertThat(sut.shortDescription()).isEqualTo("Change profile to ")
+        assertThat(sut.shortDescription()).isEqualTo("Change profile to  at 100%")
     }
 
     @Test fun doAction() = runTest {
         //Empty input
-        whenever(profileFunction.getProfileName()).thenReturn("Test")
         sut.inputProfileName = InputProfileName("")
         assertThat(sut.doAction().success).isFalse()
 
@@ -59,7 +62,9 @@ class ActionProfileSwitchTest : ActionsTestBase() {
 
         //profile already set
         whenever(profileFunction.getProfile()).thenReturn(effectiveProfile)
-        whenever(profileFunction.getProfileName()).thenReturn("Test")
+        effectiveProfileSwitch.originalProfileName = "Test"
+        effectiveProfileSwitch.originalPercentage = 100
+        effectiveProfileSwitch.originalTimeshift = 0L
         sut.inputProfileName = InputProfileName("Test")
         sut.doAction().let {
             assertThat(it.success).isTrue()
@@ -67,7 +72,7 @@ class ActionProfileSwitchTest : ActionsTestBase() {
         }
 
         // profile doesn't exists
-        whenever(profileFunction.getProfileName()).thenReturn("Active")
+        effectiveProfileSwitch.originalProfileName = "Active"
         sut.inputProfileName = InputProfileName("Test")
         sut.doAction().let {
             assertThat(it.success).isFalse()
@@ -75,7 +80,6 @@ class ActionProfileSwitchTest : ActionsTestBase() {
         }
 
         // do profile switch
-        whenever(profileFunction.getProfileName()).thenReturn("Test")
         whenever(profileFunction.createProfileSwitch(anyOrNull(), anyString(), anyInt(), anyInt(), anyInt(), anyLong(), any(), any(), any(), any(), any())).thenReturn(mock<PS>())
         sut.inputProfileName = InputProfileName(TESTPROFILENAME)
         sut.doAction().let {
@@ -83,6 +87,71 @@ class ActionProfileSwitchTest : ActionsTestBase() {
             assertThat(it.comment).isEqualTo("OK")
         }
         verify(profileFunction, times(1)).createProfileSwitch(anyOrNull(), anyString(), anyInt(), anyInt(), anyInt(), anyLong(), any(), any(), any(), any(), any())
+    }
+
+    @Test fun `same profile with a different percentage creates a profile switch`() = runTest {
+        effectiveProfileSwitch.originalProfileName = TESTPROFILENAME
+        effectiveProfileSwitch.originalCustomizedName = TESTPROFILENAME
+        effectiveProfileSwitch.originalPercentage = 100
+        whenever(profileFunction.createProfileSwitch(anyOrNull(), anyString(), anyInt(), anyInt(), anyInt(), anyLong(), any(), any(), any(), any(), any())).thenReturn(mock<PS>())
+        sut.inputProfileName = InputProfileName(TESTPROFILENAME)
+        sut.percentage = InputPercent(115.0)
+
+        assertThat(sut.doAction().success).isTrue()
+
+        verify(profileFunction).createProfileSwitch(
+            anyOrNull(),
+            eq(TESTPROFILENAME),
+            eq(0),
+            eq(115),
+            eq(0),
+            anyLong(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()
+        )
+    }
+
+    @Test fun `same profile and percentage does not create another profile switch`() = runTest {
+        effectiveProfileSwitch.originalProfileName = TESTPROFILENAME
+        effectiveProfileSwitch.originalCustomizedName = "$TESTPROFILENAME (115%)"
+        effectiveProfileSwitch.originalPercentage = 115
+        sut.inputProfileName = InputProfileName(TESTPROFILENAME)
+        sut.percentage = InputPercent(115.0)
+
+        sut.doAction().let {
+            assertThat(it.success).isTrue()
+            assertThat(it.comment).isEqualTo("Already set")
+        }
+
+        verify(profileFunction, never()).createProfileSwitch(anyOrNull(), anyString(), anyInt(), anyInt(), anyInt(), anyLong(), any(), any(), any(), any(), any())
+    }
+
+    @Test fun `same profile and percentage with a timeshift creates a profile switch`() = runTest {
+        effectiveProfileSwitch.originalProfileName = TESTPROFILENAME
+        effectiveProfileSwitch.originalPercentage = 115
+        effectiveProfileSwitch.originalTimeshift = 60 * 60 * 1000L
+        whenever(profileFunction.createProfileSwitch(anyOrNull(), anyString(), anyInt(), anyInt(), anyInt(), anyLong(), any(), any(), any(), any(), any())).thenReturn(mock<PS>())
+        sut.inputProfileName = InputProfileName(TESTPROFILENAME)
+        sut.percentage = InputPercent(115.0)
+
+        assertThat(sut.doAction().success).isTrue()
+
+        verify(profileFunction).createProfileSwitch(
+            anyOrNull(),
+            eq(TESTPROFILENAME),
+            eq(0),
+            eq(115),
+            eq(0),
+            anyLong(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()
+        )
     }
 
     @Test fun hasDialogTest() = runTest {
@@ -97,5 +166,24 @@ class ActionProfileSwitchTest : ActionsTestBase() {
     @Test fun fromJSONTest() = runTest {
         sut.fromJSON("""{"profileToSwitchTo":"Test"}""")
         assertThat(sut.inputProfileName.value).isEqualTo("Test")
+        assertThat(sut.percentage.value).isEqualTo(100.0)
+    }
+
+    @Test fun `percentage is restored from JSON`() = runTest {
+        sut.fromJSON("""{"profileToSwitchTo":"Test","percentage":115.0}""")
+
+        assertThat(sut.inputProfileName.value).isEqualTo("Test")
+        assertThat(sut.percentage.value).isEqualTo(115.0)
+    }
+
+    @Test fun `percentage outside supported range is invalid`() = runTest {
+        sut.inputProfileName = InputProfileName(TESTPROFILENAME)
+        sut.percentage = InputPercent(InputPercent.MIN - 1.0)
+
+        assertThat(sut.isValid()).isFalse()
+
+        sut.percentage = InputPercent(InputPercent.MAX + 1.0)
+
+        assertThat(sut.isValid()).isFalse()
     }
 }

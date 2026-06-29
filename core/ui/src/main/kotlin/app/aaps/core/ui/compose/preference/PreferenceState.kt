@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import app.aaps.core.interfaces.profile.ProfileUtil
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.BooleanNonPreferenceKey
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.DoublePreferenceKey
@@ -57,7 +58,8 @@ private class ReactiveVisibilityContext(
     override val isPatchPump: Boolean get() = delegate.isPatchPump
     override val isBatteryReplaceable: Boolean get() = delegate.isBatteryReplaceable
     override val isBatteryChangeLoggingEnabled: Boolean get() = delegate.isBatteryChangeLoggingEnabled
-    override val advancedFilteringSupported: Boolean get() = delegate.advancedFilteringSupported
+    override val advancedFilteringSupported: Boolean
+        get() = delegate.advancedFilteringSupported || getSharedBooleanState(sharedStates, BooleanKey.AlwaysPromoteAdvancedFiltering.key, delegatePreferences.get(BooleanKey.AlwaysPromoteAdvancedFiltering))
     override val isPumpPaired: Boolean get() = delegate.isPumpPaired
     override val isPumpInitialized: Boolean get() = delegate.isPumpInitialized
     override val isConcentrationEnabled: Boolean get() = delegate.isConcentrationEnabled

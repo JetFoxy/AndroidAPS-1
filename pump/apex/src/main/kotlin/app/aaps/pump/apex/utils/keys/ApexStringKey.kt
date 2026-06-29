@@ -6,6 +6,7 @@ import app.aaps.core.keys.interfaces.StringPreferenceKey
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.misc.BatteryType
 
@@ -30,6 +31,17 @@ enum class ApexStringKey(
     SerialNumber("apex_serial_number", "", titleResId = R.string.apex_serial_number),
     LastConnectedSerialNumber("apex_last_connected_serial_number", "", titleResId = R.string.apex_last_connected_serial),
     BluetoothAddress("apex_bt_address", "", titleResId = R.string.apex_bluetooth_address),
+    AlarmSignalType(
+        key = "apex_alarm_type",
+        defaultValue = AlarmType.Sound.name,
+        titleResId = R.string.apex_alarm_type,
+        preferenceType = PreferenceType.LIST,
+        entries = mapOf(
+            AlarmType.Sound.name to R.string.apex_alarm_type_sound,
+            AlarmType.Vibration.name to R.string.apex_alarm_type_vibration,
+            AlarmType.VibrationAndSound.name to R.string.apex_alarm_type_vibration_and_sound
+        )
+    ),
     AlarmSoundLength(
         key = "apex_alarm_length",
         defaultValue = AlarmLength.Short.name,

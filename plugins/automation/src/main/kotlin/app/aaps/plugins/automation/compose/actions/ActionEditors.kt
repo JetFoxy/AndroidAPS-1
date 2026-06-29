@@ -182,24 +182,14 @@ fun ActionProfileSwitchEditor(
         onValueChange = { a.inputProfileName.value = it; onChange() },
         label = stringResource(R.string.profilename)
     )
-    Text(
-        text = stringResource(R.string.preserve_current_percentage),
-        style = MaterialTheme.typography.bodyMedium
+    NumberInputRow(
+        labelResId = app.aaps.core.ui.R.string.percent,
+        value = a.percentage.value,
+        onValueChange = { a.percentage.value = it; onChange() },
+        valueRange = InputPercent.MIN..InputPercent.MAX,
+        step = 5.0,
+        unitLabelResId = KeysR.string.units_percent
     )
-    InputDropdownOnOffEditor(
-        on = a.preserveCurrentPercentage,
-        onValueChange = { a.preserveCurrentPercentage = it; onChange() }
-    )
-    if (!a.preserveCurrentPercentage) {
-        NumberInputRow(
-            labelResId = app.aaps.core.ui.R.string.percent,
-            value = a.percentage.value,
-            onValueChange = { a.percentage.value = it; onChange() },
-            valueRange = InputPercent.MIN..InputPercent.MAX,
-            step = 5.0,
-            unitLabelResId = KeysR.string.units_percent
-        )
-    }
 }
 
 @Composable

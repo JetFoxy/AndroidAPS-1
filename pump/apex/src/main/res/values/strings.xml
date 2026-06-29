@@ -21,9 +21,15 @@
     <string name="apex_serial_number">Pump serial number</string>
     <string name="apex_last_connected_serial">Last connected serial</string>
     <string name="apex_bluetooth_address">Bluetooth address</string>
+    <string name="apex_alarm_type">Alarm type</string>
     <string name="apex_alarm_sound_length">Alarm sound length</string>
     <string name="apex_calc_battery_type">Battery type for calculation</string>
     <string name="apex_firmware_ver">Firmware version</string>
+
+    <!-- Alarm Type options -->
+    <string name="apex_alarm_type_sound">Sound</string>
+    <string name="apex_alarm_type_vibration">Vibration</string>
+    <string name="apex_alarm_type_vibration_and_sound">Vibration and sound</string>
 
     <!-- Bolus Speed options -->
     <string name="apex_bolus_delivery_speed">Bolus delivery speed</string>

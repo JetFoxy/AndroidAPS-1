@@ -551,6 +551,7 @@ class ApexPumpPlugin @Inject constructor(
         items = listOf(
             ApexStringKey.SerialNumber,
             ApexStringKey.FirmwareVer,
+            ApexStringKey.AlarmSignalType,
             ApexStringKey.AlarmSoundLength,
             ApexStringKey.BolusSpeed,
             ApexDoubleKey.MaxBasal,

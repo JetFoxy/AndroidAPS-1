@@ -212,4 +212,9 @@ enum class BooleanKey(
     SiteRotationManagePump("site_rotation_manage_pump", defaultValue = false, titleResId = R.string.pref_title_site_rotation_manage_pump),
     SiteRotationManageCgm("site_rotation_manage_cgm", defaultValue = false, titleResId = R.string.pref_title_site_rotation_manage_cgm),
 
+    AlwaysPromoteAdvancedFiltering(
+        "always_promote_advanced_filtering", false,
+        R.string.pref_title_always_promote_advanced_filtering, R.string.pref_summary_always_promote_advanced_filtering
+    ),
+
 }
