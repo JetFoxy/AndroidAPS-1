@@ -474,6 +474,9 @@
     <string name="pref_title_aps_dynamic_cr_adjustment_factor">Dynamic CR adjustment factor</string>
     <string name="pref_title_aps_dynamic_cr_weight_percentage">TDD weight percentage</string>
     <string name="pref_title_aps_dynamic_cr_formula">Dynamic CR formula</string>
+    <string name="pref_summary_aps_dynamic_cr_formula">Choose which Dynamic CR formula to use.</string>
+    <string name="dynamic_cr_formula_logarithmic">Logarithmic</string>
+    <string name="dynamic_cr_formula_sigmoid">Sigmoid</string>
 
     <!--    Appearance preferences-->
     <string name="prefs_range_title">Range for visualization</string>

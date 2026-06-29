@@ -414,7 +414,21 @@ enum class IntKey(
     ),
 
     BgSourceRandomInterval(key = "randombg_interval_min", defaultValue = 5, min = 1, max = 15, titleResId = R.string.pref_title_random_bg_interval, defaultedBySM = true, unitType = UnitType.MIN),
-    ApsDynamicCrFormula(key = "dynamic_cr_formula", defaultValue = 0, min = 0, max = 1, titleResId = R.string.pref_title_aps_dynamic_cr_formula, defaultedBySM = true, dependency = BooleanKey.ApsUseDynamicCarbRatio),
+    ApsDynamicCrFormula(
+        key = "dynamic_cr_formula",
+        defaultValue = 0,
+        min = 0,
+        max = 1,
+        titleResId = R.string.pref_title_aps_dynamic_cr_formula,
+        summaryResId = R.string.pref_summary_aps_dynamic_cr_formula,
+        preferenceType = PreferenceType.LIST,
+        entries = mapOf(
+            0 to R.string.dynamic_cr_formula_logarithmic,
+            1 to R.string.dynamic_cr_formula_sigmoid
+        ),
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsUseDynamicCarbRatio
+    ),
     FslCalibrationDuration(key = "Calibration_Duration", defaultValue = 20, min = 20, max = 20, titleResId = R.string.calibration_duration_title, defaultedBySM = true),
     ActivityMonitorIdleStart(key = "inactivity_idle_start", defaultValue = 22, min = 0, max = 23, titleResId = R.string.inactivity_idle_start_title, summaryResId = R.string.inactivity_idle_start_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
     ActivityMonitorIdleEnd(key = "inactivity_idle_end", defaultValue = 6, min = 0, max = 23, titleResId = R.string.inactivity_idle_end_title, summaryResId = R.string.inactivity_idle_end_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
