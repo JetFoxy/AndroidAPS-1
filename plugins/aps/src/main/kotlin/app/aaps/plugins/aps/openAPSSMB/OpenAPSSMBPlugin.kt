@@ -298,11 +298,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
         dynIsfResult.tddLast4H = tddCalculator.calculateDaily(-4, 0)?.totalAmount
         dynIsfResult.tddLast8to4H = tddCalculator.calculateDaily(-8, -4)?.totalAmount
 
-        dynIsfResult.insulinDivisor = when {
-            insulin.iCfg.peak > 65 -> 55
-            insulin.iCfg.peak > 50 -> 65
-            else                   -> 75
-        }
+        dynIsfResult.insulinDivisor = (120 - insulin.iCfg.peak).coerceAtLeast(1)
 
         val normalTarget = 100.0
         var baseSensitivity = profileFunction.getProfile()?.getProfileIsfMgdl() ?: 0.0
@@ -817,7 +813,6 @@ open class OpenAPSSMBPlugin @Inject constructor(
                     BooleanKey.ApsAutoCr,
                     DoubleKey.ApsDynamicCrAdjustmentFactor,
                     DoubleKey.ApsDynamicCrWeightPercentage,
-                    BooleanKey.ApsDynamicCrUseCustomPeakTime,
                     IntKey.ApsDynamicCrFormula
                 )
             )

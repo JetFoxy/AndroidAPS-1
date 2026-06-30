@@ -234,11 +234,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     override fun getSensitivityOverviewString(): String? = null // placeholder for Auto ISF Detailed information for overview
 
-    private fun getInsulinDivisor(): Int = when {
-        insulin.iCfg.peak > 65 -> 55
-        insulin.iCfg.peak > 50 -> 65
-        else                   -> 75
-    }
+    private fun getInsulinFactor(): Int = (120 - insulin.iCfg.peak).coerceAtLeast(1)
 
     override fun specialEnableCondition(): Boolean {
         return try {
@@ -426,7 +422,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     adjustmentFactor = adjustmentFactor,
                     formula = formula,
                     tdd = tdd,
-                    insulinFactor = getInsulinDivisor(),
+                    insulinFactor = getInsulinFactor(),
                     tddFactor = tddFactor,
                     autosensMin = preferences.get(DoubleKey.AutosensMin),
                     autosensMax = preferences.get(DoubleKey.AutosensMax),
@@ -1282,7 +1278,6 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     BooleanKey.ApsAutoCr,
                     DoubleKey.ApsDynamicCrAdjustmentFactor,
                     DoubleKey.ApsDynamicCrWeightPercentage,
-                    BooleanKey.ApsDynamicCrUseCustomPeakTime,
                     IntKey.ApsDynamicCrFormula
                 )
             )

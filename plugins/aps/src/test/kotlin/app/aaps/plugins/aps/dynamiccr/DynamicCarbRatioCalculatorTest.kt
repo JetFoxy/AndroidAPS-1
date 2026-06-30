@@ -237,7 +237,7 @@ class DynamicCarbRatioCalculatorTest {
     }
 
     @Test
-    fun `calculateDynamicCR with custom peak time affects result`() {
+    fun `calculateDynamicCR with different insulin factors affects result`() {
         val baseCR = 10.0
         val currentGlucose = 180.0
         val targetGlucose = 100.0
