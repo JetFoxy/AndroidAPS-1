@@ -403,8 +403,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         }
 
         val baseCR = profile.getIc()
-        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio)
         val useAutoCR = preferences.get(BooleanKey.ApsAutoCr)
+        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio) && !useAutoCR
         val variableCR = when {
             useAutoCR && variableSensitivity > 0 -> {
                 val autoISFRatio = sens / variableSensitivity

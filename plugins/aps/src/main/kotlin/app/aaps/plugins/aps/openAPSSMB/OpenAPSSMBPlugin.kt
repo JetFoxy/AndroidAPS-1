@@ -512,8 +512,8 @@ open class OpenAPSSMBPlugin @Inject constructor(
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
 
         val baseCR = profile.getIc()
-        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio)
         val useAutoCR = preferences.get(BooleanKey.ApsAutoCr)
+        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio) && !useAutoCR
         val variableCR = when {
             useAutoCR && dynIsfMode && dynIsfResult.variableSensitivity != null -> {
                 val autoISFRatio = profile.getIsfMgdl("OpenAPSSMBPlugin") / dynIsfResult.variableSensitivity!!
