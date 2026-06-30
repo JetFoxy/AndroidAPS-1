@@ -253,6 +253,7 @@ class DynamicCarbRatioCalculatorTest {
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
             insulinFactor = 55,
+            autosensMax = 2.0,
             sensitivity = sensitivity
         )
 
@@ -264,10 +265,97 @@ class DynamicCarbRatioCalculatorTest {
             formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
             tdd = tdd,
             insulinFactor = 45,
+            autosensMax = 2.0,
             sensitivity = sensitivity
         )
 
         assertThat(resultCustom).isNotEqualTo(resultDefault)
+    }
+
+    @Test
+    fun `calculateDynamicCR with higher TDD produces more aggressive logarithmic changes`() {
+        val baseCR = 10.0
+        val currentGlucose = 180.0
+        val targetGlucose = 100.0
+        val adjustmentFactor = 0.5
+        val sensitivity = 50.0
+
+        val resultLowTdd = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = currentGlucose,
+            targetGlucose = targetGlucose,
+            adjustmentFactor = adjustmentFactor,
+            formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
+            tdd = 30.0,
+            insulinFactor = 55,
+            sensitivity = sensitivity
+        )
+
+        val resultHighTdd = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = currentGlucose,
+            targetGlucose = targetGlucose,
+            adjustmentFactor = adjustmentFactor,
+            formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
+            tdd = 70.0,
+            insulinFactor = 55,
+            sensitivity = sensitivity
+        )
+
+        assertThat(resultHighTdd).isLessThan(resultLowTdd)
+    }
+
+    @Test
+    fun `calculateDynamicCR with higher sensitivity produces more aggressive logarithmic changes`() {
+        val baseCR = 10.0
+        val currentGlucose = 180.0
+        val targetGlucose = 100.0
+        val adjustmentFactor = 0.5
+        val tdd = 50.0
+
+        val resultLowSensitivity = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = currentGlucose,
+            targetGlucose = targetGlucose,
+            adjustmentFactor = adjustmentFactor,
+            formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
+            tdd = tdd,
+            insulinFactor = 55,
+            autosensMax = 2.0,
+            sensitivity = 35.0
+        )
+
+        val resultHighSensitivity = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = currentGlucose,
+            targetGlucose = targetGlucose,
+            adjustmentFactor = adjustmentFactor,
+            formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
+            tdd = tdd,
+            insulinFactor = 55,
+            autosensMax = 2.0,
+            sensitivity = 70.0
+        )
+
+        assertThat(resultHighSensitivity).isLessThan(resultLowSensitivity)
+    }
+
+    @Test
+    fun `calculateDynamicCR with invalid logarithmic inputs returns base CR`() {
+        val baseCR = 10.0
+
+        val result = calculator.calculateDynamicCR(
+            baseCR = baseCR,
+            currentGlucose = 0.0,
+            targetGlucose = 100.0,
+            adjustmentFactor = 0.5,
+            formula = DynamicCarbRatioCalculator.Formula.LOGARITHMIC,
+            tdd = 0.0,
+            insulinFactor = 55,
+            sensitivity = 50.0
+        )
+
+        assertThat(result).isWithin(0.01).of(baseCR)
     }
 
     @Test

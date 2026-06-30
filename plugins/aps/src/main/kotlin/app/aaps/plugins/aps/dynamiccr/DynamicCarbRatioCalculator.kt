@@ -4,6 +4,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
 
 @Singleton
 class DynamicCarbRatioCalculator @Inject constructor() {
@@ -45,7 +47,7 @@ class DynamicCarbRatioCalculator @Inject constructor() {
         autosensMax: Double = 1.2,
         sensitivity: Double = 50.0
     ): Double {
-        val ratio = when (formula) {
+        val rawRatio = when (formula) {
             Formula.LOGARITHMIC -> calculateLogarithmicRatio(
                 currentGlucose = currentGlucose,
                 targetGlucose = targetGlucose,
@@ -64,6 +66,10 @@ class DynamicCarbRatioCalculator @Inject constructor() {
             )
         }
 
+        val lowerRatio = min(autosensMin, autosensMax)
+        val upperRatio = max(autosensMin, autosensMax)
+        val ratio = rawRatio.coerceIn(lowerRatio, upperRatio)
+
         val dynamicCR = baseCR / ratio
         return dynamicCR.coerceIn(baseCR * 0.5, baseCR * 2.0)
     }
@@ -76,10 +82,14 @@ class DynamicCarbRatioCalculator @Inject constructor() {
         tdd: Double,
         sensitivity: Double
     ): Double {
+        if (currentGlucose <= 0.0 || targetGlucose <= 0.0 || insulinFactor <= 0 || tdd <= 0.0 || sensitivity <= 0.0) {
+            return 1.0
+        }
+
         val bgPower = currentGlucose / insulinFactor + 1
         val targetPower = targetGlucose / insulinFactor + 1
-        val logRatio = ln(bgPower) / ln(targetPower)
-        return 1.0 + (logRatio - 1.0) * adjustmentFactor
+        val scale = sensitivity * adjustmentFactor * tdd / 1800.0
+        return 1.0 + scale * (ln(bgPower) - ln(targetPower))
     }
 
     private fun calculateSigmoidRatio(
