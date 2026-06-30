@@ -147,11 +147,8 @@ class ApexPumpPlugin @Inject constructor(
         val now = System.currentTimeMillis()
         if (now - lastProfileCheckMs < 5000) return
         lastProfileCheckMs = now
-        val lastWritten = pump.lastWrittenProfile ?: return
         appScope.launch(Dispatchers.IO) {
-            val currentProfile = profileFunction.getProfile() ?: return@launch
-            val currentRates = currentProfile.toApexReadableProfile()
-            if (currentRates.zip(lastWritten).any { (a, b) -> abs(a - b) > 0.01 }) {
+            if (profileFunction.isProfileChangePending()) {
                 aapsLogger.debug(LTag.PUMP, "Profile mismatch detected after heartbeat, triggering resync")
                 rxBus.send(EventProfileChangeRequested())
             }
