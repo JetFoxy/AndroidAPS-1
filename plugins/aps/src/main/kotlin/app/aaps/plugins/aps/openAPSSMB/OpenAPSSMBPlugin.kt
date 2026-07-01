@@ -202,6 +202,9 @@ open class OpenAPSSMBPlugin @Inject constructor(
         }
     }
 
+    internal fun getHalfBasalExerciseTargetMgdl(): Int =
+        profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt()
+
     private val dynIsfCache = LongSparseArray<Double>()
 
     private suspend fun calculateVariableIsf(timestamp: Long, multiplier: Double): Pair<String, Double?> {
@@ -505,7 +508,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             } else autosensResult.sensResult = "autosens disabled"
         }
 
-        val halfBasalExerciseTargetMgdl = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt()
+        val halfBasalExerciseTargetMgdl = getHalfBasalExerciseTargetMgdl()
         val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, halfBasalExerciseTargetMgdl, isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
 
