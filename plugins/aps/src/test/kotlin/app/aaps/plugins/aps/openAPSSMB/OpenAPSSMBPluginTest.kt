@@ -59,7 +59,7 @@ class OpenAPSSMBPluginTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `invoke uses converted half basal exercise target for smb iob calculation`() = runBlocking {
+    fun invokeUsesConvertedHalfBasalExerciseTargetForSmbIobCalculation() = runBlocking {
         val halfBasalExerciseTargetMmol = 6.7
         val expectedHalfBasalExerciseTarget = profileUtil.convertToMgdlDetect(halfBasalExerciseTargetMmol).toInt()
         val glucoseStatus = object : GlucoseStatus {
