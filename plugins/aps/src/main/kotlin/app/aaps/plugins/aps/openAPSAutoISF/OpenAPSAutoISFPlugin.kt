@@ -378,6 +378,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
         val stepActivityDetected: Boolean
         val stepInactivityDetected: Boolean
+        val smbCapFactor: Double
         if (useActivityClassifier) {
             // ActivityClassifier fuses phone activity + steps + HR for richer classification.
             val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
@@ -397,9 +398,11 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
             stepActivityDetected = activityClass == ActivityClass.AEROBIC
             stepInactivityDetected = activityClass == ActivityClass.REST && activityRatio > 1
+            smbCapFactor = activityClass.smbCapFactor
         } else {
             stepActivityDetected = activityRatio < 1
             stepInactivityDetected = activityRatio > 1
+            smbCapFactor = 1.0
         }
         preferences.put(BooleanKey.ActivityMonitorStepsActive, stepActivityDetected)
         preferences.put(BooleanKey.ActivityMonitorStepsInactive, stepInactivityDetected)
@@ -486,7 +489,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
             enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
             enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
-            maxSMBBasalMinutes = (preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb) * activityClass.smbCapFactor).toInt(),
+            maxSMBBasalMinutes = (preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb) * smbCapFactor).toInt(),
             maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
             bolus_increment = pump.pumpDescription.bolusStep,
             carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
