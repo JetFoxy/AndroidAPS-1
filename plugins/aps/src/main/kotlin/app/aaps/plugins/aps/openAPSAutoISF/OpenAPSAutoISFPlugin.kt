@@ -163,6 +163,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
     val iobThresholdPercent; get() = preferences.get(IntKey.ApsAutoIsfIobThPercent)
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
+    private val useActivityClassifier; get() = preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
+    private val useActivityTargetOffset; get() = preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
+    private val useDynamicCrInAutoIsfCalculations; get() = preferences.get(BooleanKey.ApsAutoIsfUseDynamicCrInCalculations)
     private val calibrationDuration; get() = preferences.get(IntKey.FslCalibrationDuration)
     private val recentSteps5Minutes ; get() = StepService.getRecentStepCount5Min()
     private val recentSteps10Minutes; get() = StepService.getRecentStepCount10Min()
@@ -357,7 +360,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
             autosensResult = autosensData.autosensResult
         } else autosensResult.sensResult = "autosens disabled"
-        val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, highTemptargetRaisesSensitivity, profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt(), isTempTarget)
+        val halfBasalExerciseTarget = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget).toInt()
+        val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, highTemptargetRaisesSensitivity, halfBasalExerciseTarget, isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
         val iobData = iobArray[0]
         val profile_percentage = if (profile is ProfileSealed.EPS) profile.value.originalPercentage else 100
@@ -372,26 +376,31 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         val activityLog = if (consoleLog.size == 0) "Activity Monitor skipped" else consoleLog[0]
         consoleLog.clear()
 
-        // ActivityClassifier fuses phone activity + steps + HR for richer classification
-        val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
-            .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
-        val activityClass = ActivityClassifier.classify(
-            steps15m     = recentSteps15Minutes,
-            avgHrLast15m = avgHrForActivity,
-            restingHr    = preferences.get(IntKey.ActivityRestingHr)
-        )
-        aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
+        val stepActivityDetected: Boolean
+        val stepInactivityDetected: Boolean
+        if (useActivityClassifier) {
+            // ActivityClassifier fuses phone activity + steps + HR for richer classification.
+            val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
+                .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
+            val activityClass = ActivityClassifier.classify(
+                steps15m = recentSteps15Minutes,
+                avgHrLast15m = avgHrForActivity,
+                restingHr = preferences.get(IntKey.ActivityRestingHr)
+            )
+            aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
 
-        // Apply activity target BG offset only when no active TempTarget (TempTarget has priority)
-        if (activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
-            targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
-            minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
-            maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
+                targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+                minBg = (minBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+                maxBg = (maxBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            }
+
+            stepActivityDetected = activityClass == ActivityClass.AEROBIC
+            stepInactivityDetected = activityClass == ActivityClass.REST && activityRatio > 1
+        } else {
+            stepActivityDetected = activityRatio < 1
+            stepInactivityDetected = activityRatio > 1
         }
-
-        // Map ActivityClass → existing step flags for downstream compatibility
-        val stepActivityDetected = activityClass == ActivityClass.AEROBIC
-        val stepInactivityDetected = activityClass == ActivityClass.REST && activityRatio > 1
         preferences.put(BooleanKey.ActivityMonitorStepsActive, stepActivityDetected)
         preferences.put(BooleanKey.ActivityMonitorStepsInactive, stepInactivityDetected)
         if (autoIsfMode) {
@@ -431,7 +440,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
             else -> null
         }
-        val effectiveCR = variableCR ?: baseCR
+        val effectiveCR = if (useDynamicCrInAutoIsfCalculations) variableCR ?: baseCR else baseCR
         if (variableCR != null) aapsLogger.debug(LTag.APS, "Dynamic CR: baseCR=$baseCR, variableCR=$variableCR, mode=${if (useAutoCR) "AutoCR" else "DynamicCR"}")
 
         val oapsProfile = OapsProfileAutoIsf(
@@ -443,7 +452,8 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             min_bg = minBg,
             max_bg = maxBg,
             target_bg = targetBg,
-            carb_ratio = effectiveCR,
+            carb_ratio = baseCR,
+            variable_carb_ratio = if (useDynamicCrInAutoIsfCalculations) variableCR else null,
             sens = sens,
             autosens_adjust_targets = false, // not used
             max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
@@ -455,7 +465,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
             adv_target_adjustments = SMBDefaults.adv_target_adjustments,
             exercise_mode = SMBDefaults.exercise_mode,
-            half_basal_exercise_target = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt(),
+            half_basal_exercise_target = halfBasalExerciseTarget,
             activity_detection = preferences.get(BooleanKey.ActivityMonitorDetection),
             recent_steps_5_minutes  = recentSteps5Minutes,
             recent_steps_10_minutes = recentSteps10Minutes,
@@ -564,6 +574,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             smb_ratio = smbRatio,
             smb_max_range_extension = smbMaxRangeExtension,
             iob_threshold_percent = iobThresholdPercent,
+            activity_consoleLog = activityLog,
             auto_isf_consoleError = consoleError,
             auto_isf_consoleLog = consoleLog
         ).also {
@@ -1255,7 +1266,9 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                     IntKey.ActivityMonitorIdleStart,
                     IntKey.ActivityMonitorIdleEnd,
                     BooleanKey.ActivityMonitorShowStepsFromSmartphone,
-                    IntKey.ActivityRestingHr
+                    IntKey.ActivityRestingHr,
+                    BooleanKey.ApsAutoIsfUseActivityClassifier,
+                    BooleanKey.ApsAutoIsfUseActivityTargetOffset
                 )
             ),
             PreferenceSubScreenDef(
@@ -1276,6 +1289,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
                 items = listOf(
                     BooleanKey.ApsUseDynamicCarbRatio,
                     BooleanKey.ApsAutoCr,
+                    BooleanKey.ApsAutoIsfUseDynamicCrInCalculations,
                     DoubleKey.ApsDynamicCrAdjustmentFactor,
                     DoubleKey.ApsDynamicCrWeightPercentage,
                     IntKey.ApsDynamicCrFormula

@@ -811,6 +811,16 @@ open class OpenAPSSMBPlugin @Inject constructor(
                 )
             ),
             PreferenceSubScreenDef(
+                key = "smb_delivery_settings",
+                titleResId = R.string.smb_delivery_settings_title,
+                items = listOf(
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatio,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMax,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange
+                )
+            ),
+            PreferenceSubScreenDef(
                 key = "dynamic_cr_settings",
                 titleResId = R.string.dynamic_cr_formula_title,
                 items = listOf(

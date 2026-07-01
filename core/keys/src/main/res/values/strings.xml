@@ -474,6 +474,8 @@
     <string name="pref_summary_aps_use_dynamic_carb_ratio">Dynamically adjust carb ratio based on current glucose level</string>
     <string name="pref_title_aps_auto_cr">Enable Auto CR</string>
     <string name="pref_summary_aps_auto_cr">Automatically adjust carb ratio based on Auto ISF sensitivity ratio</string>
+    <string name="pref_title_aps_autoisf_use_dynamic_cr_in_calculations">Use Dynamic CR in AutoISF calculations</string>
+    <string name="pref_summary_aps_autoisf_use_dynamic_cr_in_calculations">Allow AutoISF to apply Auto CR or Dynamic CR to carb-impact calculations. Disable for reference AutoISF behavior.</string>
     <string name="pref_title_aps_dynamic_cr_use_custom_peak_time">Use custom insulin peak time</string>
     <string name="pref_title_aps_dynamic_cr_adjustment_factor">Dynamic CR adjustment factor</string>
     <string name="pref_title_aps_dynamic_cr_weight_percentage">TDD weight percentage</string>
@@ -488,6 +490,10 @@
     <!-- AutoISF Activity Monitor -->
     <string name="pref_title_aps_autoisf_exercise_mode">AutoISF exercise mode</string>
     <string name="pref_title_aps_activity_detection">Activity monitor (steps)</string>
+    <string name="pref_title_aps_autoisf_use_activity_classifier">Use ActivityClassifier in AutoISF</string>
+    <string name="pref_summary_aps_autoisf_use_activity_classifier">Classify activity from steps and heart rate. Disable to fall back to the reference step-based activity monitor.</string>
+    <string name="pref_title_aps_autoisf_use_activity_target_offset">Use activity target offset in AutoISF</string>
+    <string name="pref_summary_aps_autoisf_use_activity_target_offset">Allow ActivityClassifier to raise glucose targets during detected activity when no Temp Target is active.</string>
     <string name="steps_activity_detected_title">Steps activity detected</string>
     <string name="steps_inactivity_detected_title">Steps inactivity detected</string>
     <string name="steps_graph_from_smartphone_title">Steps graph from smartphone sensor</string>
