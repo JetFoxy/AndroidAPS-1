@@ -3,6 +3,7 @@ package app.aaps.plugins.aps.openAPSSMB
 import androidx.collection.LongSparseArray
 import androidx.collection.forEach
 import app.aaps.core.data.aps.SMBDefaults
+import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.SC
 import app.aaps.core.data.plugin.PluginType
@@ -261,7 +262,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
         val mappedRatioMin = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMin)
         val mappedRatioMax = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMax)
         var mappedRatioBG = if (preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange) < 10.0)
-            preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange) * GlucoseUnit.MMOLL_TO_MGDL
+            preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange) * Constants.MMOLL_TO_MGDL
         else preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)
 
         val glucoseStatus = glucoseStatusProvider.glucoseStatusData
