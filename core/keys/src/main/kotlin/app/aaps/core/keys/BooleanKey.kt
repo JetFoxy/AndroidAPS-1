@@ -143,7 +143,7 @@ enum class BooleanKey(
     ApsDynamicCrUseCustomPeakTime("dynamic_cr_use_custom_peak_time", false, titleResId = R.string.pref_title_aps_dynamic_cr_use_custom_peak_time, dependency = ApsUseDynamicCarbRatio),
     ApsAutoIsfExerciseMode("aisf_exercise_mode", false, titleResId = R.string.pref_title_aps_autoisf_exercise_mode),
     ApsActivityDetection("activity_detection", false, titleResId = R.string.pref_title_aps_activity_detection, defaultedBySM = true),
-    ApsAutoIsfUseActivityClassifier("autoisf_use_activity_classifier", true, titleResId = R.string.pref_title_aps_autoisf_use_activity_classifier, summaryResId = R.string.pref_summary_aps_autoisf_use_activity_classifier, defaultedBySM = true, dependency = ActivityMonitorDetection),
+    ApsAutoIsfUseActivityClassifier("autoisf_use_activity_classifier", true, titleResId = R.string.pref_title_aps_autoisf_use_activity_classifier, summaryResId = R.string.pref_summary_aps_autoisf_use_activity_classifier, defaultedBySM = true, dependency = ApsActivityDetection),
     ApsAutoIsfUseActivityTargetOffset("autoisf_use_activity_target_offset", false, titleResId = R.string.pref_title_aps_autoisf_use_activity_target_offset, summaryResId = R.string.pref_summary_aps_autoisf_use_activity_target_offset, defaultedBySM = true, dependency = ApsAutoIsfUseActivityClassifier),
     FslCalibrationTrigger("calibration_stops_SMB", false, titleResId = R.string.calibration_stops_smb_title, defaultedBySM = true),
     FslCalibrationEnd("calibration_end", false, titleResId = R.string.calibration_enable_smb_title, defaultedBySM = true),
