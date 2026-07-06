@@ -38,7 +38,6 @@
     <string name="event_type">Typ udalosti</string>
     <string name="mgdl">mg/dL</string>
     <string name="mmol">mmol/L</string>
-    <string name="bg_mgdl">%1$d mg/dl</string>
     <string name="profile_isf_units_mgdl">mg/dL/U</string>
     <string name="profile_isf_units_mmol">mmol/L/U</string>
     <string name="bg_mgdl">%1$d mg/dL</string>
@@ -885,7 +884,6 @@
     <string name="reauthorize">Znovu overiť</string>
     <string name="cloud_auth_success">Overenie cloudového úložiska prebehlo úspešne</string>
     <string name="authorization_status">Stav autorizácie</string>
-    <string name="format_hour_minute">%1$dh %2$dm</string>
     <string name="format_hour_minute" comment="%1$d=hours, %2$d=minutes. Example: 1 h 23 min">%1$d h %2$d min</string>
     <string name="format_hours_only" comment="%1$d=hours, when minutes are zero. Example: 4 h">%1$d h</string>
     <!-- datetime layout -->

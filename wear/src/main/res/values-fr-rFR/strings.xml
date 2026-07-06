@@ -242,22 +242,8 @@
     <string name="action_running_mode_selected">Mode de fonctionnement demandé</string>
     <string name="title_activity_disconnect_pump">Déconnecter la pompe</string>
     <string name="title_activity_suspend_loop">Suspendre la boucle</string>
-    <string name="wizard_total_insulin">Insuline totale</string>
-    <string name="wizard_calculation">Calcul</string>
     <string name="wizard_carbs_format">%1$d g de glucides</string>
-    <string name="wizard_settings_format">G/I: %1$s | SI: %2$s</string>
-    <string name="wizard_result_bg">Gly</string>
-    <string name="wizard_result_bg_tt">Gly (CT : %1$s)</string>
-    <string name="wizard_result_trend">Tendance 15\'</string>
-    <string name="wizard_result_iob">IA</string>
-    <string name="wizard_result_new_iob">Nouvelle IA : %1$s U</string>
-    <string name="wizard_result_cob">GA (%1$.1f g)</string>
-    <string name="wizard_result_carbs">Glucides (%1$d g)</string>
-    <string name="wizard_result_subtotal">Sous-total</string>
-    <string name="wizard_result_total">Total</string>
-    <string name="wizard_insulin_format">%1$s U</string>
     <string name="insulin_unit_short">U</string>
-    <string name="wizard_result_correction_percentage">%1$d%%</string>
     <string name="quick_wizard_tile_carbs" comment="QuickWizard tile sub-label, carbs amount. %1$d=grams. Example: 30 g">%1$d g</string>
     <string name="quick_wizard_tile_insulin" comment="QuickWizard tile sub-label, fixed insulin amount. %1$.2f=units. Example: 1.50 U">%1$.2f U</string>
     <string name="wizard_confirmation_sent">Envoyé</string>
