@@ -3,24 +3,18 @@ package app.aaps.plugins.automation.triggers
 import androidx.compose.runtime.mutableStateOf
 import app.aaps.core.interfaces.periodcalendar.PeriodCalendar
 import app.aaps.core.interfaces.plugin.PluginBase
-import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.plugins.automation.R
 import dagger.android.HasAndroidInjector
 import org.json.JSONObject
-import javax.inject.Inject
 
 class TriggerCycleDay(injector: HasAndroidInjector) : Trigger(injector) {
-
-    @Inject lateinit var sp: SP
 
     var day = mutableStateOf(1)
 
     override suspend fun shouldRun(): Boolean {
-        val periodCalendarPlugin = activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class.java).firstOrNull()
-        if (periodCalendarPlugin == null || !(periodCalendarPlugin as PluginBase).isEnabled()) return false
-        val cycleStart = sp.getLong("period_calendar_cycle_start", 0L)
-        if (cycleStart == 0L) return false
-        return getCurrentCycleDay(cycleStart) == day.value
+        val periodCalendarPlugin = periodCalendarPlugin() ?: return false
+        val currentDay = periodCalendarPlugin.getCurrentCycleDay()
+        return currentDay > 0 && currentDay == day.value
     }
 
     override fun dataJSON(): JSONObject = JSONObject().put("day", day.value)
@@ -39,21 +33,9 @@ class TriggerCycleDay(injector: HasAndroidInjector) : Trigger(injector) {
         return copy
     }
 
-    private fun getCurrentCycleDay(cycleStart: Long): Int {
-        val cal = java.util.Calendar.getInstance()
-        cal.timeInMillis = cycleStart
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        val startMidnight = cal.timeInMillis
-        cal.timeInMillis = System.currentTimeMillis()
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        val nowMidnight = cal.timeInMillis
-        return ((nowMidnight - startMidnight) / (1000L * 60 * 60 * 24)).toInt() + 1
-            .coerceIn(1, 99)
+    private fun periodCalendarPlugin(): PeriodCalendar? {
+        val plugin = activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class.java).firstOrNull() ?: return null
+        if (plugin !is PluginBase || !plugin.isEnabled()) return null
+        return plugin as? PeriodCalendar
     }
 }

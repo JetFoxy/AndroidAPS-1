@@ -17,6 +17,12 @@ class CycleCounterService
         private val sp: SP,
         private val aapsLogger: AAPSLogger,
     ) {
+        companion object {
+            private const val DAY_MS = 24L * 60 * 60 * 1000
+            private const val MAX_HISTORY_ENTRIES = 24
+            private const val MAX_CYCLE_DAY = 99
+        }
+
         private val spKeyCycleStart = "period_calendar_cycle_start"
         private val spKeyCycleHistory = "period_calendar_cycle_history"
         private val spKeyPhases = "period_calendar_phases"
@@ -30,9 +36,10 @@ class CycleCounterService
                 return value
             }
             set(value) {
+                val normalizedValue = normalizeStoredTimestamp(value)
                 try {
-                    sp.putLong(spKeyCycleStart, value)
-                    aapsLogger.debug(LTag.CORE, "Saved cycleStartTimestamp: $value")
+                    sp.putLong(spKeyCycleStart, normalizedValue)
+                    aapsLogger.debug(LTag.CORE, "Saved cycleStartTimestamp: $normalizedValue")
                 } catch (e: Exception) {
                     aapsLogger.error(LTag.CORE, "Failed to save cycleStartTimestamp", e)
                 }
@@ -91,10 +98,7 @@ class CycleCounterService
         fun getCurrentCycleDay(): Int {
             val start = cycleStartTimestamp
             if (start == 0L) return 0
-            val startMidnight = midnightOf(start)
-            val nowMidnight = midnightOf(System.currentTimeMillis())
-            val diffDays = ((nowMidnight - startMidnight) / (1000L * 60 * 60 * 24)).toInt() + 1
-            return diffDays.coerceIn(0, 99)
+            return getCycleDayForDate(start, System.currentTimeMillis())
         }
 
         fun getCurrentPhase(): CyclePhase? {
@@ -115,38 +119,27 @@ class CycleCounterService
         }
 
         fun resetCycle() {
-            val now = System.currentTimeMillis()
+            val newStart = midnightOf(System.currentTimeMillis())
             val currentStart = cycleStartTimestamp
-            aapsLogger.debug(LTag.CORE, "resetCycle() called: currentStart=$currentStart, now=$now")
-            if (currentStart > 0L) {
-                val prevHistory = cycleHistory.toMutableList()
-                prevHistory.add(CycleStartRecord(currentStart))
-                if (prevHistory.size > 24) {
-                    prevHistory.subList(0, prevHistory.size - 24).clear()
-                }
-                aapsLogger.debug(LTag.CORE, "Adding $currentStart to history, new size=${prevHistory.size}")
-                cycleHistory = prevHistory
+            aapsLogger.debug(LTag.CORE, "resetCycle() called: currentStart=$currentStart, newStart=$newStart")
+            if (shouldArchiveCurrentStart(currentStart, newStart)) {
+                appendHistoryEntry(currentStart)
             } else {
-                aapsLogger.debug(LTag.CORE, "Skipping history save because currentStart was 0L")
+                aapsLogger.debug(LTag.CORE, "Skipping history save because currentStart was 0L or same day as new start")
             }
-            cycleStartTimestamp = now
+            cycleStartTimestamp = newStart
             val savedHistory = cycleHistory
             aapsLogger.debug(LTag.CORE, "Cycle reset to day 1, history size: ${savedHistory.size}, cycleStartTimestamp now=$cycleStartTimestamp")
         }
 
         fun setCycleDay(day: Int) {
-            val clampedDay = day.coerceIn(1, 99)
+            val clampedDay = day.coerceIn(1, MAX_CYCLE_DAY)
             val todayMidnight = midnightOf(System.currentTimeMillis())
-            val newStart = todayMidnight - (clampedDay - 1) * 24L * 60 * 60 * 1000
+            val newStart = todayMidnight - (clampedDay - 1) * DAY_MS
             val currentStart = cycleStartTimestamp
             aapsLogger.debug(LTag.CORE, "setCycleDay: day=$clampedDay, todayMidnight=$todayMidnight, newStart=$newStart, currentStart=$currentStart")
-            if (currentStart > 0L && newStart != currentStart) {
-                val prevHistory = cycleHistory.toMutableList()
-                prevHistory.add(CycleStartRecord(currentStart))
-                if (prevHistory.size > 24) {
-                    prevHistory.subList(0, prevHistory.size - 24).clear()
-                }
-                cycleHistory = prevHistory
+            if (shouldArchiveCurrentStart(currentStart, newStart)) {
+                appendHistoryEntry(currentStart)
                 aapsLogger.debug(LTag.CORE, "Cycle history updated, size=${cycleHistory.size}")
             }
             cycleStartTimestamp = newStart
@@ -163,15 +156,11 @@ class CycleCounterService
         fun getAverageCycleLength(): Double {
             // Include gap from last history entry to current cycle start so one real cycle
             // length is measured rather than defaulting to 28 days.
-            val history = cycleHistory
-            val currentStart = cycleStartTimestamp
-            val allStarts = history.map { it.timestamp }.toMutableList()
-            if (currentStart > 0L) allStarts.add(currentStart)
-            allStarts.sort()
+            val allStarts = allKnownCycleStarts()
             if (allStarts.size < 2) return 28.0
             var totalDays = 0L
             for (i in 1 until allStarts.size) {
-                totalDays += (allStarts[i] - allStarts[i - 1]) / (1000L * 60 * 60 * 24)
+                totalDays += (allStarts[i] - allStarts[i - 1]) / DAY_MS
             }
             return totalDays.toDouble() / (allStarts.size - 1)
         }
@@ -187,15 +176,12 @@ class CycleCounterService
         fun getPredictedCycleDayForDate(dateTimestamp: Long): Int {
             val start = cycleStartTimestamp
             if (start == 0L) return 0
-            val startMidnight = midnightOf(start)
-            val dateMidnight = midnightOf(dateTimestamp)
-            val diffMs = dateMidnight - startMidnight
-            if (diffMs < 0) return 0
-            val diffDays = (diffMs / (1000L * 60 * 60 * 24)).toInt() + 1
+            val diffDays = getCycleDayForDate(start, dateTimestamp)
+            if (diffDays == 0) return 0
             val avgLength = getAverageCycleLength()
             if (avgLength <= 0) return 1
             val dayInCycle = ((diffDays - 1) % avgLength.toInt().coerceAtLeast(1)) + 1
-            return dayInCycle.coerceIn(1, 99)
+            return dayInCycle.coerceIn(1, MAX_CYCLE_DAY)
         }
 
         fun getPhaseForDay(day: Int): CyclePhase? {
@@ -210,8 +196,8 @@ class CycleCounterService
 
         fun getHistoricalCycleDays(): Map<Long, Int> {
             val result = mutableMapOf<Long, Int>()
-            val history = cycleHistory
-            val currentStart = cycleStartTimestamp
+            val history = allKnownHistoricalStarts()
+            val currentStart = normalizeStoredTimestamp(cycleStartTimestamp)
             if (history.isEmpty() && currentStart == 0L) return result
 
             val avgLength = getAverageCycleLength()
@@ -224,34 +210,75 @@ class CycleCounterService
             }
 
             for (i in recentHistory.indices) {
-                val cycleStart = recentHistory[i].timestamp
+                val cycleStart = recentHistory[i]
                 val cycleLength =
                     if (i < recentHistory.size - 1) {
-                        (recentHistory[i + 1].timestamp - cycleStart) / (1000L * 60 * 60 * 24)
+                        (recentHistory[i + 1] - cycleStart) / DAY_MS
                     } else if (currentStart > 0L && currentStart > cycleStart) {
                         // Use actual gap to current cycle start instead of default avg
-                        (currentStart - cycleStart) / (1000L * 60 * 60 * 24)
+                        (currentStart - cycleStart) / DAY_MS
                     } else {
                         avgLength.toLong()
                     }
-                val startDay = midnightOf(cycleStart)
+                val startDay = cycleStart
                 for (dayOffset in 0 until cycleLength) {
-                    result[startDay + dayOffset * 24L * 60 * 60 * 1000] = (dayOffset.toInt() + 1).coerceIn(1, 99)
+                    result[startDay + dayOffset * DAY_MS] = (dayOffset.toInt() + 1).coerceIn(1, MAX_CYCLE_DAY)
                 }
             }
 
             // Include current active cycle so its TDD data appears in statistics
             if (currentStart > 0L) {
-                val startDay = midnightOf(currentStart)
+                val startDay = currentStart
                 val todayStart = midnightOf(System.currentTimeMillis())
-                val daysInCycle = ((todayStart - startDay) / (1000L * 60 * 60 * 24)).toInt() + 1
+                val daysInCycle = ((todayStart - startDay) / DAY_MS).toInt() + 1
                 for (dayOffset in 0 until daysInCycle) {
-                    result[startDay + dayOffset * 24L * 60 * 60 * 1000] = (dayOffset.toInt() + 1).coerceIn(1, 99)
+                    result[startDay + dayOffset * DAY_MS] = (dayOffset.toInt() + 1).coerceIn(1, MAX_CYCLE_DAY)
                 }
             }
 
             return result
         }
+
+        private fun getCycleDayForDate(
+            cycleStart: Long,
+            dateTimestamp: Long,
+        ): Int {
+            val startMidnight = midnightOf(cycleStart)
+            val dateMidnight = midnightOf(dateTimestamp)
+            val diffMs = dateMidnight - startMidnight
+            if (diffMs < 0) return 0
+            val diffDays = (diffMs / DAY_MS).toInt() + 1
+            return diffDays.coerceIn(0, MAX_CYCLE_DAY)
+        }
+
+        private fun appendHistoryEntry(timestamp: Long) {
+            val normalizedTimestamp = normalizeStoredTimestamp(timestamp)
+            if (normalizedTimestamp == 0L) return
+            val prevHistory = allKnownHistoricalStarts().toMutableList()
+            if (prevHistory.lastOrNull() == normalizedTimestamp) return
+            prevHistory.add(normalizedTimestamp)
+            if (prevHistory.size > MAX_HISTORY_ENTRIES) {
+                prevHistory.subList(0, prevHistory.size - MAX_HISTORY_ENTRIES).clear()
+            }
+            cycleHistory = prevHistory.map(::CycleStartRecord)
+            aapsLogger.debug(LTag.CORE, "Adding $normalizedTimestamp to history, new size=${prevHistory.size}")
+        }
+
+        private fun shouldArchiveCurrentStart(
+            currentStart: Long,
+            newStart: Long,
+        ): Boolean = currentStart > 0L && normalizeStoredTimestamp(currentStart) != normalizeStoredTimestamp(newStart)
+
+        private fun allKnownHistoricalStarts(): List<Long> = cycleHistory.map { normalizeStoredTimestamp(it.timestamp) }.filter { it > 0L }.distinct().sorted()
+
+        private fun allKnownCycleStarts(): List<Long> {
+            val starts = allKnownHistoricalStarts().toMutableList()
+            val currentStart = normalizeStoredTimestamp(cycleStartTimestamp)
+            if (currentStart > 0L) starts.add(currentStart)
+            return starts.distinct().sorted()
+        }
+
+        private fun normalizeStoredTimestamp(timestamp: Long): Long = if (timestamp > 0L) midnightOf(timestamp) else 0L
 
         private fun midnightOf(timestamp: Long): Long {
             val cal = Calendar.getInstance()

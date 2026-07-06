@@ -1,10 +1,6 @@
 package app.aaps.plugins.periodcalendar.compose
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import app.aaps.core.interfaces.logging.AAPSLogger
-import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.plugins.periodcalendar.model.CyclePhase
 import app.aaps.plugins.periodcalendar.services.CycleCounterService
 import app.aaps.plugins.periodcalendar.services.CycleNotificationService
@@ -13,7 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class PeriodCalendarUiState(
@@ -28,7 +23,6 @@ data class PeriodCalendarUiState(
 class PeriodCalendarViewModel @Inject constructor(
     private val cycleCounterService: CycleCounterService,
     private val cycleNotificationService: CycleNotificationService,
-    private val aapsLogger: AAPSLogger,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PeriodCalendarUiState())
@@ -65,17 +59,17 @@ class PeriodCalendarViewModel @Inject constructor(
         loadState()
     }
 
-    fun savePhase(phase: CyclePhase, isNew: Boolean) {
+    fun savePhase(
+        phase: CyclePhase,
+        editIndex: Int?,
+    ) {
         val phases = cycleCounterService.phases.toMutableList()
-        if (isNew) {
-            phases.add(phase)
-            phases.sortBy { it.dayFrom }
+        if (editIndex != null && editIndex in phases.indices) {
+            phases[editIndex] = phase
         } else {
-            val idx = phases.indexOfFirst { it.dayFrom == phase.dayFrom && it.label == phase.label }
-            if (idx >= 0) {
-                phases[idx] = phase
-            }
+            phases.add(phase)
         }
+        phases.sortBy { it.dayFrom }
         cycleCounterService.phases = phases
         loadState()
     }

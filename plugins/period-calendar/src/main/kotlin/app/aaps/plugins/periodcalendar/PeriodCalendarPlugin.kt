@@ -33,4 +33,10 @@ class PeriodCalendarPlugin
         PeriodCalendar {
 
     override fun getCycleDayText(): String = cycleCounterService.getFormattedDisplay()
+
+    override fun getCurrentCycleDay(): Int = cycleCounterService.getCurrentCycleDay()
+
+    override fun getCurrentPhaseLabel(): String? = cycleCounterService.getCurrentPhase()?.label
+
+    override fun getPhaseLabels(): List<String> = cycleCounterService.phases.map { it.label }
 }

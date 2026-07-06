@@ -98,7 +98,7 @@ fun PeriodCalendarScreen(
     onResetCycle: () -> Unit,
     onSetCycleDay: (Int) -> Unit,
     onClearHistory: () -> Unit,
-    onSavePhase: (CyclePhase, Boolean) -> Unit,
+    onSavePhase: (CyclePhase, Int?) -> Unit,
     onDeletePhase: (Int) -> Unit,
     onToggleNotifyCycleStart: (Boolean) -> Unit,
     onToggleNotifyPhaseChange: (Boolean) -> Unit,
@@ -189,8 +189,8 @@ fun PeriodCalendarScreen(
         PhaseConfigDialog(
             phase = phaseToEdit,
             onDismiss = { showPhaseDialog = false },
-            onSave = { phase, isNew ->
-                onSavePhase(phase, isNew)
+            onSave = { phase ->
+                onSavePhase(phase, editingPhaseIndex.takeIf { it >= 0 })
                 showPhaseDialog = false
             }
         )
@@ -439,7 +439,7 @@ fun SetDayDialog(
 fun PhaseConfigDialog(
     phase: CyclePhase?,
     onDismiss: () -> Unit,
-    onSave: (CyclePhase, Boolean) -> Unit
+    onSave: (CyclePhase) -> Unit
 ) {
     var label by remember { mutableStateOf(phase?.label ?: "") }
     var dayFrom by remember { mutableStateOf(phase?.dayFrom?.toString() ?: "") }
@@ -512,7 +512,7 @@ fun PhaseConfigDialog(
                     val clampedFrom = from.coerceIn(1, 99)
                     val clampedTo = to.coerceIn(clampedFrom, 99)
                     if (label.isNotBlank()) {
-                        onSave(CyclePhase(clampedFrom, clampedTo, label, colorHex), phase == null)
+                        onSave(CyclePhase(clampedFrom, clampedTo, label, colorHex))
                     }
                 }
             ) {
