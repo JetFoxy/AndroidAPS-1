@@ -11,10 +11,25 @@ class TriggerCycleDay(injector: HasAndroidInjector) : Trigger(injector) {
 
     var day = mutableStateOf(1)
 
+    // Tracks edge: fire once when the target cycle day is first observed.
+    // Null = not yet fired; after firing holds the day number we fired for.
+    // In-memory only — at most one duplicate fire after app restart is acceptable.
+    private var firedForDay: Int? = null
+
     override suspend fun shouldRun(): Boolean {
         val periodCalendarPlugin = periodCalendarPlugin() ?: return false
         val currentDay = periodCalendarPlugin.getCurrentCycleDay()
-        return currentDay > 0 && currentDay == day.value
+
+        if (currentDay <= 0 || currentDay != day.value) {
+            // Left the target day — re-arm so next entry fires again.
+            if (firedForDay == day.value) firedForDay = null
+            return false
+        }
+
+        // In the target day: fire only on the first observation (edge).
+        if (firedForDay == day.value) return false
+        firedForDay = day.value
+        return true
     }
 
     override fun dataJSON(): JSONObject = JSONObject().put("day", day.value)

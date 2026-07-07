@@ -17,9 +17,25 @@ class TriggerCyclePhase(injector: HasAndroidInjector) : Trigger(injector) {
             return periodCalendarPlugin?.getPhaseLabels()?.takeIf { it.isNotEmpty() } ?: listOf("ME", "FO", "FE", "OV", "L1", "L2")
         }
 
+    // Edge-detection: fire once per phase entry, not on every processActions() tick.
+    // Null = armed (not yet fired for current phase); non-null = already fired for that phase label.
+    // In-memory only — after restart at most one duplicate fire is acceptable.
+    private var firedForPhase: String? = null
+
     override suspend fun shouldRun(): Boolean {
         val periodCalendarPlugin = periodCalendarPlugin() ?: return false
-        return periodCalendarPlugin.getCurrentPhaseLabel() == phaseLabel.value
+        val currentPhase = periodCalendarPlugin.getCurrentPhaseLabel()
+
+        // Left the target phase: re-arm so the next entry fires again.
+        if (currentPhase != phaseLabel.value) {
+            if (firedForPhase == phaseLabel.value) firedForPhase = null
+            return false
+        }
+
+        // In the target phase: fire only on the first observation (edge).
+        if (firedForPhase == phaseLabel.value) return false
+        firedForPhase = phaseLabel.value
+        return true
     }
 
     override fun dataJSON(): JSONObject = JSONObject().put("phaseLabel", phaseLabel.value)
