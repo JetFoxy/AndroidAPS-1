@@ -174,6 +174,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Volatile private var manualDisconnect = false
     @Volatile private var doNotReconnect = false
     @Volatile private var connectionFinished = false
+    @Volatile private var stopConnectionRequested = false
 
     private var connectionId = 0
 
@@ -1558,6 +1559,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         lastDisconnect = SystemClock.uptimeMillis()
         manualDisconnect = !isReconnect
+        if (manualDisconnect) {
+            // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
+            // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
+            synchronized(timerLock) {
+                unreachableTimerTask?.cancel()
+                unreachableTimerTask = null
+            }
+        }
         apexBluetooth.disconnect()
         if (isReconnect)
             apexBluetooth.connect()
@@ -1605,8 +1614,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             onVersion(version)
 
             if (!syncDateTime("BLE-onConnect")) {
-                aapsLogger.error(LTag.PUMPCOMM, "SyncDateTime failed for pump ${apexDeviceInfo.serialNumber}")
-                return disconnect(isReconnect = true, force = true)
+                // Pump may need time to wake from sleep after suspend — retry once
+                aapsLogger.warn(LTag.PUMPCOMM, "SyncDateTime attempt 1 failed, retrying in 2s...")
+                SystemClock.sleep(2000)
+                if (!syncDateTime("BLE-onConnect-retry")) {
+                    aapsLogger.error(LTag.PUMPCOMM, "SyncDateTime failed for pump ${apexDeviceInfo.serialNumber}")
+                    return disconnect(isReconnect = true, force = true)
+                }
             }
 
             if (apexDeviceInfo.serialNumber != preferences.get(ApexStringKey.LastConnectedSerialNumber)) {
@@ -1704,8 +1718,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private fun spawnLoop() {
         if (isDisconnectLoopRunning) return
         isDisconnectLoopRunning = true
+        stopConnectionRequested = false
         Thread {
-            while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect) {
+            while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
                 if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
                     // If last connection attempt failed quickly (< 1s), back off to avoid
                     // flooding Android BLE stack with rapid failing GATT connections.
@@ -1729,6 +1744,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
             isDisconnectLoopRunning = false
         }.start()
+    }
+
+    fun stopConnectionLoop() {
+        aapsLogger.debug(LTag.PUMPCOMM, "stopConnectionLoop requested")
+        stopConnectionRequested = true
     }
 
     override fun onDisconnect() {

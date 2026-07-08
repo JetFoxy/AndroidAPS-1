@@ -215,6 +215,7 @@ class ApexPumpPlugin @Inject constructor(
     }
     override fun stopConnecting() {
         aapsLogger.debug(LTag.PUMP, "Triggered stopConnecting")
+        service?.stopConnectionLoop()
     }
 
     override fun updateExtendedJsonStatus(extendedStatus: JSONObject) {
