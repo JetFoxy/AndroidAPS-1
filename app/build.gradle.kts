@@ -210,6 +210,7 @@ dependencies {
         ":pump:medtrum",
         ":pump:equil",
         ":pump:equil-emulator",
+        ":pump:lumipod",
         ":pump:insight",
         ":pump:medtronic",
         ":pump:common",
