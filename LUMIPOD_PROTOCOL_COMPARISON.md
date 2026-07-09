@@ -758,7 +758,66 @@ AAPS → setGlucose() → pump internal algorithm → basal
 
 ---
 
-## 17. Summary
+## 17. Reverse-Engineering Findings (Native `libblecomm-lib.so`)
+
+### Q1: Is pre-pair `getDeviceInfo()` valid in the native protocol?
+
+**Answer: NO.**
+
+Native `PumpController::handleCommand()` uses a jump table for port `0`. The only accepted `(cmd, subcmd)` combinations are:
+- `(5, 0)` — delivery command
+- `(6, 2)` — history command
+- `(6, 3)` — unknown / internal
+
+`cmd=2` (`getDeviceInfo`) returns `w1=0` (false) — it is explicitly rejected. String/byte searches for `getDeviceInfo`, `deviceInfo`, `0E0E`, `0D0D` in the native `.so` returned no matches, confirming no non-standard dispatch path exists.
+
+**Verdict:** `getDeviceInfo()` is **not a valid pre-pair command** in the native protocol. It must be sent **after** successful pairing, when the security context is established.
+
+---
+
+### Q2: Exact native `pair()` command construction vs. AAPS `CmdPair.kt`
+
+#### Native `PumpSecurityController::pair()` — Stateful 3-Stage Protocol
+
+| Stage | Method | Action | Data |
+|-------|--------|--------|------|
+| **1** | `sendPairCommand()` | `setStage(1)` → `Ble::send(port=0xd, subcmd=7/8, **null payload**)` | Empty |
+| **2** | `handleCommand(port=0xd)` | Validate bytes `0x20-0x3f` non-zero → `setStage(2)` → `Ble::send(port=0xe, subcmd=7/8, **1-byte payload**)` | Ack |
+| **3** | `sendBondCommand()` | `setStage(3)` → `Ble::send(port=0xf, subcmd=9, **null payload**)` | Empty |
+| **Done** | `handleCommand(port=0:f)` | `setStage(4)` → `onReceive(port=6, success=true)` | — |
+
+**Key native behavior:**
+- **First packet is EMPTY** — native sends an empty request on port `0xd` and expects the **pump to generate and return** the pair data in the response.
+- Port `0xe` handler (state==4): calls `vtable+0x40` (getPairDataLength) → `memcpy` from `data+0x20` → `vtable+0x48` (verifyPairData) → `memcpy` from `data+len-0x20` → stores at `this+0x70` and `this+0x88`.
+- The pump **provides** the password/key; the app validates and stores it.
+
+#### AAPS `CmdPair.kt` — 2-Stage Discrete Protocol
+
+| Stage | Action | Data |
+|-------|--------|------|
+| **1** | `responseCmd(equilCmdModel, "0D0D0000")` | App encrypts `equilPassword + randomPassword` with SN-derived key, prepends 4-byte `0D0D0000` prefix (discarded by `EquilPacketCodec.parseModel()`) |
+| **2** | `responseCmd(equilCmdModel, "0E0E" + runCode)` | App sends confirmation on port `0E0E` |
+
+**Key AAPS behavior:**
+- **First packet contains ENCRYPTED PAYLOAD** — the app generates the password (`randomPassword`), encrypts it, and sends it TO the pump.
+- The pump decrypts, verifies, and responds with `pwd1` (device ID) and `pwd2` (password), encrypted with `randomPassword`.
+- The `0D0D0000` prefix is a manual AAPS artifact; `EquilPacketCodec.parseModel()` explicitly **discards the first 4 payload bytes**.
+
+#### Structural Incompatibility
+
+| Aspect | Native | AAPS |
+|--------|--------|------|
+| **Pairing direction** | Pump → App (pump generates key) | App → Pump (app generates key) |
+| **First packet** | Empty request on `0xd` | Encrypted payload on `0D0D0000` |
+| **Stages** | 3 (0xd → 0xe → 0:f) | 2 (0D0D0000 → 0E0E) |
+| **State machine** | `setStage(1→2→3→4)` via vtable+8 | Manual Kotlin state tracking |
+| **Port semantics** | `0xd`=pair request, `0xe`=pair confirm, `0:f`=bond | `0D0D0000`=encrypted pair payload, `0E0E`=runCode confirmation |
+
+**Verdict:** The native and AAPS pairing protocols are **structurally incompatible at the pairing layer**. They use opposite data flow directions (pump-generates vs. app-generates) and different stage sequences. AAPS does not emulate the native state machine; it implements a simplified discrete handshake that achieves the same outcome (exchanging device ID and password) through a different message sequence.
+
+---
+
+## 18. Summary
 
 Lumipod (the APK) and Equil (the AAPS driver) use the **identical MicroTech MD BLE protocol** but with different implementation approaches:
 
@@ -773,3 +832,338 @@ Key findings for anyone working with this protocol:
 3. Payload layer uses AES-256-GCM encryption (key = SHA256("Equil")[:16] + SHA256(password)[:16])
 4. Command addressing uses a port+opcode model (port=4 for delivery)
 5. Insulin encoding: basal = step × 0.00625 U/h, bolus = step × 0.05 U
+
+---
+
+## 19. Native Pairing Flow & Post-Pair `getDeviceInfo()` — Agent Reference
+
+> **For AI agents implementing `pump/lumipod`:** This section contains machine-readable specs, pseudocode, and exact cross-references. Read §19.1–19.3 for specs, §19.4 for Equil reuse patterns, §19.5 for the implementation checklist.
+>
+> **Source of truth:** `libblecomm-lib.so` (ARM64, `.data.rel.ro` vtable at `0xaee90`). RE done with `radare2` + `objdump`. All offsets verified against decompiled Lumipod APK (`PumpPairFragment.java`, `PumpDeviceInfoEntity.java`).
+
+---
+
+### 19.1 Consolidated Constants & Magic Numbers
+
+| Symbol | Hex | Dec | Usage |
+|--------|-----|-----|-------|
+| `PORT_PAIR_REQUEST` | `0x0D` | 13 | Stage 1: app→pump empty request |
+| `PORT_PAIR_RESPONSE` | `0x0E` | 14 | Stage 2: app→pump ack after receiving pair data |
+| `PORT_BOND` | `0x0F` | 15 | Stage 3: bond request |
+| `PORT_DELIVERY` | `0x04` | 4 | Normal command traffic (§7) |
+| `PORT_DEVICE_INFO` | `0x00` | 0 | `getDeviceInfo()` dispatch |
+| `SUBCMD_PAIR` | `0x07` or `0x08` | 7/8 | Pair subcmd (native uses 7/8 interchangeably) |
+| `SUBCMD_BOND` | `0x09` | 9 | Bond subcmd |
+| `OPCODE_GET_DEVICE_INFO` | `0x02` | 2 | `cmd` field in `handleCommand` jump table |
+| `RETURN_OK_DEVICE_INFO` | `0x1000` | 4096 | Success return code |
+| `PAIR_DATA_LENGTH` | `0x20` | 32 | Bytes for both deviceId and password |
+| `MIN_DEVICE_INFO_LEN` | `0x14` | 20 | `getDeviceInfo` response must be > 19 bytes |
+| `OFFSET_DEVICE_ID` | `0x20` | 32 | deviceId copy start in stage-2 response |
+| `OFFSET_PASSWORD` | `len - 0x20` | — | password copy start (last 32 bytes) |
+| `AES_KEY_LEN` | `0x20` | 32 | `SHA256("Equil")[:16] + SHA256(password)[:16]` |
+| `AES_GCM_TAG_LEN` | `0x10` | 16 | Auth tag appended to ciphertext |
+| `AES_GCM_IV_LEN` | `0x0C` | 12 | IV length |
+
+**BLE packet framing:** See `EquilPacketCodec.kt` lines 14-90. Format is identical for Lumipod and Equil.
+
+---
+
+### 19.2 Pairing State Machine — Byte-Exact Specification
+
+#### 19.2.1 Overview
+
+The native protocol is **pump-driven**: the pump generates the 32-byte deviceId and 32-byte password. The app only validates length and stores them. This is **structurally incompatible** with AAPS `CmdPair.kt` which is **app-driven** (app generates `randomPassword`, encrypts it, and sends it to the pump).
+
+**State transitions:**
+```
+IDLE → sendPairCommand()     → STATE_PAIR_SENT     (1)
+     ← handleCommand(port=0x0D) → STATE_PAIR_RCVD   (2)
+     → sendBondCommand()      → STATE_BOND_SENT    (3)
+     ← handleCommand(port=0x0F) → STATE_BONDED      (4)  ← security context active
+```
+
+#### 19.2.2 Stage 1 — Empty Pair Request
+
+**App → Pump BLE write (handle 0x000D / FF32):**
+```
+Byte layout (16-byte BLE packet, encrypted payload inside):
+[00 00] [10] [00] [00] [CRC8] [payload 10 bytes...]
+```
+
+**Encrypted payload format (after AES-GCM decryption by pump):**
+```
+Offset  Size  Field
+0x00    2     port    = 0x0D0D  (little-endian port number)
+0x02    4     tag     = 16-byte auth tag (only 4 bytes shown in first packet)
+0x06    12    iv      = AES-GCM IV
+0x12    N     ciphertext = encrypted inner packet
+```
+
+**Inner packet (plaintext before encryption):**
+```
+Offset  Size  Field
+0x00    1     port    = 0x0D
+0x01    1     subcmd  = 0x07 or 0x08
+0x02    N     data    = EMPTY (0 bytes)
+```
+
+**Native behavior:** `sendPairCommand()` calls `setStage(1)` then `Ble::send(port=0xd, subcmd=7/8, null)`.
+
+**Reference implementation:** See `CmdPair.kt` lines 36-58 for how `EquilPacketCodec.buildPackets()` constructs the outer BLE packet. The difference is that Lumipod stage 1 has **zero-length inner data**, while Equil `CmdPair` sends `equilPassword + randomPassword` (64 bytes).
+
+#### 19.2.3 Stage 2 — Copy Pair Data
+
+**Pump → App notification (handle 0x000E / FF31 or FF32 response):**
+
+The pump replies with a response whose **encrypted inner payload** must be **≥ 64 bytes** (to contain both 32-byte deviceId at offset `0x20` and 32-byte password at `len-0x20`).
+
+**Validation logic (from `handleCommand` disassembly at `0x65058`):**
+```kotlin
+fun handlePairResponse(encryptedData: ByteArray): Boolean {
+    val plaintext = aesDecrypt(encryptedData)  // inner packet plaintext
+    // Native check: bytes 0x20..0x3F must be non-zero
+    for (i in 0x20 until 0x40) {
+        if (plaintext[i] == 0x00.toByte()) return false
+    }
+    // Copy deviceId (32 bytes from offset 0x20)
+    val deviceId = plaintext.copyOfRange(0x20, 0x20 + 32)
+    // Copy password (last 32 bytes of response)
+    val password = plaintext.copyOfRange(plaintext.size - 32, plaintext.size)
+    store(deviceId, password)   // persist for AES key derivation
+    return true
+}
+```
+
+**App → Pump ACK (port `0x0E`):**
+After successful validation, the app sends a 1-byte ack on port `0x0e`, subcmd `7/8`.
+Native: `Ble::send(port=0xe, subcmd=7/8, 1-byte payload)`.
+
+**Reference implementation:** See `CmdPair.kt` lines 113-138 for decryption pattern, but note the **direction is reversed**: Equil decrypts app-generated data, Lumipod decrypts pump-generated data.
+
+#### 19.2.4 Stage 3 — Bond Request
+
+**App → Pump (port `0x0F`):**
+```
+port = 0x0F, subcmd = 0x09, data = EMPTY
+```
+
+**Pump → App (port `0x06`):**
+Pump replies with `port=6, subcmd=?` (exact subcmd not fully decoded, but `handleCommand` jumps to `setStage(4)` and calls `onReceive(port=6, success=true)`).
+
+---
+
+### 19.3 Post-Pair `getDeviceInfo()` — Byte-Exact Response Layout
+
+#### 19.3.1 Request Construction
+
+**Dispatch:** `PumpController::getDeviceInfo()` at `0x00063570`.
+
+```
+port    = 0x00
+cmd     = 0x02    (GET_DEVICE_INFO)
+subcmd  = 0x00
+data    = EMPTY
+```
+
+**Kotlin pseudocode:**
+```kotlin
+fun buildGetDeviceInfoRequest(): ByteArray {
+    val inner = byteArrayOf(0x00, 0x02)  // port=0, cmd=2
+    return aesEncrypt(inner)             // encrypt with current session key
+}
+```
+
+**Reference:** See `CmdDevicesOldGet.kt` lines 29-50 for request structure, but note Lumipod uses `port=0, cmd=2` rather than `port=0x0E0E`.
+
+#### 19.3.2 Response Parsing
+
+**Native parser:** `PumpParser_getDeviceInfo` at `0x0005d358`.
+
+The decrypted response (inner payload) is parsed by `PumpDeviceParser` (vtable `0xafa38`). The parser constructs a C++ struct, then the JNI wrapper maps fields to Java via `SetIntField` / `SetObjectField`.
+
+**Response byte layout (decrypted inner payload):**
+```
+Offset  Size  Type     Field            Setter            App Usage
+─────────────────────────────────────────────────────────────────────
+0x00    17    SSO      sn               _setSn()          No-op
+0x11    1     byte     (padding/unknown)
+0x18    1     byte     deviceType       _setDeviceType()  No-op
+0x19    1     byte     endian / model   _setEndian()      No-op
+0x1a    2     —        (padding)
+0x1c    4     int LE   capacity         _setCapacity()    ✅ USED
+0x20    17    SSO      edition          _setEdition()     ✅ USED
+0x31    7     —        (padding/unknown)
+0x38    4     int LE   (unknown field)  —                 —
+─────────────────────────────────────────────────────────────────────
+Total minimum: > 19 bytes (native checks cmp w22, 0x13)
+Typical size:   ~60 bytes
+```
+
+**SSO String decoding (for `sn` at 0x00 and `edition` at 0x20):**
+```kotlin
+fun parseSsoString(data: ByteArray, baseOffset: Int): String {
+    val flag = data[baseOffset].toInt()
+    return if ((flag and 0x01) == 0) {
+        // Inline string: data follows immediately after flag byte
+        val len = data[baseOffset + 1].toInt()  // or scan for null terminator
+        String(data, baseOffset + 1, len, Charsets.UTF_8)
+    } else {
+        // Heap pointer: read 64-bit pointer at baseOffset + 0x10
+        // (Only relevant in native C++; in Kotlin reimplementation,
+        //  the server sends the string inline)
+        val ptrOffset = baseOffset + 0x10
+        val len = data[ptrOffset + 1].toInt()
+        String(data, ptrOffset + 1, len, Charsets.UTF_8)
+    }
+}
+```
+
+**Fields to implement:**
+- `capacity` (LE int at `0x1c`): insulin reservoir capacity in units. Displayed by app.
+- `edition` (SSO string at `0x20`): firmware version string. Passed to `UtilHelper.pumpVersion()`.
+
+**Fields to ignore:**
+- `sn`, `deviceType`, `model`, `endian` — setters are no-ops in `PumpDeviceInfoEntity`.
+
+---
+
+### 19.4 Equil Driver Reuse Patterns
+
+A `pump/lumipod` driver can reuse the following Equil components **without modification** because the BLE framing and AES layer are identical:
+
+| Component | File Path | Lines | Reuse Notes |
+|-----------|-----------|-------|-------------|
+| **Packet framing** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/manager/EquilPacketCodec.kt` | 14-90 | `buildPackets()`, `parseModel()`, `validatePacket()` are 100% compatible. Only `port` string changes. |
+| **AES-GCM encryption** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/manager/AESUtil.kt` | 11-67 | `aesEncrypt()`, `decrypt()`, `getEquilPassWord()` are identical. Lumipod uses same key derivation. |
+| **CRC-8 Maxim** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/manager/Crc.kt` | — | Identical algorithm. |
+| **BLE transport** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/ble/EquilBleTransportImpl.kt` | — | Service UUID `0000F000-...` and char `0000F001-...` are identical. Can be cloned and renamed. |
+| **Command base class** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/manager/command/BaseCmd.kt` | 16-85 | `responseCmd()`, `decodeModel()`, `checkData()` pattern is reusable. New commands extend `BaseCmd`. |
+| **Preferences keys** | `pump/equil/src/main/kotlin/app/aaps/pump/equil/keys/EquilStringKey.kt` | — | Pattern for storing `deviceId` and `password` in `EncryptedSharedPreferences`. |
+
+**Must NOT reuse (structurally different):**
+- `CmdPair.kt` — implements app-driven 2-stage pairing. Lumipod needs pump-driven 3-stage.
+- `CmdDevicesOldGet.kt` — uses `port=0x0E0E` and a custom 14-byte raw packet layout. Lumipod needs `port=0, cmd=2`.
+
+---
+
+### 19.5 Implementation Checklist for `pump/lumipod`
+
+This checklist is designed for parallel agent execution. Each task is atomic and produces a verifiable deliverable.
+
+#### Phase A — Infrastructure (no pump required)
+- [ ] **A1:** Create `pump/lumipod/` module skeleton (build.gradle, AndroidManifest, di/ module).
+- [ ] **A2:** Copy `EquilPacketCodec.kt` → `LumipodPacketCodec.kt` (rename only, verify tests pass).
+- [ ] **A3:** Copy `AESUtil.kt` → `LumipodAESUtil.kt` (rename only, verify AES tests pass).
+- [ ] **A4:** Copy `EquilBleTransportImpl.kt` → `LumipodBleTransport.kt` (change UUID scan filters to include `0000181F` and `0000FFE0`).
+- [ ] **A5:** Create `LumipodSecurityController` class with 32-byte `deviceId` and `password` fields, and `pairingState: Int` (1..4).
+
+#### Phase B — Pairing (requires physical pump)
+- [ ] **B1:** Implement `LumipodPairingCommand` extending `BaseCmd`:
+  - `stage == 1`: send empty request on `port=0x0D`, `subcmd=7/8`.
+  - `stage == 2`: decrypt response, validate bytes `0x20..0x3F` non-zero, extract `deviceId` and `password`, send 1-byte ack on `port=0x0E`.
+  - `stage == 3`: send empty request on `port=0x0F`, `subcmd=9`.
+  - `stage == 4`: set `pairingState = 4`, persist credentials.
+- [ ] **B2:** Wire pairing UI (Compose screen with "Scan → Pair → Bond" steps).
+- [ ] **B3:** Integration test: pair with real pump, verify `pairingState == 4` and credentials persisted.
+
+#### Phase C — Post-Pair Commands
+- [ ] **C1:** Implement `LumipodGetDeviceInfoCommand`:
+  - Send `port=0, cmd=2, subcmd=0` (empty data).
+  - Parse response: extract `capacity` (LE int at `0x1c`), `edition` (SSO string at `0x20`).
+  - Return `LumipodDeviceInfo(capacity, edition)`.
+- [ ] **C2:** Implement basal profile commands (reuse Equil `CmdBasalSet.kt` pattern, but with Lumipod ports).
+- [ ] **C3:** Implement temp basal / bolus / history commands (reuse Equil patterns where ports match §7).
+
+#### Phase D — Validation
+- [ ] **D1:** Unit test: mock BLE layer, simulate 3-stage pairing with fake pump responses.
+- [ ] **D2:** Unit test: mock `getDeviceInfo` response bytes, verify parser extracts correct `capacity` and `edition`.
+- [ ] **D3:** End-to-end test: pair with pump, call `getDeviceInfo()`, compare capacity and edition with Lumipod official app.
+
+---
+
+### 19.6 Pseudocode Reference — Full Pairing + getDeviceInfo
+
+```kotlin
+// ─── LumipodSecurityController.kt ─────────────────────────────────
+class LumipodSecurityController {
+    var pairingState: Int = 0        // 0=IDLE, 1=SENT_PAIR, 2=RCVD_PAIR, 3=SENT_BOND, 4=BONDED
+    val deviceId  = ByteArray(32)    // this+0x70 in native
+    val password  = ByteArray(32)    // this+0x88 in native
+
+    fun isPaired(): Boolean = pairingState == 4
+
+    fun deriveAesKey(): ByteArray {
+        // Identical to AESUtil.getEquilPassWord(password)
+        val part1 = sha256("Equil").copyOfRange(0, 16)
+        val part2 = sha256(String(password)).copyOfRange(0, 16)
+        return part1 + part2
+    }
+}
+
+// ─── LumipodPairingCommand.kt ───────────────────────────────────────
+class LumipodPairingCommand(
+    private val security: LumipodSecurityController,
+    private val aesKey: ByteArray
+) : BaseCmd(...) {
+
+    override fun getEquilResponse(): EquilResponse? {
+        return when (security.pairingState) {
+            0 -> buildEmptyRequest(port = "0D0D", subcmd = 0x07)   // Stage 1
+            2 -> buildEmptyRequest(port = "0E0E", subcmd = 0x07)   // Stage 2 ack
+            3 -> buildEmptyRequest(port = "0F0F", subcmd = 0x09) // Stage 3 bond
+            else -> null
+        }
+    }
+
+    override fun decode(): EquilResponse? {
+        val model = decodeModel()
+        val plaintext = AESUtil.decrypt(model, aesKey)
+        when (security.pairingState) {
+            1 -> { // Stage 1 response
+                if (plaintext.size < 64) return null
+                if (plaintext.sliceArray(0x20..0x3F).all { it == 0x00.toByte() }) return null
+                security.deviceId  = plaintext.copyOfRange(0x20, 0x40)
+                security.password  = plaintext.copyOfRange(plaintext.size - 32, plaintext.size)
+                security.pairingState = 2
+            }
+            3 -> { // Stage 3 bond response
+                security.pairingState = 4
+                // Persist deviceId + password to EncryptedSharedPreferences
+            }
+        }
+        return null
+    }
+}
+
+// ─── LumipodGetDeviceInfoCommand.kt ────────────────────────────────
+class LumipodGetDeviceInfoCommand(aesKey: ByteArray) : BaseCmd(...) {
+
+    override fun getEquilResponse(): EquilResponse {
+        val inner = byteArrayOf(0x00, 0x02) // port=0, cmd=2
+        val encrypted = AESUtil.aesEncrypt(aesKey, inner)
+        return responseCmd(encrypted, "0000")  // port=0
+    }
+
+    override fun decode(): EquilResponse? {
+        val model = decodeModel()
+        val plaintext = AESUtil.decrypt(model, aesKey)
+        if (plaintext.size <= 19) return null
+        val capacity = ByteBuffer.wrap(plaintext, 0x1c, 4).order(LITTLE_ENDIAN).int
+        val edition  = parseSsoString(plaintext, 0x20)
+        return LumipodDeviceInfo(capacity = capacity, edition = edition)
+    }
+}
+```
+
+---
+
+### 19.7 Opcode Cross-Reference
+
+| Name | Code | § Location | Equil Equivalent |
+|------|------|------------|------------------|
+| `GET_DEVICE_INFO` | `4096` (`0x1000`) | §7, §17 Q1, §19.3 | `CmdDevicesOldGet.kt` (different port) |
+| `PAIR_REQUEST` | `port 0x0D` | §17 Q2, §19.2 | `CmdPair.kt` stage 1 (incompatible direction) |
+| `PAIR_RESPONSE` | `port 0x0E` | §17 Q2, §19.2 | `CmdPair.kt` stage 2 (incompatible direction) |
+| `BOND` | `port 0x0F` | §17 Q2, §19.2 | Not present in Equil |
+| `SET_BASAL_PROFILE` | `9218` (`0x2402`) | §7 | `CmdBasalSet.kt` |
+| `SET_TEMPORARY_PROFILE` | `5122` (`0x1402`) | §7 | `CmdTempBasalSet.kt` |
