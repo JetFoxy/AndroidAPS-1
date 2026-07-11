@@ -380,6 +380,7 @@ class OpenAPSViewModel(
     private fun RT.toRows(): List<KeyValueRow> = buildList {
         add(KeyValueRow("algorithm", algorithm.name))
         add(KeyValueRow("runningDynamicIsf", runningDynamicIsf.toString()))
+        add(KeyValueRow("runningAutoIsf", runningAutoIsf.toString()))
         timestamp?.let { add(KeyValueRow("timestamp", dateUtil.dateAndTimeString(it))) }
         add(KeyValueRow("temp", temp))
         bg?.let { add(KeyValueRow("bg", it.toString())) }
