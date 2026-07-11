@@ -7,8 +7,32 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.security.MessageDigest
 
 class LumipodPairingTest {
+
+    /** Non-zero validation-marker response, header/preamble content doesn't matter here. */
+    private fun acceptedValidationResponse(): ByteArray =
+        ByteArray(64) { idx -> if (idx in 0x20..0x3F) (idx + 1).toByte() else 0x00 }
+
+    private fun rejectedValidationResponse(): ByteArray = ByteArray(64) { 0x00 }
+
+    /** Header + deviceId(0x20) + password(last 32) — models a real, longer-than-64 response. */
+    private fun credentialsResponse(deviceIdFill: Int = 0xAA, passwordFill: Int = 0xBB): ByteArray {
+        val header = ByteArray(0x20) { 0xCC.toByte() }
+        val deviceId = ByteArray(32) { (it + deviceIdFill).toByte() }
+        val password = ByteArray(32) { (it + passwordFill).toByte() }
+        return header + deviceId + password
+    }
+
+    /** Drives a fresh pairing through stage 1 + accepted validation + ACK, ready for credentials. */
+    private fun pairingAwaitingCredentials(): LumipodPairing {
+        val pairing = LumipodPairing()
+        pairing.buildStage1Request()
+        pairing.handleValidationResponse(acceptedValidationResponse())
+        pairing.buildValidationAck()
+        return pairing
+    }
 
     @Test
     fun `initial stage should be INIT`() {
@@ -17,17 +41,37 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `buildStage1Request should return correct bytes`() {
+    fun `buildStage1Request should return 64-byte payload with MD5 hex prefix`() {
         val pairing = LumipodPairing()
         val request = pairing.buildStage1Request()
-        assertArrayEquals(byteArrayOf(0x0D, 0x07), request)
+        assertEquals(64, request.size)
+
+        val expectedHostIdHex = MessageDigest.getInstance("MD5")
+            .digest(LumipodPairing.DEFAULT_HOST_ID.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val actualHostIdHex = String(request.copyOfRange(0, 32), Charsets.US_ASCII)
+        assertEquals(expectedHostIdHex, actualHostIdHex)
     }
 
     @Test
-    fun `buildStage1Request should transition to AWAITING_STAGE2`() {
+    fun `buildStage1Request nonce should differ between instances`() {
+        val nonceA = LumipodPairing().buildStage1Request().copyOfRange(32, 64)
+        val nonceB = LumipodPairing().buildStage1Request().copyOfRange(32, 64)
+        assertFalse(nonceA.contentEquals(nonceB))
+    }
+
+    @Test
+    fun `buildStage1Request should retain nonce for response decrypt`() {
+        val pairing = LumipodPairing()
+        val request = pairing.buildStage1Request()
+        assertArrayEquals(request.copyOfRange(32, 64), pairing.stage1Nonce)
+    }
+
+    @Test
+    fun `buildStage1Request should transition to AWAITING_VALIDATION`() {
         val pairing = LumipodPairing()
         pairing.buildStage1Request()
-        assertEquals(LumipodPairing.Stage.AWAITING_STAGE2, pairing.currentStage)
+        assertEquals(LumipodPairing.Stage.AWAITING_VALIDATION, pairing.currentStage)
     }
 
     @Test
@@ -40,40 +84,70 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `handleStage2Response should reject data shorter than 64 bytes`() {
+    fun `handleValidationResponse should reject data shorter than 64 bytes`() {
         val pairing = LumipodPairing()
         pairing.buildStage1Request()
         org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
-            pairing.handleStage2Response(ByteArray(63) { 0x01 })
+            pairing.handleValidationResponse(ByteArray(63) { 0x01 })
         }
     }
 
     @Test
-    fun `handleStage2Response should reject all-zero deviceId bytes`() {
+    fun `handleValidationResponse should return false and transition to REJECTED on all-zero marker`() {
         val pairing = LumipodPairing()
         pairing.buildStage1Request()
-        // Bytes 0x20..0x3F all zero → pump rejected
-        val data = ByteArray(64) { 0x00 }
-        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
-            pairing.handleStage2Response(data)
+        val accepted = pairing.handleValidationResponse(rejectedValidationResponse())
+        assertFalse(accepted)
+        assertEquals(LumipodPairing.Stage.REJECTED, pairing.currentStage)
+        assertTrue(pairing.isRejected())
+    }
+
+    @Test
+    fun `handleValidationResponse should return true and transition to AWAITING_CREDENTIALS on accepted marker`() {
+        val pairing = LumipodPairing()
+        pairing.buildStage1Request()
+        val accepted = pairing.handleValidationResponse(acceptedValidationResponse())
+        assertTrue(accepted)
+        assertEquals(LumipodPairing.Stage.AWAITING_CREDENTIALS, pairing.currentStage)
+        assertFalse(pairing.isRejected())
+    }
+
+    @Test
+    fun `buildValidationAck should return single zero byte`() {
+        val pairing = LumipodPairing()
+        pairing.buildStage1Request()
+        pairing.handleValidationResponse(acceptedValidationResponse())
+        assertArrayEquals(byteArrayOf(0x00), pairing.buildValidationAck())
+    }
+
+    @Test
+    fun `buildValidationAck should throw when not in AWAITING_CREDENTIALS`() {
+        val pairing = LumipodPairing()
+        org.junit.jupiter.api.assertThrows<IllegalStateException> {
+            pairing.buildValidationAck()
         }
     }
 
     @Test
-    fun `handleStage2Response should accept valid 64-byte response`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-
-        val data = ByteArray(64) { idx ->
-            when (idx) {
-                in 0x20..0x3F -> (idx and 0xFF).toByte()  // non-zero deviceId
-                else -> 0x00
-            }
+    fun `handleCredentialsResponse should reject data shorter than 64 bytes`() {
+        val pairing = pairingAwaitingCredentials()
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            pairing.handleCredentialsResponse(ByteArray(63) { 0x01 })
         }
-        // Append 32-byte password at the end
-        val full = data + ByteArray(32) { (it + 1).toByte() }
+    }
 
-        pairing.handleStage2Response(full)
+    @Test
+    fun `handleCredentialsResponse should reject all-zero deviceId bytes`() {
+        val pairing = pairingAwaitingCredentials()
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            pairing.handleCredentialsResponse(ByteArray(64) { 0x00 })
+        }
+    }
+
+    @Test
+    fun `handleCredentialsResponse should accept valid response and transition to AWAITING_STAGE3`() {
+        val pairing = pairingAwaitingCredentials()
+        pairing.handleCredentialsResponse(credentialsResponse())
         assertEquals(LumipodPairing.Stage.AWAITING_STAGE3, pairing.currentStage)
         assertNotNull(pairing.deviceId)
         assertEquals(32, pairing.deviceId!!.size)
@@ -82,38 +156,27 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `handleStage2Response should extract deviceId at offset 0x20`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-
-        val deviceId = ByteArray(32) { (it + 0xAA).toByte() }
-        val password = ByteArray(32) { (it + 0xBB).toByte() }
-        val data = ByteArray(0x20) + deviceId + password
-
-        pairing.handleStage2Response(data)
-        assertArrayEquals(deviceId, pairing.deviceId)
+    fun `handleCredentialsResponse should extract deviceId from offset 0x20`() {
+        val pairing = pairingAwaitingCredentials()
+        val data = credentialsResponse(deviceIdFill = 0xAA, passwordFill = 0xBB)
+        pairing.handleCredentialsResponse(data)
+        val expectedDeviceId = ByteArray(32) { (it + 0xAA).toByte() }
+        assertArrayEquals(expectedDeviceId, pairing.deviceId)
     }
 
     @Test
-    fun `handleStage2Response should extract password from last 32 bytes`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-
-        val deviceId = ByteArray(32) { 0x01 }
-        val password = ByteArray(32) { 0x02 }
-        val data = ByteArray(0x20) + deviceId + password
-
-        pairing.handleStage2Response(data)
-        assertArrayEquals(password, pairing.password)
+    fun `handleCredentialsResponse should extract password from last 32 bytes`() {
+        val pairing = pairingAwaitingCredentials()
+        val data = credentialsResponse(deviceIdFill = 0x01, passwordFill = 0x02)
+        pairing.handleCredentialsResponse(data)
+        val expectedPassword = ByteArray(32) { (it + 0x02).toByte() }
+        assertArrayEquals(expectedPassword, pairing.password)
     }
 
     @Test
     fun `buildStage3Request should return correct bytes`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-        val deviceId = ByteArray(32) { 0x01 }
-        val password = ByteArray(32) { 0x02 }
-        pairing.handleStage2Response(ByteArray(0x20) + deviceId + password)
+        val pairing = pairingAwaitingCredentials()
+        pairing.handleCredentialsResponse(credentialsResponse())
 
         val request = pairing.buildStage3Request()
         assertArrayEquals(byteArrayOf(0x0F, 0x09), request)
@@ -121,11 +184,8 @@ class LumipodPairingTest {
 
     @Test
     fun `buildStage3Request should transition to BONDED`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-        val deviceId = ByteArray(32) { 0x01 }
-        val password = ByteArray(32) { 0x02 }
-        pairing.handleStage2Response(ByteArray(0x20) + deviceId + password)
+        val pairing = pairingAwaitingCredentials()
+        pairing.handleCredentialsResponse(credentialsResponse())
         pairing.buildStage3Request()
         assertEquals(LumipodPairing.Stage.BONDED, pairing.currentStage)
     }
@@ -146,11 +206,8 @@ class LumipodPairingTest {
 
     @Test
     fun `isBonded should be true after complete flow`() {
-        val pairing = LumipodPairing()
-        pairing.buildStage1Request()
-        val deviceId = ByteArray(32) { 0x01 }
-        val password = ByteArray(32) { 0x02 }
-        pairing.handleStage2Response(ByteArray(0x20) + deviceId + password)
+        val pairing = pairingAwaitingCredentials()
+        pairing.handleCredentialsResponse(credentialsResponse())
         pairing.buildStage3Request()
         assertTrue(pairing.isBonded())
     }
@@ -163,31 +220,34 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `complete flow should match §19 spec offsets`() {
+    fun `complete flow should match independently re-derived native offsets`() {
         val pairing = LumipodPairing()
 
-        // Stage 1
+        // Stage 1 — 64-byte payload: 32-byte ASCII-hex MD5(hostId) + 32-byte random nonce
         val s1 = pairing.buildStage1Request()
-        assertEquals(0x0D.toByte(), s1[0]) // PORT_PAIR_REQUEST
-        assertEquals(0x07.toByte(), s1[1]) // SUBCMD_PAIR
+        assertEquals(64, s1.size)
 
-        // Stage 2 response with known values at exact offsets
-        val stage2 = ByteArray(64)
-        // deviceId at offset 0x20
-        for (i in 0 until 32) stage2[0x20 + i] = (0xA0 + i).toByte()
-        // password at offset 0x40 (last 32 bytes)
-        for (i in 0 until 32) stage2[0x40 + i] = (0xB0 + i).toByte()
+        // Validation round trip (port 0x0D) — must be accepted (non-zero bytes 0x20..0x3F)
+        // before the app ACKs on port 0x0E.
+        val accepted = pairing.handleValidationResponse(acceptedValidationResponse())
+        assertTrue(accepted)
+        assertEquals(LumipodPairing.Stage.AWAITING_CREDENTIALS, pairing.currentStage)
+        val ack = pairing.buildValidationAck()
+        assertEquals(1, ack.size)
 
-        pairing.handleStage2Response(stage2)
-        assertEquals(LumipodPairing.Stage.AWAITING_STAGE3, pairing.currentStage)
-
-        // Verify exact extraction
+        // Credentials round trip (port 0x0E) — separate message from validation, per
+        // independent native disassembly of PumpSecurityController::handleCommand (port 0x0E,
+        // state==4 branch): id source is `data+0x20`, key source is `data+len-0x20`. Modeled
+        // here with a header/preamble the extraction logic never touches to keep the two
+        // ranges from colliding, matching the real protocol shape.
         val expectedDeviceId = ByteArray(32) { (0xA0 + it).toByte() }
         val expectedPassword = ByteArray(32) { (0xB0 + it).toByte() }
+        pairing.handleCredentialsResponse(credentialsResponse(deviceIdFill = 0xA0, passwordFill = 0xB0))
+        assertEquals(LumipodPairing.Stage.AWAITING_STAGE3, pairing.currentStage)
         assertArrayEquals(expectedDeviceId, pairing.deviceId)
         assertArrayEquals(expectedPassword, pairing.password)
 
-        // Stage 3
+        // Stage 3 (bond)
         val s3 = pairing.buildStage3Request()
         assertEquals(0x0F.toByte(), s3[0]) // PORT_BOND
         assertEquals(0x09.toByte(), s3[1]) // SUBCMD_BOND

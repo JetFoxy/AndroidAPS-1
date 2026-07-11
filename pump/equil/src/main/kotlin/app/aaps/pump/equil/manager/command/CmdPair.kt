@@ -22,6 +22,8 @@ class CmdPair(
     equilManager: EquilManager
 ) : BaseCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager) {
 
+    override val pairAddress: String? get() = address
+
     var sn: String?
 
     var randomPassword: ByteArray? = null

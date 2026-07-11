@@ -20,6 +20,8 @@ class CmdDevicesOldGet(
     equilManager: EquilManager
 ) : BaseSetting(System.currentTimeMillis(), aapsLogger, preferences, equilManager) {
 
+    override val pairAddress: String? get() = address
+
     private var firmwareVersion = 0f
 
     init {

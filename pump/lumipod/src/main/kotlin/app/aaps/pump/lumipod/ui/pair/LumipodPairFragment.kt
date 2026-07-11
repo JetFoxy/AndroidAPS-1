@@ -65,7 +65,11 @@ class LumipodPairFragment(
 
     companion object {
 
-        private const val LUMIPOD_NAME_PREFIX = "Lumi-"
+        // Pod hardware advertises under its OEM "Equil" branding regardless of app-side
+        // "Lumipod" naming (confirmed against a real device 2026-07-09 — see
+        // LUMIPOD_PROTOCOL_COMPARISON.md). "Lumi-" is a different device family
+        // (Lumiflex/AiDEX CGM sensors), not the pump.
+        private const val LUMIPOD_NAME_PREFIX = "Equil - "
     }
 }
 
