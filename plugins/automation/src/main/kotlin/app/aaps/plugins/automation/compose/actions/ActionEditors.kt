@@ -16,6 +16,8 @@ import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.plugins.automation.R
 import app.aaps.plugins.automation.actions.Action
 import app.aaps.plugins.automation.actions.ActionAlarm
+import app.aaps.plugins.automation.actions.ActionSetAcceWeight
+import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
 import app.aaps.plugins.automation.actions.ActionDisableScene
 import app.aaps.plugins.automation.actions.ActionEnableScene
@@ -68,6 +70,8 @@ fun ActionEditor(
             is ActionSettingsExport       -> ActionSettingsExportEditor(action, onChange)
             is ActionCarePortalEvent      -> ActionCarePortalEventEditor(action, tick, onChange)
             is ActionSMBChange            -> ActionSMBChangeEditor(action, onChange)
+            is ActionSetAcceWeight        -> ActionSetAcceWeightEditor(action, onChange)
+            is ActionSetIobTH             -> ActionSetIobTHEditor(action, onChange)
             is ActionProfileSwitch        -> ActionProfileSwitchEditor(action, profileNames, onChange)
             is ActionProfileSwitchPercent -> ActionProfileSwitchPercentEditor(action, tick, onChange)
             is ActionRunAutotune          -> ActionRunAutotuneEditor(action, profileNames, tick, onChange)
@@ -167,6 +171,30 @@ fun ActionSMBChangeEditor(a: ActionSMBChange, onChange: () -> Unit) {
             onValueChange = { a.smbState.setValue(it); onChange() }
         )
     }
+}
+
+@Composable
+fun ActionSetAcceWeightEditor(a: ActionSetAcceWeight, onChange: () -> Unit) {
+    NumberInputRow(
+        labelResId = R.string.autoisf_acce_weight,
+        value = a.newWeight.value,
+        onValueChange = { a.newWeight.value = it; onChange() },
+        valueRange = 0.0..1.0,
+        step = 0.05,
+        decimalPlaces = 2
+    )
+}
+
+@Composable
+fun ActionSetIobTHEditor(a: ActionSetIobTH, onChange: () -> Unit) {
+    NumberInputRow(
+        labelResId = R.string.autoisf_iobTH_percent,
+        value = a.newIobTH.value.toInt().toDouble(),
+        onValueChange = { a.newIobTH.value = it.toInt().toDouble(); onChange() },
+        valueRange = 10.0..100.0,
+        step = 5.0,
+        unitLabelResId = KeysR.string.units_percent
+    )
 }
 
 @Composable

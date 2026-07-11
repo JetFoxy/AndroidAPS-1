@@ -31,4 +31,5 @@ object IconTint {
     val Autotune = Color(0xFFE19701)
     val Stop = Color(0xFFE93057)
     val Scene = Color(0xFF8E24AA)
+    val AutoIsf = Color(0xFF008585)
 }

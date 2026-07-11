@@ -31,6 +31,7 @@ import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
 import app.aaps.plugins.automation.triggers.TriggerBg
+import app.aaps.plugins.automation.triggers.TriggerBgAcceWeight
 import app.aaps.plugins.automation.triggers.TriggerBolusAgo
 import app.aaps.plugins.automation.triggers.TriggerCOB
 import app.aaps.plugins.automation.triggers.TriggerCannulaAge
@@ -82,6 +83,7 @@ fun TriggerEditor(
             is TriggerIob                -> TriggerIobEditor(trigger, onChange, tick)
             is TriggerHeartRate          -> TriggerHeartRateEditor(trigger, onChange, tick)
             is TriggerAutosensValue      -> TriggerAutosensValueEditor(trigger, onChange, tick)
+            is TriggerBgAcceWeight       -> TriggerBgAcceWeightEditor(trigger, onChange, tick)
             is TriggerBolusAgo           -> TriggerBolusAgoEditor(trigger, onChange, tick)
             is TriggerCannulaAge         -> TriggerCannulaAgeEditor(trigger, onChange, tick)
             is TriggerInsulinAge         -> TriggerInsulinAgeEditor(trigger, onChange, tick)
@@ -244,6 +246,26 @@ fun TriggerAutosensValueEditor(t: TriggerAutosensValue, onChange: () -> Unit, ti
             valueRange = 0.0..300.0,
             step = 1.0,
             unitLabelResId = KeysR.string.units_percent,
+            compact = true
+        )
+    }
+}
+
+@Composable
+fun TriggerBgAcceWeightEditor(t: TriggerBgAcceWeight, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelResId = 0,
+            value = t.acceWeight.value,
+            onValueChange = { t.acceWeight.value = it; onChange() },
+            valueRange = 0.0..1.0,
+            step = 0.05,
+            decimalPlaces = 2,
             compact = true
         )
     }

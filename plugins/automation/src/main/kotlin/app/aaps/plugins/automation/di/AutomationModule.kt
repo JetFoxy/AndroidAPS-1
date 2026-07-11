@@ -7,6 +7,8 @@ import app.aaps.plugins.automation.AutomationRuntime
 import app.aaps.plugins.automation.BtConnectionSource
 import app.aaps.plugins.automation.actions.Action
 import app.aaps.plugins.automation.actions.ActionAlarm
+import app.aaps.plugins.automation.actions.ActionAutoisfDisable
+import app.aaps.plugins.automation.actions.ActionAutoisfEnable
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
 import app.aaps.plugins.automation.actions.ActionDisableScene
 import app.aaps.plugins.automation.actions.ActionDummy
@@ -17,6 +19,8 @@ import app.aaps.plugins.automation.actions.ActionProfileSwitchPercent
 import app.aaps.plugins.automation.actions.ActionRunAutotune
 import app.aaps.plugins.automation.actions.ActionRunScene
 import app.aaps.plugins.automation.actions.ActionSetAutomationState
+import app.aaps.plugins.automation.actions.ActionSetAcceWeight
+import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
 import app.aaps.plugins.automation.actions.ActionSettingsExport
@@ -28,6 +32,7 @@ import app.aaps.plugins.automation.services.LocationService
 import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutomationState
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
+import app.aaps.plugins.automation.triggers.TriggerBgAcceWeight
 import app.aaps.plugins.automation.triggers.TriggerCycleDay
 import app.aaps.plugins.automation.triggers.TriggerCyclePhase
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
@@ -77,6 +82,7 @@ abstract class AutomationModule {
 
     @ContributesAndroidInjector abstract fun triggerInjector(): Trigger
     @ContributesAndroidInjector abstract fun triggerAutosensValueInjector(): TriggerAutosensValue
+    @ContributesAndroidInjector abstract fun triggerBgAcceWeightInjector(): TriggerBgAcceWeight
     @ContributesAndroidInjector abstract fun triggerBgInjector(): TriggerBg
     @ContributesAndroidInjector abstract fun triggerBolusAgoInjector(): TriggerBolusAgo
     @ContributesAndroidInjector abstract fun triggerSensorAgeInjector(): TriggerSensorAge
@@ -126,6 +132,10 @@ abstract class AutomationModule {
     @ContributesAndroidInjector abstract fun actionDisableSceneInjector(): ActionDisableScene
     @ContributesAndroidInjector abstract fun actionDummyInjector(): ActionDummy
     @ContributesAndroidInjector abstract fun actionSetAutomationStateInjector(): ActionSetAutomationState
+    @ContributesAndroidInjector abstract fun actionSetAcceWeightInjector(): ActionSetAcceWeight
+    @ContributesAndroidInjector abstract fun actionSetIobTHInjector(): ActionSetIobTH
+    @ContributesAndroidInjector abstract fun actionAutoisfEnableInjector(): ActionAutoisfEnable
+    @ContributesAndroidInjector abstract fun actionAutoisfDisableInjector(): ActionAutoisfDisable
     @ContributesAndroidInjector abstract fun contributesLocationService(): LocationService
     @ContributesAndroidInjector abstract fun contributesTimerReminderReceiver(): TimerReminderReceiver
 

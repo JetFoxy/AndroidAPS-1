@@ -29,6 +29,7 @@ import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
 import app.aaps.plugins.automation.triggers.TriggerBg
+import app.aaps.plugins.automation.triggers.TriggerBgAcceWeight
 import app.aaps.plugins.automation.triggers.TriggerBolusAgo
 import app.aaps.plugins.automation.triggers.TriggerCOB
 import app.aaps.plugins.automation.triggers.TriggerCannulaAge
@@ -70,6 +71,7 @@ fun triggerCategoryOf(triggerClass: Class<*>): TriggerCategory = when (triggerCl
     TriggerCOB::class.java,
     TriggerIob::class.java,
     TriggerAutosensValue::class.java,
+    TriggerBgAcceWeight::class.java,
     TriggerProfilePercent::class.java,
     TriggerTempTarget::class.java,
     TriggerTempTargetValue::class.java,

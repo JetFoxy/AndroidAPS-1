@@ -3,6 +3,7 @@ package app.aaps.plugins.automation.actions
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.logging.UserEntryLogger
 
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
 import app.aaps.core.interfaces.smsCommunicator.SmsCommunicator
@@ -22,6 +23,7 @@ ActionsTestBase : TestBaseWithProfile() {
     @Mock lateinit var loop: Loop
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var sceneApi: SceneAutomationApi
+    @Mock lateinit var uel: UserEntryLogger
 
     init {
         addInjector {
@@ -59,6 +61,22 @@ ActionsTestBase : TestBaseWithProfile() {
             if (it is ActionSMBChange) {
                 it.dateUtil = dateUtil
                 it.preferences = preferences
+            }
+            if (it is ActionSetAcceWeight) {
+                it.preferences = preferences
+                it.uel = uel
+            }
+            if (it is ActionSetIobTH) {
+                it.preferences = preferences
+                it.uel = uel
+            }
+            if (it is ActionAutoisfEnable) {
+                it.preferences = preferences
+                it.uel = uel
+            }
+            if (it is ActionAutoisfDisable) {
+                it.preferences = preferences
+                it.uel = uel
             }
             if (it is ActionCarePortalEvent) {
                 it.persistenceLayer = persistenceLayer

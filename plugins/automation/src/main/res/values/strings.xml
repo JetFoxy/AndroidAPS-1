@@ -182,5 +182,18 @@
     <string name="permission_background_location_description">Needed for automation triggers to work when the app is in the background</string>
     <string name="autoisf_iobTH_percent">iobTH percent</string>
     <string name="iobTHpercentcompared">iobTH percent %1$s %2$s</string>
+    <!-- AutoISF automation -->
+    <string name="autoisf_acce_weight">BgAccel weight</string>
+    <string name="automate_set_acce_weight">Set bgAccel_ISF_weight to %1$.2f</string>
+    <string name="acceweightcompared">acce weight %1$s %2$s</string>
+    <string name="automate_set_iobTH_percent">Set iobTH to %1$d%%</string>
+    <string name="enableautoisf">Enable glucose ISF weights(autoISF)</string>
+    <string name="disableautoisf">Disable glucose ISF weights(autoISF)</string>
+    <string name="autoisf_enabled">AutoISF has been enabled</string>
+    <string name="autoisf_alreadyenabled">AutoISF already enabled</string>
+    <string name="autoisf_disabled">AutoISF has been disabled</string>
+    <string name="autoisf_alreadydisabled">AutoISF already disabled</string>
+    <string name="weight_new">new value</string>
+    <string name="weight_old">as before</string>
 
 </resources>
