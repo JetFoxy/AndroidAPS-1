@@ -2,6 +2,8 @@ package app.aaps.ui.compose.quickWizard.viewmodels
 
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
@@ -35,6 +37,8 @@ internal class QuickWizardManagementViewModelTest {
     @Mock private lateinit var aapsSchedulers: AapsSchedulers
     @Mock private lateinit var constraintChecker: ConstraintsChecker
     @Mock private lateinit var preferences: Preferences
+    @Mock private lateinit var profileFunction: ProfileFunction
+    @Mock private lateinit var profileUtil: ProfileUtil
     @Mock private lateinit var rh: ResourceHelper
     @Mock private lateinit var dateUtil: DateUtil
     @Mock private lateinit var aapsLogger: AAPSLogger
@@ -52,7 +56,7 @@ internal class QuickWizardManagementViewModelTest {
         whenever(rxBus.toObservable(EventQuickWizardChange::class.java)).thenReturn(Observable.empty())
         whenever(aapsSchedulers.main).thenReturn(Schedulers.trampoline())
         sut = QuickWizardManagementViewModel(
-            quickWizard, rxBus, aapsSchedulers, constraintChecker, preferences, rh, dateUtil, aapsLogger
+            quickWizard, rxBus, aapsSchedulers, constraintChecker, preferences, profileFunction, profileUtil, rh, dateUtil, aapsLogger
         )
     }
 
