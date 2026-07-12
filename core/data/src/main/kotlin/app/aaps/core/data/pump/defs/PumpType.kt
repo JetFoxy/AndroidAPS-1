@@ -506,6 +506,22 @@ enum class PumpType(
         pumpCapability = PumpCapability.ApexCapabilities,
         source = Source.ApexCN,
         useHardwareLink = true,
+    ),
+
+    MEDLINK_MEDTRONIC_554_754_VEO(
+        description = "MedLink Medtronic 554/754 (Veo)",
+        manufacturer = ManufacturerType.Medtronic,
+        model = "554/754 Veo",
+        bolusSize = 0.025,
+        extendedBolusSettings = DoseSettings(0.025, 30, 8 * 60, 0.025),
+        tbrSettings = DoseSettings(10.0, 30, 8 * 60, 0.0),
+        pumpTempBasalType = PumpTempBasalType.Percent,
+        baseBasalMinValue = 0.025,
+        baseBasalStep = 0.025,
+        baseBasalMaxValue = 35.0,
+        pumpCapability = PumpCapability.OmnipodCapabilities,
+        source = Source.MedLinkMedtronic,
+        useHardwareLink = true,
     );
 
     fun manufacturer() = parent?.manufacturer ?: manufacturer ?: throw IllegalStateException()
@@ -545,7 +561,8 @@ enum class PumpType(
         Unknown,
         EQuil,
         ApexTruCareIII,
-        ApexCN
+        ApexCN,
+        MedLinkMedtronic
     }
 
     companion object {

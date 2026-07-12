@@ -44,6 +44,7 @@ fun InterfaceIDs.PumpType.fromDb(): PumpType =
         InterfaceIDs.PumpType.EQUIL                       -> PumpType.EQUIL
         InterfaceIDs.PumpType.APEX_TRUCARE_III            -> PumpType.APEX_TRUCARE_III
         InterfaceIDs.PumpType.APEX_CN                     -> PumpType.APEX_CN
+        InterfaceIDs.PumpType.MEDLINK_MEDTRONIC_554_754_VEO -> PumpType.MEDLINK_MEDTRONIC_554_754_VEO
     }
 
 fun PumpType.toDb(): InterfaceIDs.PumpType =
@@ -87,4 +88,5 @@ fun PumpType.toDb(): InterfaceIDs.PumpType =
         PumpType.EQUIL                     -> InterfaceIDs.PumpType.EQUIL
         PumpType.APEX_TRUCARE_III          -> InterfaceIDs.PumpType.APEX_TRUCARE_III
         PumpType.APEX_CN                   -> InterfaceIDs.PumpType.APEX_CN
+        PumpType.MEDLINK_MEDTRONIC_554_754_VEO -> InterfaceIDs.PumpType.MEDLINK_MEDTRONIC_554_754_VEO
     }
