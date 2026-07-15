@@ -47,7 +47,6 @@ import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
-import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.misc.BatteryType
 import app.aaps.pump.apex.compose.ApexComposeContent
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
@@ -395,23 +394,15 @@ class ApexPumpPlugin @Inject constructor(
             }
         }
 
-        // We send max of 3 commands for bolus: StatusV1, StatusV2, Bolus
-        // Max wait time for any of them is 2.5s => 7.5s in total.
-        // We may reconnect pump in order to try to fix connection issues. This takes ~45s.
-        // Pump sets boluses in steps of 0.025U per step; Standard=1s/step, Low=5s/step.
-        val stepSeconds = when (preferences.get(ApexStringKey.BolusSpeed)) {
-            BolusDeliverySpeed.Low.name -> 5L
-            else -> 1L
-        }
-        val maxReasonableBolusTime = (
-            if (detailedBolusInfo.insulin <= 1.0)
-                (detailedBolusInfo.insulin / 0.025).toLong() * stepSeconds
-            else
-                (detailedBolusInfo.insulin / 0.05).toLong() * stepSeconds
-        ) + 45L + 8L
+        // Wait for the same deadline ApexService.bolus() already computed and stamped onto
+        // inProgressBolus (its own watchdog force-fails the bolus against this same deadlineMs).
+        // Do not recompute an independent timeout here: a second, separately-maintained formula
+        // previously used /0.05 instead of /0.025 for insulin >1U, halving the wait budget and
+        // making deliverTreatment() return "success" while the pump was still only ~40% through
+        // delivery (bolus-notification-hang bug, beta-3.4.2.3-apex, see log 1784109378384).
         pump.inProgressBolus?.let {
             synchronized(it) {
-                it.waitMillis(maxReasonableBolusTime * 1000)
+                it.waitMillis(it.deadlineMs - System.currentTimeMillis())
             }
         }
 
