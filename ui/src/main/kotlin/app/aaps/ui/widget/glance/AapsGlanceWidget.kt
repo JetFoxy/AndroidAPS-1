@@ -212,7 +212,7 @@ private fun BgPanel(state: WidgetRenderState, modifier: GlanceModifier) {
                     text = state.bgText,
                     style = TextStyle(
                         color = ColorProvider(bgColor),
-                        fontSize = 44.sp,
+                        fontSize = 38.sp,
                         fontWeight = FontWeight.Bold,
                         textDecoration = if (state.strikeThrough) TextDecoration.LineThrough else TextDecoration.None
                     )
@@ -222,7 +222,7 @@ private fun BgPanel(state: WidgetRenderState, modifier: GlanceModifier) {
                     Image(
                         provider = ImageProvider(state.arrowResId),
                         contentDescription = null,
-                        modifier = GlanceModifier.size(30.dp),
+                        modifier = GlanceModifier.size(26.dp),
                         colorFilter = ColorFilter.tint(ColorProvider(bgColor))
                     )
                 }
