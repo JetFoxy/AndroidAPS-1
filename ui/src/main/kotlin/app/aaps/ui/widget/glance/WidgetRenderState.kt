@@ -30,5 +30,20 @@ data class WidgetRenderState(
     @DrawableRes val sensitivityIconResId: Int,
     val sensitivityText: String,
     @DrawableRes val tbrIconResId: Int,
-    @ColorInt val backgroundColor: Int
+    @ColorInt val backgroundColor: Int,
+    val statusVisible: Boolean,
+    val cannulaAgeText: String,
+    @ColorInt val cannulaAgeColor: Int,
+    val insulinAgeText: String,
+    @ColorInt val insulinAgeColor: Int,
+    val reservoirText: String,
+    @ColorInt val reservoirColor: Int,
+    val sensorAgeText: String,
+    @ColorInt val sensorAgeColor: Int,
+    val pumpBatteryAgeVisible: Boolean,
+    val pumpBatteryAgeText: String,
+    @ColorInt val pumpBatteryAgeColor: Int,
+    val pumpBatteryLevelVisible: Boolean,
+    val pumpBatteryLevelText: String,
+    @ColorInt val pumpBatteryLevelColor: Int
 )

@@ -40,6 +40,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.aaps.core.ui.compose.DarkGeneralColors
 import app.aaps.core.ui.compose.navigation.DarkElementColors
+import app.aaps.ui.R
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -99,10 +100,88 @@ private fun WidgetContent(state: WidgetRenderState) {
         .padding(6.dp)
         .let { if (launchIntent != null) it.clickable(actionStartActivity(launchIntent)) else it }
 
-    Row(modifier = root, verticalAlignment = Alignment.CenterVertically) {
-        BgPanel(state, modifier = GlanceModifier.width(125.dp).fillMaxHeight())
-        Spacer(modifier = GlanceModifier.width(6.dp))
-        ChipsPanel(state, modifier = GlanceModifier.defaultWeight().fillMaxHeight())
+    Column(modifier = root) {
+        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            BgPanel(state, modifier = GlanceModifier.width(125.dp).fillMaxHeight())
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            ChipsPanel(state, modifier = GlanceModifier.defaultWeight().fillMaxHeight())
+        }
+        if (state.statusVisible) {
+            Spacer(modifier = GlanceModifier.height(ChipGap))
+            StatusRow(state, modifier = GlanceModifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(state: WidgetRenderState, modifier: GlanceModifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        StatusChip(
+            modifier = GlanceModifier.defaultWeight(),
+            iconResId = R.drawable.ic_widget_cannula,
+            primaryText = state.cannulaAgeText,
+            primaryColor = state.cannulaAgeColor
+        )
+        StatusChip(
+            modifier = GlanceModifier.defaultWeight(),
+            iconResId = R.drawable.ic_widget_reservoir,
+            primaryText = state.insulinAgeText,
+            primaryColor = state.insulinAgeColor,
+            secondaryText = state.reservoirText,
+            secondaryColor = state.reservoirColor
+        )
+        StatusChip(
+            modifier = GlanceModifier.defaultWeight(),
+            iconResId = R.drawable.ic_widget_sensor,
+            primaryText = state.sensorAgeText,
+            primaryColor = state.sensorAgeColor
+        )
+        if (state.pumpBatteryAgeVisible || state.pumpBatteryLevelVisible) {
+            StatusChip(
+                modifier = GlanceModifier.defaultWeight(),
+                iconResId = R.drawable.ic_widget_battery,
+                primaryText = if (state.pumpBatteryAgeVisible) state.pumpBatteryAgeText else null,
+                primaryColor = state.pumpBatteryAgeColor,
+                secondaryText = if (state.pumpBatteryLevelVisible) state.pumpBatteryLevelText else null,
+                secondaryColor = state.pumpBatteryLevelColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(
+    modifier: GlanceModifier,
+    @DrawableRes iconResId: Int,
+    primaryText: String?,
+    primaryColor: Int,
+    secondaryText: String? = null,
+    secondaryColor: Int = primaryColor
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(iconResId),
+            contentDescription = null,
+            modifier = GlanceModifier.size(16.dp),
+            colorFilter = ColorFilter.tint(ColorProvider(TextMuted))
+        )
+        Spacer(modifier = GlanceModifier.width(3.dp))
+        Column {
+            if (primaryText != null) {
+                Text(
+                    text = primaryText,
+                    style = TextStyle(color = ColorProvider(Color(primaryColor)), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+            }
+            if (secondaryText != null) {
+                Text(
+                    text = secondaryText,
+                    style = TextStyle(color = ColorProvider(Color(secondaryColor)), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
