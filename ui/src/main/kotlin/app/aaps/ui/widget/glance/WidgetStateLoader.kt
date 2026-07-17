@@ -225,7 +225,13 @@ class WidgetStateLoader @Inject constructor(
         val insulinAgeColor = ageColor(insulinEvent, IntKey.OverviewIageWarning, IntKey.OverviewIageCritical)
 
         val insulinUnit = rh.gs(app.aaps.core.ui.R.string.insulin_unit_shortname)
-        val reservoirLevel = pump.reservoirLevel.value.iU(insulin.iCfg.concentration)
+        // AAPSCLIENT: local activePump is a VirtualPump with a stale hardcoded reservoir.
+        // The followed pump's real reservoir arrives via NS device status (already in display units).
+        val reservoirLevel = if (config.AAPSCLIENT) {
+            processedDeviceStatusData.pumpData?.reservoir ?: 0.0
+        } else {
+            pump.reservoirLevel.value.iU(insulin.iCfg.concentration)
+        }
         val maxReading = pumpDescription.maxReservoirReading
         val reservoirText = if (!pumpDescription.isPatchPump || reservoirLevel < maxReading)
             decimalFormatter.to0Decimal(reservoirLevel, insulinUnit)
