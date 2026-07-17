@@ -37,6 +37,7 @@ import app.aaps.plugins.automation.triggers.TriggerDelta
 import app.aaps.plugins.automation.triggers.TriggerHeartRate
 import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
+import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
@@ -70,6 +71,7 @@ fun triggerCategoryOf(triggerClass: Class<*>): TriggerCategory = when (triggerCl
     TriggerDelta::class.java,
     TriggerCOB::class.java,
     TriggerIob::class.java,
+    TriggerIobTH::class.java,
     TriggerAutosensValue::class.java,
     TriggerBgAcceWeight::class.java,
     TriggerProfilePercent::class.java,

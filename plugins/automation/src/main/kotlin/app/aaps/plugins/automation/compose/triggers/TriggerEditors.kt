@@ -40,6 +40,7 @@ import app.aaps.plugins.automation.triggers.TriggerDelta
 import app.aaps.plugins.automation.triggers.TriggerHeartRate
 import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
+import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
@@ -81,6 +82,7 @@ fun TriggerEditor(
             is TriggerDelta              -> TriggerDeltaEditor(trigger, onChange, tick)
             is TriggerCOB                -> TriggerCOBEditor(trigger, onChange, tick)
             is TriggerIob                -> TriggerIobEditor(trigger, onChange, tick)
+            is TriggerIobTH              -> TriggerIobTHEditor(trigger, onChange, tick)
             is TriggerHeartRate          -> TriggerHeartRateEditor(trigger, onChange, tick)
             is TriggerAutosensValue      -> TriggerAutosensValueEditor(trigger, onChange, tick)
             is TriggerBgAcceWeight       -> TriggerBgAcceWeightEditor(trigger, onChange, tick)
@@ -206,6 +208,26 @@ fun TriggerIobEditor(t: TriggerIob, onChange: () -> Unit, tick: Int = 0) {
             step = 0.1,
             decimalPlaces = 1,
             unitLabelResId = KeysR.string.units_insulin,
+            compact = true
+        )
+    }
+}
+
+@Composable
+fun TriggerIobTHEditor(t: TriggerIobTH, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelResId = 0,
+            value = t.iobTHpercent.value.toDouble(),
+            onValueChange = { t.iobTHpercent.value = it.toInt(); onChange() },
+            valueRange = 10.0..100.0,
+            step = 5.0,
+            unitLabelResId = KeysR.string.units_percent,
             compact = true
         )
     }
