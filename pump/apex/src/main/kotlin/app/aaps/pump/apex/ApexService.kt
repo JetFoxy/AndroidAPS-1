@@ -1130,6 +1130,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             var anyUrgent = false
 
             for (alarm in update.current.alarms) {
+                aapsLogger.debug(LTag.PUMPCOMM, "Pump alarm: ${alarm.name} (raw=0x${alarm.raw.toString(16)})")
                 val name = when (alarm) {
                     Alarm.NoDosage, Alarm.NoDelivery -> rh.gs(R.string.alarm_occlusion)
                     Alarm.NoReservoir -> rh.gs(R.string.alarm_reservoir_empty)
