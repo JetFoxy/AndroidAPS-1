@@ -96,6 +96,7 @@ import app.aaps.implementation.receivers.NetworkChangeReceiver
 import app.aaps.implementation.receivers.TimeDateOrTZChangeReceiver
 import app.aaps.plugins.aps.loop.runningMode.RunningModeExpiryScheduler
 import app.aaps.plugins.aps.loop.runningMode.RunningModeReconciler
+import app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector
 import app.aaps.plugins.aps.openAPSSMB.StepService
 import app.aaps.plugins.automation.AutomationRuntime
 import app.aaps.plugins.constraints.objectives.keys.ObjectivesLongComposedKey
@@ -418,6 +419,20 @@ class MainApp : Application(), HasAndroidInjector, Configuration.Provider {
             }
         } catch (e: Exception) {
             aapsLogger.error(LTag.CORE, "Failed to register step counter sensor", e)
+        }
+
+        // Register accelerometer so PhoneMovementDetector can tell AutoISF's activity monitor whether the phone is being carried
+        try {
+            val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (accelerometerSensor != null) {
+                sensorManager.registerListener(PhoneMovementDetector, accelerometerSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                aapsLogger.debug(LTag.CORE, "Accelerometer sensor registered for phone movement detection")
+            } else {
+                aapsLogger.warn(LTag.CORE, "Accelerometer sensor not available on this device")
+            }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.CORE, "Failed to register accelerometer sensor", e)
         }
 
         // Register activity recognition for phone-based activity type detection
