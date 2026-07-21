@@ -46,4 +46,11 @@
     <string name="notification_phase_change_summary">Bei Wechsel der Zyklusphase benachrichtigen</string>
     <string name="notification_new_cycle">Neuer Zyklus begonnen! Tag 1</string>
     <string name="notification_phase_changed">Phase gewechselt zu: %s</string>
+
+    <!-- History -->
+    <string name="history_tab">Verlauf</string>
+    <string name="cycle_history_empty">Noch keine Zyklushistorie</string>
+    <string name="cycle_interval_days">%1$d Tage</string>
+    <string name="cycle_interval_ongoing">Tag %1$d — aktueller Zyklus</string>
+    <string name="cycle_avg_length">Durchschnittliche Zykluslänge: %1$s Tage</string>
 </resources>

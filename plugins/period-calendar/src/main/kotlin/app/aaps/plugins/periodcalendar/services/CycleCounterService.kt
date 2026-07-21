@@ -3,12 +3,14 @@ package app.aaps.plugins.periodcalendar.services
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.plugins.periodcalendar.model.CycleInterval
 import app.aaps.plugins.periodcalendar.model.CyclePhase
 import app.aaps.plugins.periodcalendar.model.CycleStartRecord
 import kotlinx.serialization.json.Json
 import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 @Singleton
 class CycleCounterService
@@ -182,6 +184,28 @@ class CycleCounterService
             if (avgLength <= 0) return 1
             val dayInCycle = ((diffDays - 1) % avgLength.toInt().coerceAtLeast(1)) + 1
             return dayInCycle.coerceIn(1, MAX_CYCLE_DAY)
+        }
+
+        /**
+         * Cycle intervals, newest first: each start with the number of calendar days
+         * until the next start. The entry matching the active cycle is marked ongoing
+         * and carries its length so far (= current cycle day).
+         */
+        fun getCycleIntervals(): List<CycleInterval> {
+            val starts = allKnownCycleStarts()
+            if (starts.isEmpty()) return emptyList()
+            val currentStart = normalizeStoredTimestamp(cycleStartTimestamp)
+            return starts
+                .mapIndexed { i, start ->
+                    val next = starts.getOrNull(i + 1)
+                    if (next != null) {
+                        // Round instead of truncate so a DST-shortened day still counts as a full day.
+                        CycleInterval(start, ((next - start).toDouble() / DAY_MS).roundToInt(), ongoing = false)
+                    } else {
+                        val daysSoFar = ((midnightOf(System.currentTimeMillis()) - start).toDouble() / DAY_MS).roundToInt() + 1
+                        CycleInterval(start, daysSoFar.coerceAtLeast(1), ongoing = currentStart > 0L && start == currentStart)
+                    }
+                }.reversed()
         }
 
         fun getPhaseForDay(day: Int): CyclePhase? {

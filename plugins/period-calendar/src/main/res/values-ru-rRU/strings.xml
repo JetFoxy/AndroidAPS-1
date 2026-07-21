@@ -51,4 +51,11 @@
     <string name="notification_phase_change_summary">Уведомлять при изменении фазы цикла</string>
     <string name="notification_new_cycle">Начался новый цикл! День 1</string>
     <string name="notification_phase_changed">Фаза изменилась на: %s</string>
+
+    <!-- History -->
+    <string name="history_tab">История</string>
+    <string name="cycle_history_empty">Истории циклов пока нет</string>
+    <string name="cycle_interval_days">%1$d дн.</string>
+    <string name="cycle_interval_ongoing">День %1$d — текущий цикл</string>
+    <string name="cycle_avg_length">Средняя длина цикла: %1$s дн.</string>
 </resources>

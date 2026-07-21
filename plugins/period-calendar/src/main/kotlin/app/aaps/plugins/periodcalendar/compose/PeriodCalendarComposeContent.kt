@@ -52,7 +52,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.periodcalendar.R
+import app.aaps.plugins.periodcalendar.model.CycleInterval
 import app.aaps.plugins.periodcalendar.model.CyclePhase
+import java.text.DateFormat
+import java.util.Date
 
 class PeriodCalendarComposeContent : ComposablePluginContent {
 
@@ -129,6 +132,13 @@ fun PeriodCalendarScreen(
                     onResetClick = { showConfirmReset = true },
                     onSetDayClick = { showSetDayDialog = true },
                     onClearHistoryClick = { showConfirmClear = true }
+                )
+            }
+
+            item {
+                CycleHistorySection(
+                    intervals = state.cycleIntervals,
+                    averageCycleLength = state.averageCycleLength
                 )
             }
 
@@ -288,6 +298,66 @@ fun ActionButtons(
         IconButton(onClick = onClearHistoryClick) {
             Icon(Icons.Default.Delete, "Clear History")
         }
+    }
+}
+
+@Composable
+fun CycleHistorySection(
+    intervals: List<CycleInterval>,
+    averageCycleLength: Double
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.history_tab),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (intervals.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.cycle_history_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            } else {
+                Column(modifier = Modifier.padding(top = 8.dp)) {
+                    intervals.forEach { interval ->
+                        CycleIntervalRow(interval)
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.cycle_avg_length, String.format("%.1f", averageCycleLength)),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CycleIntervalRow(interval: CycleInterval) {
+    val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = dateFormat.format(Date(interval.startTimestamp)),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = if (interval.ongoing) {
+                stringResource(R.string.cycle_interval_ongoing, interval.lengthDays)
+            } else {
+                stringResource(R.string.cycle_interval_days, interval.lengthDays)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (interval.ongoing) FontWeight.Bold else FontWeight.Normal
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package app.aaps.plugins.periodcalendar.compose
 
 import androidx.lifecycle.ViewModel
+import app.aaps.plugins.periodcalendar.model.CycleInterval
 import app.aaps.plugins.periodcalendar.model.CyclePhase
 import app.aaps.plugins.periodcalendar.services.CycleCounterService
 import app.aaps.plugins.periodcalendar.services.CycleNotificationService
@@ -17,6 +18,8 @@ data class PeriodCalendarUiState(
     val phases: List<CyclePhase> = emptyList(),
     val notifyCycleStart: Boolean = false,
     val notifyPhaseChange: Boolean = false,
+    val cycleIntervals: List<CycleInterval> = emptyList(),
+    val averageCycleLength: Double = 0.0,
 )
 
 @HiltViewModel
@@ -40,6 +43,8 @@ class PeriodCalendarViewModel @Inject constructor(
                 phases = cycleCounterService.phases,
                 notifyCycleStart = cycleNotificationService.notifyCycleStart,
                 notifyPhaseChange = cycleNotificationService.notifyPhaseChange,
+                cycleIntervals = cycleCounterService.getCycleIntervals(),
+                averageCycleLength = cycleCounterService.getAverageCycleLength(),
             )
         }
     }
