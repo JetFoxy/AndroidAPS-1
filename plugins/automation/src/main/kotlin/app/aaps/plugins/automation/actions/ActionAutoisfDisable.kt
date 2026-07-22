@@ -2,12 +2,12 @@ package app.aaps.plugins.automation.actions
 
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.logging.UserEntryLogger
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.plugins.automation.R
-import app.aaps.plugins.automation.compose.IconTint
 import dagger.android.HasAndroidInjector
 import javax.inject.Inject
 
@@ -19,7 +19,7 @@ class ActionAutoisfDisable(injector: HasAndroidInjector) : Action(injector) {
     override fun friendlyName(): Int = R.string.disableautoisf
     override fun shortDescription(): String = rh.gs(R.string.disableautoisf)
     override fun composeIcon() = IcAs
-    override fun composeIconTint() = IconTint.AutoIsf
+    override fun elementType() = ElementType.AUTOMATION
 
     override suspend fun doAction(): PumpEnactResult {
         val currentlyEnabled = preferences.get(BooleanKey.ApsUseAutoIsfWeights)

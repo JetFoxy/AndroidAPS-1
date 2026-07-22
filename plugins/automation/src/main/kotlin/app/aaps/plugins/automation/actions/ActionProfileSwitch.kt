@@ -5,6 +5,7 @@ import app.aaps.core.data.ue.Sources
 import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.pump.PumpEnactResult
@@ -13,7 +14,6 @@ import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.compose.icons.IcProfile
 import app.aaps.core.utils.JsonHelper
 import app.aaps.plugins.automation.R
-import app.aaps.plugins.automation.compose.IconTint
 import app.aaps.plugins.automation.elements.InputPercent
 import app.aaps.plugins.automation.elements.InputProfileName
 import dagger.android.HasAndroidInjector
@@ -36,7 +36,7 @@ class ActionProfileSwitch(injector: HasAndroidInjector) : Action(injector) {
     override fun shortDescription(): String =
         rh.gs(R.string.change_to_profile_with_percentage, inputProfileName.value, percentage.value.toInt())
     override fun composeIcon() = IcProfile
-    override fun composeIconTint() = IconTint.Profile
+    override fun elementType() = ElementType.PROFILE_MANAGEMENT
 
     override suspend fun doAction(): PumpEnactResult {
         if (inputProfileName.value == "") {

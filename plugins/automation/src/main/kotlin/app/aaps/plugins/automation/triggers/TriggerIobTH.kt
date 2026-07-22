@@ -2,11 +2,11 @@ package app.aaps.plugins.automation.triggers
 
 import androidx.compose.runtime.mutableStateOf
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.IntKey
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.utils.JsonHelper
 import app.aaps.plugins.automation.R
-import app.aaps.plugins.automation.compose.IconTint
 import app.aaps.plugins.automation.elements.Comparator
 import dagger.android.HasAndroidInjector
 import org.json.JSONObject
@@ -17,7 +17,7 @@ class TriggerIobTH(injector: HasAndroidInjector) : Trigger(injector) {
     var comparator = Comparator(rh)
 
     override fun composeIcon() = IcAs
-    override fun composeIconTint() = IconTint.AutoIsf
+    override fun elementType() = ElementType.AUTOMATION
 
     override suspend fun shouldRun(): Boolean {
         val actual = preferences.get(IntKey.ApsAutoIsfIobThPercent)

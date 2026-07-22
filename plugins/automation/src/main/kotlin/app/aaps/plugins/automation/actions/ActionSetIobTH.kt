@@ -3,13 +3,13 @@ package app.aaps.plugins.automation.actions
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.logging.UserEntryLogger
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.utils.JsonHelper
 import app.aaps.plugins.automation.R
-import app.aaps.plugins.automation.compose.IconTint
 import app.aaps.plugins.automation.elements.InputDouble
 import dagger.android.HasAndroidInjector
 import org.json.JSONObject
@@ -26,7 +26,7 @@ class ActionSetIobTH(injector: HasAndroidInjector) : Action(injector) {
     override fun friendlyName(): Int = R.string.autoisf_iobTH_percent
     override fun shortDescription(): String = rh.gs(R.string.automate_set_iobTH_percent, newIobTH.value.toInt())
     override fun composeIcon() = IcAs
-    override fun composeIconTint() = IconTint.AutoIsf
+    override fun elementType() = ElementType.AUTOMATION
 
     override suspend fun doAction(): PumpEnactResult {
         val currentIobTH = preferences.get(IntKey.ApsAutoIsfIobThPercent)

@@ -1,9 +1,9 @@
 package app.aaps.plugins.automation.triggers
 
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.DoubleKey
 import app.aaps.plugins.automation.R
-import app.aaps.plugins.automation.compose.IconTint
 import app.aaps.plugins.automation.elements.Comparator
 import app.aaps.plugins.automation.elements.InputDouble
 import app.aaps.core.ui.compose.icons.IcAs
@@ -51,7 +51,7 @@ class TriggerBgAcceWeight(injector: HasAndroidInjector) : Trigger(injector) {
         rh.gs(R.string.acceweightcompared, rh.gs(comparator.value.stringRes), acceWeight.value)
 
     override fun composeIcon() = IcAs
-    override fun composeIconTint() = IconTint.AutoIsf
+    override fun elementType() = ElementType.AUTOMATION
 
     override fun duplicate(): Trigger = TriggerBgAcceWeight(injector, this)
 }
