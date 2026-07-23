@@ -583,7 +583,16 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         bolusProgressData.start(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB)
-        val stepSeconds = if (preferences.get(ApexStringKey.BolusSpeed) == BolusDeliverySpeed.Low.name) 5L else 1L
+        // Take the speed the pump itself reports (checkPump() above just refreshed StatusV1).
+        // ApexStringKey.BolusSpeed is only ever pushed to the pump, never read back, so it
+        // silently desyncs when the speed is changed on the pump itself. A stale "Standard"
+        // against a pump running Low makes this deadline 5x too short, which force-fails a bolus
+        // that is still delivering (log 1784731474522: 4.9U aborted at 3.6U).
+        // When the speed is unknown, assume the slowest: an over-long deadline only delays
+        // clearing a leaked flag, an under-long one aborts a live bolus.
+        val speed = pump.lastV1?.deliverySpeed
+            ?: BolusDeliverySpeed.entries.find { it.name == preferences.get(ApexStringKey.BolusSpeed) }
+        val stepSeconds = if (speed == BolusDeliverySpeed.Standard) 1L else 5L
         val deliveryDeadlineMs = now + ((dbi.insulin / 0.025).toLong() * stepSeconds + 120L) * 1000L
         pump.inProgressBolus = ApexPump.InProgressBolus(
             requestedDose = dbi.insulin,
@@ -1390,6 +1399,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         pump.inProgressBolus?.let { bolus ->
             if (System.currentTimeMillis() > bolus.deadlineMs) {
                 aapsLogger.error(LTag.PUMPCOMM, "inProgressBolus watchdog: deadline exceeded for ${bolus.requestedDose}U bolus (delivered ${bolus.currentDose}U), force-clearing flag")
+                // Release the driver state this bolus owns before dropping it. onBolusProgress()
+                // and onBolusCompleted() both no-op once inProgressBolus is null, so anything left
+                // behind here is never cleaned up: the "Bolusing x/y U" action would stay in the
+                // status list forever and the pump would look permanently busy even after the
+                // delivery finished (log 1784731474522: stuck at "3.600 / 4.900 U" to end of log).
+                bolus.lockHistory = false
+                status.removeAction(
+                    if (bolus.detailedBolusInfo.bolusType == BS.Type.SMB)
+                        ApexDriverStatus.Action.MicroBolusing
+                    else
+                        ApexDriverStatus.Action.Bolusing
+                )
                 synchronized(bolus) {
                     bolus.failed = true
                     bolus.notifyAll()
