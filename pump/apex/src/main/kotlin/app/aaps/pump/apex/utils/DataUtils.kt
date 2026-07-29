@@ -14,6 +14,10 @@ fun Int.asShortAsByteArray(): ByteArray = byteArrayOf(shortLSB(), shortMSB())
 // What were they smoking?
 fun Byte.hexAsDecToDec(): Int = ((this.toUByte() / 0x10u * 10u) + (this.toUByte() % 0x10u)).toInt()
 
+// Inverse of hexAsDecToDec: encodes a decimal value (0-99) the same way the pump expects it back,
+// so writes round-trip through the same hex-digits-as-decimal-digits scheme as reads.
+fun Int.decToHexAsDecByte(): Byte = (((this / 10) * 0x10) + (this % 10)).toByte()
+
 fun Boolean.toByte(): Byte = if (this) 1 else 0
 fun Byte.toBoolean(): Boolean = this.toUByte() > 0U
 
