@@ -178,6 +178,8 @@
     <string name="error_pump_unreachable">Pump unreachable</string>
     <string name="bolus_error_pump_special_mode">Pump in special mode</string>
     <string name="pump_special_mode">Special mode</string>
+    <string name="bolus_error_pending_confirmation">A previous %1$.2fU bolus command was not confirmed by the pump (connection lost) and may still be delivering. Please wait a bit and check your bolus history before trying again.</string>
+    <string name="pump_pending_confirmation">Previous bolus not confirmed</string>
     <string name="action_initializing">Initializing pump</string>
     <string name="action_getting_version">Getting pump version</string>
     <string name="action_heartbeat">Getting heartbeat</string>

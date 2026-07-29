@@ -502,6 +502,23 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Bolus already in progress, refusing new bolus")
             return false
         }
+        // A previous Bolus command's ACK never arrived (BLE timeout) and its worst-case delivery
+        // window hasn't elapsed yet. The pump may still be delivering that earlier dose — sending
+        // a new one now would either get a genuinely confusing Invalid rejection or, worse, start
+        // stacking on top of a bolus we don't know is running. Refuse without touching the BLE link.
+        pump.unconfirmedBolusSend?.let { pending ->
+            if (System.currentTimeMillis() < pending.deadlineMs) {
+                aapsLogger.error(
+                    LTag.PUMPCOMM,
+                    "[bolus caller=$caller] Previous ${pending.requestedDose}U bolus command (sent ${DateTime(pending.sentAt)}) was never " +
+                        "confirmed by the pump and may still be delivering; refusing new bolus until ${DateTime(pending.deadlineMs)} or history confirms"
+                )
+                createPendingConfirmationAlarm(pending.requestedDose)
+                return false
+            }
+            aapsLogger.warn(LTag.PUMPCOMM, "[bolus caller=$caller] Unconfirmed ${pending.requestedDose}U bolus send from ${DateTime(pending.sentAt)} expired without confirmation, clearing")
+            pump.unconfirmedBolusSend = null
+        }
         if (dbi.insulin > pump.maxBolus) {
             aapsLogger.error(LTag.PUMP, "[bolus caller=$caller] Requested ${dbi.insulin}U is greater than maximum set ${pump.maxBolus}")
             return false
@@ -527,6 +544,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return false
         }
 
+        // Take the speed the pump itself reports (checkPump() above just refreshed StatusV1).
+        // ApexStringKey.BolusSpeed is only ever pushed to the pump, never read back, so it
+        // silently desyncs when the speed is changed on the pump itself. A stale "Standard"
+        // against a pump running Low makes this deadline 5x too short, which force-fails a bolus
+        // that is still delivering (log 1784731474522: 4.9U aborted at 3.6U).
+        // When the speed is unknown, assume the slowest: an over-long deadline only delays
+        // clearing a leaked flag, an under-long one aborts a live bolus.
+        val speed = pump.lastV1?.deliverySpeed
+            ?: BolusDeliverySpeed.entries.find { it.name == preferences.get(ApexStringKey.BolusSpeed) }
+        val stepSeconds = if (speed == BolusDeliverySpeed.Standard) 1L else 5L
+        val deliveryDeadlineMs = now + ((dbi.insulin / 0.025).toLong() * stepSeconds + 120L) * 1000L
+
         status.addAction(action, rh.gs(
             if (dbi.bolusType == BS.Type.SMB)
                 R.string.action_setting_smb
@@ -534,13 +563,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 R.string.action_setting_bolus,
             dbi.insulin,
         ))
+        pump.unconfirmedBolusSend = ApexPump.UnconfirmedBolusSend(dbi.insulin, now, deliveryDeadlineMs)
         val response = executeWithResponse(Bolus(apexDeviceInfo, doseRaw), noOptimizations = true)
         status.removeAction(action)
 
         if (response == null) {
-            aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Timed out while trying to communicate with the pump")
+            aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Timed out while trying to communicate with the pump; pump may still receive/deliver it")
             return false
         }
+
+        // Any definitive response (Accepted or Invalid) resolves the ambiguity from this send.
+        pump.unconfirmedBolusSend = null
 
         if (response.code == CommandResponse.Code.Invalid) {
             if (pump.inProgressBolus != null) {
@@ -583,17 +616,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         bolusProgressData.start(insulin = dbi.insulin, isSMB = dbi.bolusType == BS.Type.SMB)
-        // Take the speed the pump itself reports (checkPump() above just refreshed StatusV1).
-        // ApexStringKey.BolusSpeed is only ever pushed to the pump, never read back, so it
-        // silently desyncs when the speed is changed on the pump itself. A stale "Standard"
-        // against a pump running Low makes this deadline 5x too short, which force-fails a bolus
-        // that is still delivering (log 1784731474522: 4.9U aborted at 3.6U).
-        // When the speed is unknown, assume the slowest: an over-long deadline only delays
-        // clearing a leaked flag, an under-long one aborts a live bolus.
-        val speed = pump.lastV1?.deliverySpeed
-            ?: BolusDeliverySpeed.entries.find { it.name == preferences.get(ApexStringKey.BolusSpeed) }
-        val stepSeconds = if (speed == BolusDeliverySpeed.Standard) 1L else 5L
-        val deliveryDeadlineMs = now + ((dbi.insulin / 0.025).toLong() * stepSeconds + 120L) * 1000L
+        // deliveryDeadlineMs was computed pre-send from the pump-reported speed (see above) so it
+        // could also serve as the unconfirmedBolusSend deadline; reused here for inProgressBolus.
         pump.inProgressBolus = ApexPump.InProgressBolus(
             requestedDose = dbi.insulin,
             temporaryId = temporaryId,
@@ -1420,6 +1444,16 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }
         }
 
+        // Same idea for a Bolus command whose ACK never arrived: once its worst-case delivery
+        // window has passed with no follow-up bolus() call to observe it, there is nothing left
+        // to disambiguate — drop it so it doesn't linger and shadow unrelated future diagnostics.
+        pump.unconfirmedBolusSend?.let { pending ->
+            if (System.currentTimeMillis() > pending.deadlineMs) {
+                aapsLogger.warn(LTag.PUMPCOMM, "unconfirmedBolusSend watchdog: deadline exceeded for ${pending.requestedDose}U bolus sent ${DateTime(pending.sentAt)}, clearing")
+                pump.unconfirmedBolusSend = null
+            }
+        }
+
         status.removeAction(ApexDriverStatus.Action.Heartbeat)
 
         pump.lastDataTimeFlow.value = System.currentTimeMillis()
@@ -1813,6 +1847,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         uiInteraction.runAlarm(
             rh.gs(R.string.bolus_error_pump_special_mode),
             rh.gs(R.string.pump_special_mode),
+            app.aaps.core.ui.R.raw.boluserror
+        )
+    }
+
+    private fun createPendingConfirmationAlarm(requestedDose: Double) {
+        uiInteraction.runAlarm(
+            rh.gs(R.string.bolus_error_pending_confirmation, requestedDose),
+            rh.gs(R.string.pump_pending_confirmation),
             app.aaps.core.ui.R.raw.boluserror
         )
     }

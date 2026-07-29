@@ -81,6 +81,7 @@ class ApexPump @Inject constructor(
     var lastV2: StatusV2? = null
 
     var inProgressBolus: InProgressBolus? = null
+    var unconfirmedBolusSend: UnconfirmedBolusSend? = null
     var lastBolus: BolusEntry? = null
         set(value) {
             field = value
@@ -238,6 +239,20 @@ class ApexPump @Inject constructor(
         var lockHistory: Boolean = true,
         var useFallbackDose: Boolean = false,
         var deadlineMs: Long = Long.MAX_VALUE,
+    )
+
+    /**
+     * A Bolus command was sent to the pump but its ACK was never received (BLE timeout).
+     * The pump may have started delivering it regardless — [inProgressBolus] can't be set
+     * for this dose (that only happens once we actually see an Accepted response), so without
+     * this marker a lost ACK is indistinguishable from a pump that genuinely refused to start
+     * (paused / priming). Cleared on any definitive response (Accepted or Invalid) to a later
+     * bolus attempt, or once [deadlineMs] passes.
+     */
+    data class UnconfirmedBolusSend(
+        val requestedDose: Double,
+        val sentAt: Long,
+        val deadlineMs: Long,
     )
 
     enum class Update {
