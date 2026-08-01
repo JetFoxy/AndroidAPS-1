@@ -27,6 +27,9 @@ class GetValue(
         /** Bolus history for month? It had returned A LOT of bolus entries */
         BolusHistory(0x01, 0x55),
 
+        /** Cannula fill / reservoir load history */
+        Fill(0x04, 0x55),
+
         /** Pump alarms, returns latest 20 ones */
         Alarms(0x03, 0x55),
 

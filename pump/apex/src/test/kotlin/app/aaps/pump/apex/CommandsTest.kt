@@ -7,6 +7,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.connectivity.commands.pump.BolusEntry
 import app.aaps.pump.apex.connectivity.commands.pump.CommandResponse
+import app.aaps.pump.apex.connectivity.commands.pump.FillEntry
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpObject
 import app.aaps.pump.apex.connectivity.commands.pump.ScreenBrightness
@@ -53,6 +54,25 @@ class CommandsTest : TestBase() {
         assert(data.standardDose == 9)
 
         assert(command.trailing == null)
+    }
+
+    @Test
+    fun pump_fillEntry_reservoirLoad() {
+        // Fill only ever applies at proto >=4.11 (see ApexService.getFillHistory's proto gate),
+        // where dates are plain decimal, not the BCD-style encoding the shared `info` above
+        // uses (proto 4.10) - a dedicated proto-4.11 info double is required here, not the
+        // shared one, or these date bytes would decode wrong.
+        val info411 = object : ApexDeviceInfo {
+            override var serialNumber = "12345678"
+            override val version = Version(deserialiseHead(PumpObject.FirmwareEntry, ubyteArrayOf(0xaau, 0x10u, 0x00u, 0xa3u, 0x31u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x06u, 0x1cu, 0x04u, 0x0bu, 0xe1u, 0x0eu).toByteArray()))
+        }
+        // Layout verified against a real 2026-08-01 capture (163.275U reservoir load); CRC
+        // computed fresh with ApexCrypto.crc16, not copy-pasted from the partial capture dump.
+        val command = deserialiseHead(PumpObject.FillEntry, ubyteArrayOf(0xaau, 0x12u, 0x00u, 0xa3u, 0x04u, 0x00u, 0x1au, 0x08u, 0x01u, 0x11u, 0x2au, 0x00u, 0x83u, 0x19u, 0x01u, 0x00u, 0xdeu, 0x2eu).toByteArray())
+        val data = FillEntry(command, info411)
+        assert(data.dateTime == DateTime(2026, 8, 1, 17, 42, 0))
+        assert(data.amount == 163.275) { data.amount }
+        assert(data.isReservoirLoad)
     }
 
     @Test

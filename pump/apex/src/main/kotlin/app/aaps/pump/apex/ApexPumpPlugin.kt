@@ -546,6 +546,7 @@ class ApexPumpPlugin @Inject constructor(
             ApexDoubleKey.MaxBasal,
             ApexDoubleKey.MaxBolus,
             ApexBooleanKey.LogInsulinChange,
+            ApexBooleanKey.LogCannulaChange,
             ApexBooleanKey.LogBatteryChange,
             ApexBooleanKey.CalculateBatteryPercentage,
             ApexBooleanKey.HideSerial

@@ -17,6 +17,7 @@ enum class PumpObject(
     AlarmEntry(valueId = listOf(0x03)),
     TDDEntry(valueId = listOf(0x06)),
     BolusEntry(valueId = listOf(0x21, 0x01)),
+    FillEntry(valueId = listOf(0x04)),
     FirmwareEntry(valueId = listOf(0x31));
 
     companion object {

@@ -7,6 +7,7 @@
 
     <!-- ApexBooleanKey titles -->
     <string name="apex_log_insulin_change">Записывать смену инсулина</string>
+    <string name="apex_log_cannula_change">Записывать смену канюли</string>
     <string name="apex_log_battery_change">Записывать смену батареи</string>
     <string name="apex_calc_battery_percentage">Рассчитывать процент заряда</string>
     <string name="apex_hide_serial">Скрыть серийный номер</string>

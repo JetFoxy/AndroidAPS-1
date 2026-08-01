@@ -7,6 +7,7 @@
 
     <!-- ApexBooleanKey titles -->
     <string name="apex_log_insulin_change">Log insulin changes</string>
+    <string name="apex_log_cannula_change">Log cannula/site changes</string>
     <string name="apex_log_battery_change">Log battery changes</string>
     <string name="apex_calc_battery_percentage">Calculate battery percentage</string>
     <string name="apex_hide_serial">Hide serial number</string>

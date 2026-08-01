@@ -58,6 +58,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmObject
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
 import app.aaps.pump.apex.connectivity.commands.pump.BolusEntry
+import app.aaps.pump.apex.connectivity.commands.pump.FillEntry
 import app.aaps.pump.apex.connectivity.commands.pump.CommandResponse
 import app.aaps.pump.apex.connectivity.commands.pump.Heartbeat
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
@@ -238,6 +239,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             GetValue.Value.BasalProfiles -> PumpObject.BasalProfile
             GetValue.Value.Version -> PumpObject.FirmwareEntry
             GetValue.Value.BolusHistory, GetValue.Value.LatestBoluses -> PumpObject.BolusEntry
+            GetValue.Value.Fill -> PumpObject.FillEntry
             GetValue.Value.LatestTemporaryBasals -> return null
             GetValue.Value.WizardStatus -> return null
         }
@@ -949,6 +951,25 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         return true
     }
 
+    /**
+     * Read cannula-fill/reservoir-load history so [onFillEntry] can log a precise
+     * INSULIN_CHANGE/CANNULA_CHANGE, replacing the reservoir-level-delta guess in
+     * [onReservoirChanged] on firmware that supports it (see that function's proto gate).
+     */
+    fun getFillHistory(caller: String): Boolean {
+        aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - $caller")
+
+        if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return false
+
+        val response = getValue(GetValue.Value.Fill)
+        if (response == null) {
+            aapsLogger.warn(LTag.PUMPCOMM, "[getFillHistory caller=$caller] Timed out while trying to communicate with the pump")
+            return false
+        }
+
+        return true
+    }
+
     fun getBoluses(caller: String, isFullHistory: Boolean = false): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "getBoluses - $caller")
 
@@ -1341,6 +1362,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
     }
 
+    /**
+     * Reservoir-level-delta guess for firmware too old to support [getFillHistory]'s precise
+     * cannula/reservoir distinction (only called for proto <4.11, see [onStatusV1]). Can't tell
+     * "insulin was actually changed" from "cannula was reprimed while insulin was still in the
+     * reservoir" - that's exactly what the fill-history object fixes where it's available.
+     */
     private fun onReservoirChanged(update: ApexPump.StatusUpdate) {
         val cur = update.current
         update.previous?.let { old ->
@@ -1382,11 +1409,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         onAlarmsChanged(update)
         onBasalChanged(update)
-        onReservoirChanged(update)
         onSystemStateChanged(status)
 
-        // We may retrieve the forgotten in V1 alarm length from V2.
+        // We may retrieve the forgotten in V1 alarm length from V2. Also: pre-4.11 firmware
+        // doesn't support getFillHistory()'s precise cannula/reservoir distinction, so it's
+        // the only case that still needs the reservoir-level-delta guess.
         if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) == false) {
+            onReservoirChanged(update)
             onSettingsChanged(update)
             onBatteryChanged(update)
         }
@@ -1442,6 +1471,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
         consecutiveHeartbeatTimeouts = 0
         if (!getBoluses("HeartbeatHandler")) return status.removeAction(ApexDriverStatus.Action.Heartbeat)
+        // Cannula/reservoir-change detection only, not core comms health - a timeout here
+        // shouldn't abort the heartbeat or count toward the zombie-connection watchdog the way
+        // a getStatus/getBoluses failure does.
+        getFillHistory("HeartbeatHandler")
 
         // Watchdog: if the bolus delivery deadline has passed and inProgressBolus is still set,
         // onBolusEntry history match never fired (BLE drop, dose rounding, timestamp miss).
@@ -1606,6 +1639,32 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 totalAmount = entry.total * 0.025,
             )
             aapsLogger.debug(LTag.PUMP, "Synced TDD ${entry.total * 0.025}U on ${entry.dateTime}")
+        }
+    }
+
+    /**
+     * Precise cannula/reservoir-change logging for proto >=4.11 firmware (see [onStatusV1]'s
+     * proto gate on the fallback [onReservoirChanged]). [entry.isReservoirLoad] is the pump's
+     * own ground truth, unlike the older reservoir-level-delta guess it replaces here.
+     * [app.aaps.core.interfaces.pump.PumpSync.insertTherapyEventIfNewWithTimestamp] dedupes by
+     * timestamp, so re-processing the same ring-buffer entry on every poll is harmless.
+     */
+    private fun onFillEntry(entry: FillEntry) {
+        val (type, prefKey) = if (entry.isReservoirLoad)
+            TE.Type.INSULIN_CHANGE to ApexBooleanKey.LogInsulinChange
+        else
+            TE.Type.CANNULA_CHANGE to ApexBooleanKey.LogCannulaChange
+
+        if (!preferences.get(prefKey)) return
+
+        serviceScope.launch {
+            pumpSync.insertTherapyEventIfNewWithTimestamp(
+                timestamp = entry.dateTime.millis,
+                pumpType = PumpType.APEX_TRUCARE_III,
+                pumpSerial = apexDeviceInfo.serialNumber,
+                type = type,
+            )
+            aapsLogger.debug(LTag.PUMP, "Synced ${type.name} [${entry.amount}U] on ${entry.dateTime}")
         }
     }
 
@@ -1964,6 +2023,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             is Heartbeat -> onHeartbeat()
             is BolusEntry -> onBolusEntry(obj)
             is TDDEntry -> onTDDEntry(obj)
+            is FillEntry -> onFillEntry(obj)
             else -> {}
         }
     }

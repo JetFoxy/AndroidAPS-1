@@ -20,6 +20,7 @@ enum class ApexBooleanKey(
     override val exportable: Boolean = true
 ) : BooleanPreferenceKey {
     LogInsulinChange("apex_log_insulin_change", true, titleResId = R.string.apex_log_insulin_change, defaultedBySM = true),
+    LogCannulaChange("apex_log_cannula_change", true, titleResId = R.string.apex_log_cannula_change, defaultedBySM = true),
     LogBatteryChange("apex_log_battery_change", true, titleResId = R.string.apex_log_battery_change, defaultedBySM = true),
     CalculateBatteryPercentage("apex_calc_battery_percentage", true, titleResId = R.string.apex_calc_battery_percentage, defaultedBySM = true),
     HideSerial("apex_hide_serial", true, titleResId = R.string.apex_hide_serial, defaultedBySM = true),
