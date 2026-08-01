@@ -119,6 +119,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         const val USED_BASAL_PATTERN_INDEX = 7
         const val HEARTBEAT_PERIOD_MINUTES = 2
+        // Cannula/insulin changes happen at most a few times a week, not every 2 minutes - no
+        // need to poll Fill on every single heartbeat. Throttling also keeps this low-priority
+        // read off the BLE link right around a bolus, where it previously raced ongoing comms
+        // and forced an unnecessary reconnect (log 1785609761803: Get Fill timeout 12s after a
+        // bolus completed, visible to the user as a connection blip in the bolus-entry screen).
+        const val FILL_HISTORY_CHECK_INTERVAL_MS = 10 * 60_000L
         val FIRST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_9
         val LAST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_12
     }
@@ -164,6 +170,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private var timer = Timer("ApexService-timer")
 
     private var getValueLastTaskTimestamp: Long = 0
+    private var lastFillHistoryCheckMs: Long = 0
     private var unreachableTimerTask: TimerTask? = null
     private val timerLock = Any()
 
@@ -959,6 +966,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     fun getFillHistory(caller: String): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - $caller")
 
+        if (pump.inProgressBolus?.lockHistory == true) {
+            aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - skipped, bolus in progress")
+            return true
+        }
+
+        if (System.currentTimeMillis() - lastFillHistoryCheckMs < FILL_HISTORY_CHECK_INTERVAL_MS) return true
+
         if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return false
 
         val response = getValue(GetValue.Value.Fill)
@@ -967,6 +981,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return false
         }
 
+        // Only stamped on success so a timeout gets retried next heartbeat instead of waiting
+        // out the full throttle interval.
+        lastFillHistoryCheckMs = System.currentTimeMillis()
         return true
     }
 
@@ -1495,6 +1512,28 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     else
                         ApexDriverStatus.Action.Bolusing
                 )
+                // addBolusWithTempId() (see bolus()) already recorded the FULL requested dose as
+                // soon as the pump ACKed "Accepted", per PumpSync's documented contract: "If
+                // syncBolusWithTempId is not called afterwards record remains valid and is
+                // calculated towards iob." onBolusEntry()'s match-and-correct path only runs when
+                // the bolus actually shows up in the pump's own history — which by definition
+                // never happens here (that's why we're in this watchdog instead of the normal
+                // match path). Without this call the phantom full-dose record sits in Treatments
+                // forever, counted toward IOB, even though the pump never delivered it (log
+                // 1785609750993/1785610500350: a 0.10U SMB whose ack was lost stayed in Therapy
+                // with no matching entry anywhere in the pump's own bolus history).
+                serviceScope.launch {
+                    val syncResult = pumpSync.syncBolusWithTempId(
+                        timestamp = bolus.detailedBolusInfo.timestamp,
+                        temporaryId = bolus.temporaryId,
+                        amount = PumpInsulin(bolus.currentDose),
+                        pumpId = null,
+                        pumpType = PumpType.APEX_TRUCARE_III,
+                        pumpSerial = apexDeviceInfo.serialNumber,
+                        type = bolus.detailedBolusInfo.bolusType,
+                    )
+                    aapsLogger.debug(LTag.PUMP, "Watchdog-corrected unmatched bolus [${bolus.requestedDose}U -> ${bolus.currentDose}U] sync succeeded? $syncResult")
+                }
                 synchronized(bolus) {
                     bolus.failed = true
                     bolus.notifyAll()
