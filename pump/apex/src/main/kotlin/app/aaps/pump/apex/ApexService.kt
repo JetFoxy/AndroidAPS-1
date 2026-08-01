@@ -1721,6 +1721,27 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     }
 
 
+    /**
+     * A handshake step can fail because the underlying BLE link already dropped mid-handshake
+     * (e.g. a GetValue timed out because the GATT died, not because the pump refused to answer).
+     * When that's the case, [ApexBluetooth]'s own disconnect callback has already fired and
+     * [spawnLoop] is already running a fresh reconnect attempt — calling
+     * `disconnect(isReconnect=true, force=true)` again here would start a SECOND, independent
+     * reconnect attempt racing the one already in flight. A real field trace caught exactly
+     * this: a stale handshake thread's own disconnect() collided with the reconnect loop's
+     * fresh attempt, producing back-to-back GATT status=147 ("already connected elsewhere")
+     * failures and stretching one disconnect into a multi-minute outage. Checking
+     * [ApexBluetooth.status] here is cheap and catches the case without needing a shared
+     * per-attempt token.
+     */
+    private fun disconnectAfterHandshakeFailure(step: String) {
+        if (apexBluetooth.status != ApexBluetooth.Status.CONNECTED) {
+            trace("handshake.fail.stale", "step=$step - link already down, reconnect already in progress elsewhere")
+            return
+        }
+        disconnect(isReconnect = true, force = true)
+    }
+
     override fun onConnect() {
         try {
             trace("handshake.start")
@@ -1738,7 +1759,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     aapsLogger.error(LTag.PUMPCOMM, "Failed to get version - disconnecting. Serial: ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=getVersion")
                     apexBluetooth.markConnectFailed()
-                    return disconnect(isReconnect = true, force = true)
+                    return disconnectAfterHandshakeFailure("getVersion")
                 }
 
                 aapsLogger.debug(LTag.PUMPCOMM, version.toString())
@@ -1770,7 +1791,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 if (!syncDateTime("BLE-onConnect-retry")) {
                     aapsLogger.error(LTag.PUMPCOMM, "SyncDateTime failed for pump ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=syncDateTime")
-                    return disconnect(isReconnect = true, force = true)
+                    return disconnectAfterHandshakeFailure("syncDateTime")
                 }
             }
 
@@ -1785,13 +1806,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 if (!getStatus("BLE-onConnect")) {
                     aapsLogger.error(LTag.PUMPCOMM, "GetStatus failed for pump ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=getStatus")
-                    return disconnect(isReconnect = true, force = true)
+                    return disconnectAfterHandshakeFailure("getStatus")
                 }
 
                 if (!getBoluses("BLE-onConnect", isFullHistory = true)) {
                     aapsLogger.error(LTag.PUMPCOMM, "GetBoluses failed for pump ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=getBoluses")
-                    return disconnect(isReconnect = true, force = true)
+                    return disconnectAfterHandshakeFailure("getBoluses")
                 }
             } else trace("handshake.skipSync", "doNotReconnect fast path")
 
@@ -1799,7 +1820,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 if (!requestHeartbeat("BLE-onConnect")) {
                     aapsLogger.error(LTag.PUMPCOMM, "RequestHeartbeat failed for pump ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=requestHeartbeat")
-                    return disconnect(isReconnect = true, force = true)
+                    return disconnectAfterHandshakeFailure("requestHeartbeat")
                 }
             } else {
                 trace("heartbeat.loop.spawn", "pump-driven heartbeat unsupported")
