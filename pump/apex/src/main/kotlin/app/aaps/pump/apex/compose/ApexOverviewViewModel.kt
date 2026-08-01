@@ -42,13 +42,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -97,31 +97,20 @@ class ApexOverviewViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private val pumpStateFlow = combine(
+    // ponytail: these flows are pure change notifications — buildUiState() reads the values it
+    // needs straight off apexPump. Previously they were combine()d into a Tuple5 and threaded
+    // through as five parameters that the builder then largely ignored.
+    val uiState: StateFlow<PumpOverviewUiState> = merge(
         apexPump.batteryLevelFlow,
         apexPump.reservoirLevelFlow,
         apexPump.basalRateFlow,
         apexPump.lastBolusTimeFlow,
-        apexPump.lastBolusAmountFlow
-    ) { battery, reservoir, basal, lastBolusTime, lastBolusAmount ->
-        Tuple5(battery, reservoir, basal, lastBolusTime, lastBolusAmount)
-    }
-
-    val uiState: StateFlow<PumpOverviewUiState> = combine(
-        pumpStateFlow,
+        apexPump.lastBolusAmountFlow,
         rxTrigger
-    ) { pumpState, _ ->
-        buildUiState(
-            pumpState.a,
-            pumpState.b,
-            pumpState.c,
-            pumpState.d,
-            pumpState.e
-        )
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), buildInitialState())
-
-    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
+    ).conflate()
+        .map { buildUiState() }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), buildUiState())
 
     override fun onCleared() {
         super.onCleared()
@@ -129,33 +118,21 @@ class ApexOverviewViewModel @Inject constructor(
     }
 
     fun onRefreshClick() {
-        GlobalScope.launch {
+        viewModelScope.launch {
             commandQueue.readStatus("ApexViewModel-manualRefresh")
         }
     }
 
     fun onCancelBolusClick() {
         uel.log(Action.CANCEL_BOLUS, Sources.Pump)
-        GlobalScope.launch {
+        viewModelScope.launch {
             commandQueue.cancelAllBoluses(null)
         }
     }
 
-    private fun buildInitialState(): PumpOverviewUiState = buildUiState(
-        apexPump.batteryLevelFlow.value,
-        apexPump.reservoirLevelFlow.value,
-        apexPump.basalRateFlow.value,
-        apexPump.lastBolusTimeFlow.value,
-        apexPump.lastBolusAmountFlow.value
-    )
-
-    private fun buildUiState(
-        battery: Int?,
-        reservoir: Double,
-        basal: Double,
-        lastBolusTime: Long?,
-        lastBolusAmount: Double?
-    ): PumpOverviewUiState {
+    private fun buildUiState(): PumpOverviewUiState {
+        val battery = apexPump.batteryLevelFlow.value
+        val reservoir = apexPump.reservoirLevelFlow.value
         val status = apexPump.status
         val statusBanner = communicationStatus.statusBanner()
         val queueStatus = communicationStatus.queueStatus()

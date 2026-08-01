@@ -15,10 +15,6 @@ import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.Dispatchers
 import org.joda.time.DateTime
 import javax.inject.Inject
 import javax.inject.Singleton
