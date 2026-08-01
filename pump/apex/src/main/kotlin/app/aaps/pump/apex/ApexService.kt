@@ -43,7 +43,6 @@ import app.aaps.pump.apex.connectivity.commands.device.Bolus
 import app.aaps.pump.apex.connectivity.commands.device.CancelBolus
 import app.aaps.pump.apex.connectivity.commands.device.CancelTemporaryBasal
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
-import app.aaps.pump.apex.connectivity.commands.device.ExtendedBolus
 import app.aaps.pump.apex.connectivity.commands.device.GetValue
 import app.aaps.pump.apex.connectivity.commands.device.RequestHeartbeat
 import app.aaps.pump.apex.connectivity.commands.device.SetConnectionProfile
@@ -76,7 +75,6 @@ import app.aaps.pump.apex.utils.keys.ApexStringKey
 import dagger.android.DaggerService
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -127,10 +125,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         var response: CommandResponse? = null,
         var waiting: Boolean = false,
     ) {
-        fun clear(notify: Boolean = false) {
+        fun clear() {
             response = null
             waiting = true
-            if (notify) this.notifyAll()
         }
     }
 
@@ -145,16 +142,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             response!!.add(data)
         }
 
-        fun clear(notify: Boolean = false) {
+        fun clear() {
             response = null
             targetObject = null
             isSingleObject = false
             waiting = true
-            if (notify) this.notifyAll()
         }
     }
 
-    private val commandLock = Mutex()
+    // Plain monitor: every use goes through synchronized(). It was a kotlinx Mutex, but lock()/
+    // withLock() were never called on it — a coroutines Mutex used purely as a JVM monitor.
+    private val commandLock = Any()
     private val disposable = CompositeDisposable()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -629,34 +627,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         return true
     }
 
-    fun extendedBolus(dose: Double, durationMinutes: Int, caller: String): Boolean {
-        aapsLogger.debug(LTag.PUMPCOMM, "extendedBolus - $caller")
-        val doseRaw = (dose / 0.025).roundToInt()
-
-        val durationRaw = durationMinutes / 15
-        if (durationMinutes % 15 > 0) aapsLogger.warn(LTag.PUMPCOMM, "[extendedBolus caller=$caller] Bolus duration is not aligned to 15 minute steps! Rounded down.")
-
-        if (!checkPump("ApexService-extendedBolus", optimize = true)) return false
-
-        status.addAction(
-            ApexDriverStatus.Action.SettingExtendedBolus,
-            rh.gs(R.string.action_setting_ext_bolus, dose, durationMinutes)
-        )
-        val response = executeWithResponse(ExtendedBolus(apexDeviceInfo, doseRaw, durationRaw), noOptimizations = true)
-        status.removeAction(ApexDriverStatus.Action.SettingExtendedBolus)
-
-        if (response == null) {
-            aapsLogger.error(LTag.PUMPCOMM, "[extendedBolus caller=$caller] Timed out while trying to communicate with the pump")
-            return false
-        }
-
-        if (response.code != CommandResponse.Code.Accepted) {
-            aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Failed to begin extended bolus: ${response.code.name}")
-            return false
-        }
-
-        return true
-    }
+    // ponytail: no extendedBolus() — ApexPumpPlugin.setExtendedBolus() reports "not supported",
+    // so nothing could ever call it. Re-add together with the plugin override, not before.
 
     fun temporaryBasal(dose: Double, durationMinutes: Int, type: PumpSync.TemporaryBasalType? = null, caller: String): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "temporaryBasal - $caller")

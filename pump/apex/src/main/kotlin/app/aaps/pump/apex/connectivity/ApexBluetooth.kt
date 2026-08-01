@@ -34,7 +34,6 @@ import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
 import app.aaps.pump.apex.utils.keys.ApexStringKey
-import kotlinx.coroutines.sync.Mutex
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,7 +69,7 @@ class ApexBluetooth @Inject constructor(
 
     private var mtu: Int = 512
 
-    private val readMutex = Mutex()
+    private val readMutex = Any()
     private var lastCommand: PumpCommand? = null
     @Volatile private var _status: Status = Status.DISCONNECTED
 
@@ -95,16 +94,30 @@ class ApexBluetooth @Inject constructor(
     val status: Status
         get() = _status
 
+    /** Timestamp of the last traffic in either direction; [send] paces writes off it. */
     private var prevCommandMs = SystemClock.uptimeMillis()
-    private val connectionLock = Mutex()
+
+    // Plain monitor: every use goes through synchronized(). It was a kotlinx Mutex, but lock()/
+    // withLock() were never called on it — a coroutines Mutex used purely as a JVM monitor.
+    private val connectionLock = Any()
     private var connectionId: Int = 0
 
     fun setCallback(callback: ApexBluetoothCallback) {
         this.callback = callback
     }
 
+    /**
+     * Push the write-pacing clock forward on inbound data, so [send] leaves [WRITE_DELAY_MS]
+     * after the pump's last packet — not just after our last write. Matters while the pump is
+     * streaming chunked history at us.
+     *
+     * ponytail: this used to be guarded by `if (!connectionLock.isLocked)`, but connectionLock was
+     * a kotlinx Mutex that nothing ever lock()ed, so isLocked was permanently false and the guard
+     * never fired. Behaviour below is therefore exactly what has been running on real pumps since
+     * 2025-04; the guard is dropped rather than made live, which would be an untested timing change.
+     */
     private fun tickDelay() {
-        if (!connectionLock.isLocked) prevCommandMs = SystemClock.uptimeMillis()
+        prevCommandMs = SystemClock.uptimeMillis()
     }
 
     @Suppress("DEPRECATION")

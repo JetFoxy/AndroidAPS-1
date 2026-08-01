@@ -33,7 +33,6 @@ class ApexDriverStatus @Inject constructor(
         CancelingTBR,
         SettingBolus,
         SettingMicroBolus,
-        SettingExtendedBolus,
         SettingTBR,
 
         Bolusing,
@@ -50,7 +49,6 @@ class ApexDriverStatus @Inject constructor(
         GettingVersion,
         GettingTDDs,
         GettingBoluses,
-        GettingRefills,
         GettingStatus,
         GettingBasalProfiles,
 
@@ -118,9 +116,6 @@ class ApexDriverStatus @Inject constructor(
     fun addAction(action: Action, message: Int) =
         addAction(action, rh.gs(message))
 
-    fun updateAction(action: Action, message: Int) =
-        updateAction(action, rh.gs(message))
-
     fun updateOrAddAction(action: Action, message: Int) =
         updateOrAddAction(action, rh.gs(message))
 
@@ -131,11 +126,6 @@ class ApexDriverStatus @Inject constructor(
 
     fun removeAction(action: Action) = synchronized(actions)  {
         actions.remove(action)
-        notifyListeners()
-    }
-
-    fun clearActions(action: Action) = synchronized(actions)  {
-        actions.clear()
         notifyListeners()
     }
 

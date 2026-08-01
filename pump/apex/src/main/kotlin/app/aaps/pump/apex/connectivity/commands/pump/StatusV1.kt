@@ -1,7 +1,6 @@
 package app.aaps.pump.apex.connectivity.commands.pump
 
 import app.aaps.pump.apex.connectivity.commands.device.UpdateSettingsV1
-import app.aaps.pump.apex.connectivity.commands.device.UpdateSettingsV2
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
 import app.aaps.pump.apex.utils.getDateTime
 import app.aaps.pump.apex.utils.getUnsignedInt
@@ -155,91 +154,42 @@ class StatusV1(
         return null
     }
 
-    fun toUpdateSettingsV2(
-        info: ApexDeviceInfo,
-        alarmLength: AlarmLength,
-        lockKeys: Boolean? = null,
-        limitTDD: Boolean? = null,
-        language: Language? = null,
-        bolusSpeed: BolusDeliverySpeed? = null,
-        alarmType: AlarmType? = null,
-        screenBrightness: ScreenBrightness? = null,
-        lowReservoirThreshold: Int? = null,
-        lowReservoirDurationThreshold: Int? = null,
-        enableAdvancedBolus: Boolean? = null,
-        screenDisableDuration: Int? = null,
-        maxTDD: Int? = null,
-        maxBasalRate: Int? = null,
-        maxSingleBolus: Int? = null,
-        enableGlucoseReminder: Boolean? = null,
-        enableAutoSuspend: Boolean? = null,
-        lockPump: Boolean? = null,
-        audioBolusEnabled: Boolean? = null,
-        audioBolusStep: Int? = null,
-    ): UpdateSettingsV2 {
-        return UpdateSettingsV2(
-            info,
-            lockKeys ?: keyboardLockEnabled,
-            limitTDD ?: totalDailyDoseLimitEnabled,
-            language ?: this.language!!,
-            bolusSpeed ?: deliverySpeed!!,
-            alarmType ?: this.alarmType!!,
-            alarmLength,
-            screenBrightness ?: this.brightness!!,
-            lowReservoirThreshold ?: this.lowReservoirThreshold,
-            lowReservoirDurationThreshold ?: this.lowReservoirTimeLeftThreshold,
-            enableAdvancedBolus ?: this.advancedBolusEnabled,
-            screenDisableDuration ?: this.screenTimeout,
-            maxTDD ?: this.maxTDD,
-            maxBasalRate ?: this.maxBasal,
-            maxSingleBolus ?: this.maxBolus,
-            enableGlucoseReminder ?: this.bgReminderEnabled,
-            enableAutoSuspend ?: this.autoSuspendEnabled,
-            lockPump ?: this.isLocked,
-            audioBolusEnabled = audioBolusEnabled ?: false,
-            audioBolusStep = audioBolusStep ?: 0,
-        )
-    }
-
+    /**
+     * Build an UpdateSettingsV1 (0x32) from this status, overriding only the fields AAPS owns.
+     * Everything else is echoed back from the pump's own reported state.
+     *
+     * ponytail: parameters are limited to what the single call site actually passes. The previous
+     * version took 11 more nullable overrides (language, brightness, TDD limits, lock flags, …)
+     * that no caller ever set — add one back only when something needs to set it.
+     */
     fun toUpdateSettingsV1(
         info: ApexDeviceInfo,
         alarmLength: AlarmLength,
-        lockKeys: Boolean? = null,
-        limitTDD: Boolean? = null,
-        language: Language? = null,
-        bolusSpeed: BolusDeliverySpeed? = null,
-        alarmType: AlarmType? = null,
-        screenBrightness: ScreenBrightness? = null,
-        lowReservoirThreshold: Int? = null,
-        lowReservoirDurationThreshold: Int? = null,
-        enableAdvancedBolus: Boolean? = null,
-        screenDisableDuration: Int? = null,
-        maxTDD: Int? = null,
-        maxBasalRate: Int? = null,
-        maxSingleBolus: Int? = null,
-        enableGlucoseReminder: Boolean? = null,
-        enableAutoSuspend: Boolean? = null,
-        lockPump: Boolean? = null,
+        bolusSpeed: BolusDeliverySpeed,
+        alarmType: AlarmType,
+        enableAdvancedBolus: Boolean,
+        maxBasalRate: Int,
+        maxSingleBolus: Int,
     ): UpdateSettingsV1 {
         return UpdateSettingsV1(
             info,
-            lockKeys ?: keyboardLockEnabled,
-            limitTDD ?: totalDailyDoseLimitEnabled,
-            language ?: this.language!!,
-            bolusSpeed ?: deliverySpeed!!,
-            alarmType ?: this.alarmType!!,
+            keyboardLockEnabled,
+            totalDailyDoseLimitEnabled,
+            this.language!!,
+            bolusSpeed,
+            alarmType,
             alarmLength,
-            screenBrightness ?: this.brightness!!,
-            lowReservoirThreshold ?: this.lowReservoirThreshold,
-            lowReservoirDurationThreshold ?: this.lowReservoirTimeLeftThreshold,
-            enableAdvancedBolus ?: this.advancedBolusEnabled,
-            screenDisableDuration ?: this.screenTimeout,
-            maxTDD ?: this.maxTDD,
-            maxBasalRate ?: this.maxBasal,
-            maxSingleBolus ?: this.maxBolus,
-            enableGlucoseReminder ?: this.bgReminderEnabled,
-            enableAutoSuspend ?: this.autoSuspendEnabled,
-            lockPump ?: this.isLocked,
+            this.brightness!!,
+            this.lowReservoirThreshold,
+            this.lowReservoirTimeLeftThreshold,
+            enableAdvancedBolus,
+            this.screenTimeout,
+            this.maxTDD,
+            maxBasalRate,
+            maxSingleBolus,
+            this.bgReminderEnabled,
+            this.autoSuspendEnabled,
+            this.isLocked,
         )
     }
 }
