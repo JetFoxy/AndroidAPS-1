@@ -30,6 +30,7 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.ApexDriverStatus
+import app.aaps.pump.apex.ApexTrace
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
@@ -47,7 +48,15 @@ class ApexBluetooth @Inject constructor(
     val uiInteraction: UiInteraction,
     val apexDriverStatus: ApexDriverStatus,
     val notificationManager: NotificationManager,
+    private val apexTrace: ApexTrace,
 ) {
+    /** Phase 0 state snapshot for this layer — see [ApexTrace]. */
+    private val traceState: String
+        get() = "ble=${_status.name} gatt=${if (bluetoothGatt != null) "y" else "-"}" +
+            " connId=$connectionId failures=$consecutiveConnectFailures"
+
+    private fun trace(event: String, detail: String = "") = apexTrace.event(event, traceState, detail)
+
     companion object {
         private val READ_SERVICE = ParcelUuid.fromString("0000FFE0-0000-1000-8000-00805F9B34FB")
         private val WRITE_SERVICE = ParcelUuid.fromString("0000FFE5-0000-1000-8000-00805F9B34FB")
@@ -86,6 +95,7 @@ class ApexBluetooth @Inject constructor(
         aapsLogger.warn(LTag.PUMPBTCOMM, "onConnect failed (consecutive: $consecutiveConnectFailures)")
         if (consecutiveConnectFailures >= 3) {
             consecutiveConnectFailures = 0
+            trace("connect.failureStreak.reset", "clearing cached BT address")
             aapsLogger.error(LTag.PUMPBTCOMM, "3 consecutive onConnect failures — clearing BT address to force fresh scan")
             preferences.put(ApexStringKey.BluetoothAddress, "")
         }
@@ -170,11 +180,12 @@ class ApexBluetooth @Inject constructor(
     fun connect(): Unit = synchronized (connectionLock) {
         if (_status != Status.DISCONNECTED) {
             aapsLogger.debug(LTag.PUMPBTCOMM, "Already connecting! Ignoring repeated request")
-            return
+            return trace("connect.ignored.notDisconnected")
         }
 
+        trace("connect.request")
         aapsLogger.debug(LTag.PUMPBTCOMM, "Connect")
-        if (checkBT()) return
+        if (checkBT()) return trace("connect.abort.noPermission")
         _status = Status.CONNECTING
         connectionId++
         if (preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) return reconnect()
@@ -258,6 +269,7 @@ class ApexBluetooth @Inject constructor(
 
             if (status == Status.CONNECTING) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out setting up GATT")
+                trace("gatt.connectTimeout", "after=25000ms")
                 synchronized(connectionLock) { closeGatt() }
                 // Android may not deliver STATE_DISCONNECTED for phantom connections (device
                 // never responded to the GATT connect request). Fire onDisconnect() directly
@@ -354,6 +366,14 @@ class ApexBluetooth @Inject constructor(
                     //    _status is already DISCONNECTED; still signal the service so it restarts
                     //    the reconnect loop (without this, the 25s timeout leaves no spawnLoop).
                     synchronized(connectionLock) {
+                        trace(
+                            "gatt.disconnected",
+                            "status=$status case=" + when {
+                                bluetoothGatt == gatt -> "A-current"
+                                bluetoothGatt != null -> "B-staleNewGattActive"
+                                else -> "C-afterExternalClose"
+                            }
+                        )
                         when {
                             bluetoothGatt == gatt -> {
                                 apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
@@ -453,6 +473,7 @@ class ApexBluetooth @Inject constructor(
                     SystemClock.sleep(2000)  // Required for FW 4.11 BLE stack compatibility
                     if (_status != Status.DISCONNECTED) {
                         _status = Status.CONNECTED
+                        trace("gatt.ready", "notifications enabled")
                         Thread { callback?.onConnect() }.start()
                         aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
                     }
@@ -501,6 +522,7 @@ class ApexBluetooth @Inject constructor(
                 return
             }
 
+            trace("scan.match", "name=${result.device.name}")
             aapsLogger.debug(LTag.PUMPBTCOMM, "Found device ${result.device.name}")
             stopScan()
             preferences.put(ApexStringKey.BluetoothAddress, result.device.address)
@@ -522,6 +544,7 @@ class ApexBluetooth @Inject constructor(
         @Synchronized
         override fun onScanFailed(errorCode: Int) {
             super.onScanFailed(errorCode)
+            trace("scan.failed", "errorCode=$errorCode")
             aapsLogger.error(LTag.PUMPBTCOMM, "Scan failed $errorCode")
             synchronized (connectionLock) {
                 _status = Status.DISCONNECTED

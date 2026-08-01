@@ -109,6 +109,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Inject lateinit var status: ApexDriverStatus
     @Inject lateinit var notificationManager: NotificationManager
     @Inject lateinit var bolusProgressData: BolusProgressData
+    @Inject lateinit var apexTrace: ApexTrace
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
@@ -200,6 +201,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private var lastKnownCalculateBattery = false
 
     val isReadyForExecutingCommands: Boolean get() = connectionFinished
+
+    /**
+     * Phase 0 state snapshot — the five connection booleans plus the BLE status and bolus
+     * ownership, in a fixed key order so occurrences can be counted with sort|uniq.
+     * See [ApexTrace] and doc/APEX_CONCURRENCY_REWRITE_PLAN.md.
+     */
+    private val traceState: String
+        get() = "ble=${apexBluetooth.status.name}" +
+            " mDis=${manualDisconnect.i} noRec=${doNotReconnect.i} conFin=${connectionFinished.i}" +
+            " stopReq=${stopConnectionRequested.i} loop=${isDisconnectLoopRunning.i}" +
+            " bolus=${pump.inProgressBolus?.let { if (it.lockHistory) "locking" else "open" } ?: "-"}" +
+            " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}"
+
+    private val Boolean.i get() = if (this) 1 else 0
+
+    private fun trace(event: String, detail: String = "") = apexTrace.event(event, traceState, detail)
 
     val lastConnected: Long
         get() = if (connectionStatus != ApexBluetooth.Status.CONNECTED) {
@@ -305,12 +322,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         synchronized(commandLock) {
             val firstTry = intGetValue(value)
             if (firstTry != null || noOptimizations || cannotBeReconnected) return@getValue firstTry
+            trace("retry.reconnect.begin", "op=getValue ${value.name}")
             doNotReconnect = true
             status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
             disconnect(true)
         }
 
         if (!ensureConnected()) {
+            trace("retry.reconnect.timeout", "op=getValue ${value.name}")
             aapsLogger.error(LTag.PUMPCOMM, "Get ${value.name} | Timed out waiting for reconnection")
             status.removeAction(ApexDriverStatus.Action.Reconnecting)
             synchronized(commandLock) { doNotReconnect = false }
@@ -329,12 +348,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         synchronized(commandLock) {
             val firstTry = intExecuteWithResponse(command)
             if (firstTry != null || noOptimizations || cannotBeReconnected) return@executeWithResponse firstTry
+            trace("retry.reconnect.begin", "op=$command")
             doNotReconnect = true
             status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
             disconnect(true)
         }
 
         if (!ensureConnected()) {
+            trace("retry.reconnect.timeout", "op=$command")
             aapsLogger.error(LTag.PUMPCOMM, "$command | Timed out waiting for reconnection")
             status.removeAction(ApexDriverStatus.Action.Reconnecting)
             synchronized(commandLock) { doNotReconnect = false }
@@ -496,8 +517,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     fun bolus(dbi: DetailedBolusInfo, caller: String): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "bolus - $caller")
         cancelRequested = false  // reset stale flag from any previous bolus
+        trace("bolus.request", "dose=${dbi.insulin} type=${dbi.bolusType}")
         if (pump.inProgressBolus != null) {
             aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Bolus already in progress, refusing new bolus")
+            trace("bolus.refuse", "reason=alreadyInProgress")
             return false
         }
         // A previous Bolus command's ACK never arrived (BLE timeout) and its worst-case delivery
@@ -511,6 +534,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     "[bolus caller=$caller] Previous ${pending.requestedDose}U bolus command (sent ${DateTime(pending.sentAt)}) was never " +
                         "confirmed by the pump and may still be delivering; refusing new bolus until ${DateTime(pending.deadlineMs)} or history confirms"
                 )
+                trace("bolus.refuse", "reason=unconfirmedPriorSend prior=${pending.requestedDose} ageMs=${System.currentTimeMillis() - pending.sentAt}")
                 createPendingConfirmationAlarm(pending.requestedDose)
                 return false
             }
@@ -567,6 +591,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         if (response == null) {
             aapsLogger.error(LTag.PUMPCOMM, "[bolus caller=$caller] Timed out while trying to communicate with the pump; pump may still receive/deliver it")
+            trace("bolus.ackLost", "dose=${dbi.insulin} deadlineMs=$deliveryDeadlineMs")
             return false
         }
 
@@ -576,8 +601,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         if (response.code == CommandResponse.Code.Invalid) {
             if (pump.inProgressBolus != null) {
                 aapsLogger.warn(LTag.PUMPCOMM, "[caller=$caller] Pump rejected bolus: bolus already delivering")
+                trace("bolus.reject", "code=Invalid interpreted=alreadyDelivering")
             } else {
                 aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Cannot begin bolus: pump in special mode")
+                trace("bolus.reject", "code=Invalid interpreted=specialMode")
                 createSpecialModeAlarm()
             }
             return false
@@ -585,6 +612,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         if (response.code != CommandResponse.Code.Accepted) {
             aapsLogger.error(LTag.PUMPCOMM, "[caller=$caller] Failed to begin bolus: ${response.code.name}")
+            // The native app distinguishes a `declined` code from `invalid` (see
+            // doc/APEX_NATIVE_APP_ENUMS.md, enum sO); we have no byte value for it, so it lands
+            // in Code.Unknown. Capture the raw byte so a field log can pin it down.
+            trace("bolus.reject", "code=${response.code.name} raw=0x${(response.command.objectData[0].toInt() and 0xFF).toString(16)}")
             return false
         }
 
@@ -623,6 +654,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             lockHistory = true,
             deadlineMs = deliveryDeadlineMs,
         )
+        trace("bolus.accepted", "dose=${dbi.insulin} speed=${speed?.name ?: "unknown"} budgetMs=${deliveryDeadlineMs - now}")
 
         return true
     }
@@ -1052,6 +1084,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private fun onBolusCompleted(dose: Double) {
         aapsLogger.debug(LTag.PUMPCOMM, "bolus completed")
+        // Stop reasons use the native app's vocabulary (enum iJ: notStopped, done, manualCancel,
+        // commandCancel, other) so Phase 3 can adopt it instead of today's cancelled/failed pair.
+        trace("bolus.stop", "reason=done delivered=$dose requested=${pump.inProgressBolus?.requestedDose}")
         pump.inProgressBolus?.let {
             it.currentDose = dose
             it.lockHistory = false
@@ -1071,6 +1106,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private fun onBolusFailed(cancelled: Boolean = false) {
         aapsLogger.debug(LTag.PUMPCOMM, "bolus failed (cancelled? $cancelled)")
+        trace(
+            "bolus.stop",
+            "reason=${if (cancelled) "manualCancel" else "other"}" +
+                " delivered=${pump.inProgressBolus?.currentDose} requested=${pump.inProgressBolus?.requestedDose}"
+        )
         pump.inProgressBolus?.let {
             it.lockHistory = false
 
@@ -1106,6 +1146,16 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private fun onCommandResponse(response: CommandResponse) {
         aapsLogger.debug(LTag.PUMPCOMM, "got command response - ${response.code.name} / ${response.dose}")
+        if (response.code == CommandResponse.Code.Unknown) {
+            // The native app has seven response codes; we know byte values for five. The missing
+            // `declined` (enum sO, doc/APEX_NATIVE_APP_ENUMS.md) would arrive here indistinguishable
+            // from corruption. Record the raw byte so field logs can identify it.
+            apexTrace.unknownProtocolValue(
+                what = "CommandResponse.Code",
+                raw = "0x${(response.command.objectData[0].toInt() and 0xFF).toString(16)}",
+                context = "payload=${response.command.objectData.toHex()}"
+            )
+        }
         when (response.code) {
             CommandResponse.Code.Accepted, CommandResponse.Code.Invalid -> {
                 if (!commandResponse.waiting) return
@@ -1371,17 +1421,21 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             unreachableTimerTask?.cancel()
             unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
                 aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
+                trace("watchdog.heartbeatSilence.fire")
                 disconnect(isReconnect = true, force = true)
             }
         }
 
+        trace("heartbeat.recv")
         status.addAction(ApexDriverStatus.Action.Heartbeat, R.string.action_heartbeat)
         if (!getStatus("HeartbeatHandler")) {
             consecutiveHeartbeatTimeouts++
             aapsLogger.warn(LTag.PUMPCOMM, "HeartbeatHandler: getStatus failed (consecutive timeouts: $consecutiveHeartbeatTimeouts)")
+            trace("heartbeat.getStatusFail", "consecutive=$consecutiveHeartbeatTimeouts")
             if (consecutiveHeartbeatTimeouts >= 3) {
                 consecutiveHeartbeatTimeouts = 0
                 aapsLogger.error(LTag.PUMPCOMM, "HeartbeatHandler: 3 consecutive getStatus failures — zombie connection, forcing reconnect")
+                trace("watchdog.zombie.fire")
                 disconnect(isReconnect = true, force = true)
             }
             return status.removeAction(ApexDriverStatus.Action.Heartbeat)
@@ -1395,6 +1449,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         pump.inProgressBolus?.let { bolus ->
             if (System.currentTimeMillis() > bolus.deadlineMs) {
                 aapsLogger.error(LTag.PUMPCOMM, "inProgressBolus watchdog: deadline exceeded for ${bolus.requestedDose}U bolus (delivered ${bolus.currentDose}U), force-clearing flag")
+                trace("watchdog.bolusDeadline.fire", "requested=${bolus.requestedDose} delivered=${bolus.currentDose} overdueMs=${System.currentTimeMillis() - bolus.deadlineMs}")
                 // Release the driver state this bolus owns before dropping it. onBolusProgress()
                 // and onBolusCompleted() both no-op once inProgressBolus is null, so anything left
                 // behind here is never cleaned up: the "Bolusing x/y U" action would stay in the
@@ -1422,6 +1477,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         pump.unconfirmedBolusSend?.let { pending ->
             if (System.currentTimeMillis() > pending.deadlineMs) {
                 aapsLogger.warn(LTag.PUMPCOMM, "unconfirmedBolusSend watchdog: deadline exceeded for ${pending.requestedDose}U bolus sent ${DateTime(pending.sentAt)}, clearing")
+                trace("watchdog.unconfirmedBolus.fire", "requested=${pending.requestedDose} ageMs=${System.currentTimeMillis() - pending.sentAt}")
                 pump.unconfirmedBolusSend = null
             }
         }
@@ -1566,7 +1622,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Volatile private var lastConnectCallTime = 0L
 
     fun startConnection() {
-        if (apexDeviceInfo.serialNumber.isEmpty()) return
+        trace("connect.start")
+        if (apexDeviceInfo.serialNumber.isEmpty()) return trace("connect.abort.noSerial")
         // If the configured serial differs from the last successful connection, the stored BT
         // address belongs to a different pump. Clear it to force a fresh BLE scan so we don't
         // loop forever trying the wrong device (e.g. after serial change while service was down).
@@ -1580,9 +1637,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     private var lastDisconnect = 0L
     fun disconnect(isReconnect: Boolean = false, force: Boolean = false) {
+        trace("disconnect.request", "isReconnect=$isReconnect force=$force sinceLast=${SystemClock.uptimeMillis() - lastDisconnect}ms")
         if (!force && SystemClock.uptimeMillis() - lastDisconnect < 15000 && isReconnect) {
             aapsLogger.error(LTag.PUMPBTCOMM, "Last disconnect was not long ago, skipping this one")
-            return
+            return trace("disconnect.suppressed")
         }
 
         lastDisconnect = SystemClock.uptimeMillis()
@@ -1600,11 +1658,13 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             apexBluetooth.connect()
         SystemClock.sleep(50)
         if (connectionFinished) connectionFinished = false
+        trace("disconnect.done", "isReconnect=$isReconnect")
     }
 
 
     override fun onConnect() {
         try {
+            trace("handshake.start")
             status.addAction(ApexDriverStatus.Action.Initializing, R.string.action_initializing)
 
             connectionId++
@@ -1617,6 +1677,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
                 if (version !is Version) {
                     aapsLogger.error(LTag.PUMPCOMM, "Failed to get version - disconnecting. Serial: ${apexDeviceInfo.serialNumber}")
+                    trace("handshake.fail", "step=getVersion")
                     apexBluetooth.markConnectFailed()
                     return disconnect(isReconnect = true, force = true)
                 }
@@ -1636,6 +1697,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     rh.gs(R.string.notification_pump_unsupported),
                     level = NotificationLevel.URGENT
                 )
+                trace("handshake.fail", "step=unsupportedProto v${version.protocolMajor}.${version.protocolMinor}")
                 return disconnect()
             }
 
@@ -1644,9 +1706,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             if (!syncDateTime("BLE-onConnect")) {
                 // Pump may need time to wake from sleep after suspend — retry once
                 aapsLogger.warn(LTag.PUMPCOMM, "SyncDateTime attempt 1 failed, retrying in 2s...")
+                trace("handshake.retry", "step=syncDateTime attempt=1")
                 SystemClock.sleep(2000)
                 if (!syncDateTime("BLE-onConnect-retry")) {
                     aapsLogger.error(LTag.PUMPCOMM, "SyncDateTime failed for pump ${apexDeviceInfo.serialNumber}")
+                    trace("handshake.fail", "step=syncDateTime")
                     return disconnect(isReconnect = true, force = true)
                 }
             }
@@ -1661,21 +1725,25 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             if (!doNotReconnect || pump.inProgressBolus != null) {
                 if (!getStatus("BLE-onConnect")) {
                     aapsLogger.error(LTag.PUMPCOMM, "GetStatus failed for pump ${apexDeviceInfo.serialNumber}")
+                    trace("handshake.fail", "step=getStatus")
                     return disconnect(isReconnect = true, force = true)
                 }
 
                 if (!getBoluses("BLE-onConnect", isFullHistory = true)) {
                     aapsLogger.error(LTag.PUMPCOMM, "GetBoluses failed for pump ${apexDeviceInfo.serialNumber}")
+                    trace("handshake.fail", "step=getBoluses")
                     return disconnect(isReconnect = true, force = true)
                 }
-            }
+            } else trace("handshake.skipSync", "doNotReconnect fast path")
 
             if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_10) == true) {
                 if (!requestHeartbeat("BLE-onConnect")) {
                     aapsLogger.error(LTag.PUMPCOMM, "RequestHeartbeat failed for pump ${apexDeviceInfo.serialNumber}")
+                    trace("handshake.fail", "step=requestHeartbeat")
                     return disconnect(isReconnect = true, force = true)
                 }
             } else {
+                trace("heartbeat.loop.spawn", "pump-driven heartbeat unsupported")
                 spawnHeartbeatLoop()
             }
 
@@ -1691,6 +1759,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             doNotReconnect = false
             consecutiveHeartbeatTimeouts = 0
             apexBluetooth.markConnectSuccess()
+            trace("handshake.ready", "fw=${pump.firmwareVersion}")
             aapsLogger.debug(LTag.PUMPCOMM, "Connected to pump ${apexDeviceInfo.serialNumber} (FW ${pump.firmwareVersion})")
             // After every reconnect, ask AAPS to immediately verify and re-upload the basal
             // profile if needed. The pump may lose profile slot data on a BLE disconnect,
@@ -1744,9 +1813,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     @Volatile private var isDisconnectLoopRunning = false
     private fun spawnLoop() {
-        if (isDisconnectLoopRunning) return
+        if (isDisconnectLoopRunning) return trace("reconnectLoop.alreadyRunning")
         isDisconnectLoopRunning = true
         stopConnectionRequested = false
+        trace("reconnectLoop.enter")
         Thread {
             while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
                 if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
@@ -1771,6 +1841,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
             aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
             isDisconnectLoopRunning = false
+            trace("reconnectLoop.exit")
         }.start()
     }
 
@@ -1781,6 +1852,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     override fun onDisconnect() {
         aapsLogger.debug(LTag.PUMPCOMM, "onDisconnect")
+        trace("disconnect.observed")
         pump.inProgressBolus?.lockHistory = false
         pump.inProgressBolus?.useFallbackDose = true
         pump.lastWrittenProfile = null
