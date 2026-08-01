@@ -45,8 +45,12 @@ class GetValue(
         /** Latest boluses */
         LatestBoluses(0x21),
 
-        /** Latest temporary basals, proto >=4.11 */
-        LatestTemporaryBasals(0x27),
+        /** Latest temporary basals, proto >=4.11.
+         * Verified against fw 4.12/6.28 live BLE captures (2026-08-01) — the pump answers
+         * 0x26, not 0x27. 0x27 is a real, different object (full basal-rate-change history,
+         * not this ring buffer) — do not "restore" it here without also giving it its own
+         * GetValue.Value entry and parser. */
+        LatestTemporaryBasals(0x26),
 
         /** Firmware version, proto >=4.10 */
         Version(0x31),
