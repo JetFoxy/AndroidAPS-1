@@ -975,7 +975,16 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return false
 
-        val response = getValue(GetValue.Value.Fill)
+        // noOptimizations=true: skip getValue()'s force-a-reconnect-and-retry recovery path.
+        // That path is meant for commands where a stuck link genuinely needs kicking; for Fill
+        // it means EVERY timeout (this pump answers Fill inconsistently - field logs show it
+        // failing on nearly every heartbeat) forces a full BLE disconnect/reconnect, which is
+        // wildly disproportionate for cannula-change detection and was the actual cause of a
+        // reconnect-frequency regression report (logs from 2026-08-02: 15-82 Fill timeouts per
+        // session, each one forcing a reconnect cycle - occasionally landing mid-bolus and
+        // costing the in-flight command its ACK). A plain failed read here is fine; the next
+        // heartbeat tries again naturally.
+        val response = getValue(GetValue.Value.Fill, noOptimizations = true)
         if (response == null) {
             aapsLogger.warn(LTag.PUMPCOMM, "[getFillHistory caller=$caller] Timed out while trying to communicate with the pump")
             return false
