@@ -549,7 +549,8 @@ class ApexPumpPlugin @Inject constructor(
             ApexBooleanKey.LogCannulaChange,
             ApexBooleanKey.LogBatteryChange,
             ApexBooleanKey.CalculateBatteryPercentage,
-            ApexBooleanKey.HideSerial
+            ApexBooleanKey.HideSerial,
+            ApexBooleanKey.FetchFillHistory
         ),
         icon = pluginDescription.icon
     )

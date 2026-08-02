@@ -11,6 +11,8 @@
     <string name="apex_log_battery_change">Записывать смену батареи</string>
     <string name="apex_calc_battery_percentage">Рассчитывать процент заряда</string>
     <string name="apex_hide_serial">Скрыть серийный номер</string>
+    <string name="apex_fetch_fill_history">Получать историю заправок канюли/резервуара</string>
+    <string name="apex_fetch_fill_history_summary">Считывает точные события смены инсулина/канюли с помпы на каждом heartbeat. Отключите, если помпа отвечает на этот запрос медленно или ненадёжно. На прошивках ниже proto 4.11 сработает более грубая оценка по уровню резервуара; на proto 4.11+ смена инсулина/канюли не будет фиксироваться автоматически, пока опция не будет снова включена.</string>
 
     <!-- ApexDoubleKey titles -->
     <string name="apex_max_basal">Максимальный базал [Ед/ч]</string>

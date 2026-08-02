@@ -11,6 +11,8 @@
     <string name="apex_log_battery_change">Log battery changes</string>
     <string name="apex_calc_battery_percentage">Calculate battery percentage</string>
     <string name="apex_hide_serial">Hide serial number</string>
+    <string name="apex_fetch_fill_history">Fetch cannula/reservoir fill history</string>
+    <string name="apex_fetch_fill_history_summary">Reads precise insulin/cannula-change events from the pump every heartbeat. Disable if your pump answers this slowly or unreliably. On firmware below proto 4.11 this falls back to a coarser reservoir-level guess; on proto 4.11+ pumps, insulin/cannula changes won\'t be logged automatically until re-enabled.</string>
 
     <!-- ApexDoubleKey titles -->
     <string name="apex_max_basal">Maximum basal</string>

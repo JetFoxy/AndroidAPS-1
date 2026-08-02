@@ -24,4 +24,10 @@ enum class ApexBooleanKey(
     LogBatteryChange("apex_log_battery_change", true, titleResId = R.string.apex_log_battery_change, defaultedBySM = true),
     CalculateBatteryPercentage("apex_calc_battery_percentage", true, titleResId = R.string.apex_calc_battery_percentage, defaultedBySM = true),
     HideSerial("apex_hide_serial", true, titleResId = R.string.apex_hide_serial, defaultedBySM = true),
+    FetchFillHistory(
+        "apex_fetch_fill_history", true,
+        titleResId = R.string.apex_fetch_fill_history,
+        summaryResId = R.string.apex_fetch_fill_history_summary,
+        defaultedBySM = true
+    ),
 }

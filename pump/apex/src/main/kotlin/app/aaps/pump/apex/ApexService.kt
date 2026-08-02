@@ -966,6 +966,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     fun getFillHistory(caller: String): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - $caller")
 
+        if (!preferences.get(ApexBooleanKey.FetchFillHistory)) {
+            aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - skipped, disabled in settings")
+            return true
+        }
+
         if (pump.inProgressBolus?.lockHistory == true) {
             aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - skipped, bolus in progress")
             return true
