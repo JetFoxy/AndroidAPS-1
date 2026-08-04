@@ -2058,6 +2058,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             PumpObject.TDDEntry        -> TDDEntry(command, apexDeviceInfo)
             PumpObject.BolusEntry      -> BolusEntry(command, apexDeviceInfo)
             PumpObject.FirmwareEntry   -> Version(command)
+            PumpObject.FillEntry      -> FillEntry(command, apexDeviceInfo)
             else                       -> return
         }
         // Pump sends a short packet (objectData[2..3] = 0xFF) when bolus history is empty.
