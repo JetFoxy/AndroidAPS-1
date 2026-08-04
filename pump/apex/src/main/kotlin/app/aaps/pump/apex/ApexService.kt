@@ -79,13 +79,13 @@ import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.joda.time.DateTime
-import java.util.Timer
-import java.util.TimerTask
 import javax.inject.Inject
-import kotlin.concurrent.schedule
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -167,11 +167,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private val getValueResult = InGetValueResult()
     private val commandResponse = InCommandResponse()
 
-    private var timer = Timer("ApexService-timer")
-
     private var getValueLastTaskTimestamp: Long = 0
     private var lastFillHistoryCheckMs: Long = 0
-    private var unreachableTimerTask: TimerTask? = null
+    private var unreachableWatchdogJob: Job? = null
+    private var heartbeatJob: Job? = null
     private val timerLock = Any()
 
     private var lastBolusDateTime = DateTime(0)
@@ -433,7 +432,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
         disconnect()
-        timer.cancel()
         super.onDestroy()
     }
 
@@ -1024,10 +1022,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     fun getStatus(caller: String, optimize: Boolean = false, force: Boolean = false): Boolean {
         if ("ApexPumpPlugin" in caller) {
             // Otherwise the message "Updating pump status" will stuck.
-            Thread {
-                SystemClock.sleep(1000)
+            serviceScope.launch {
+                delay(1000)
                 status.updateStatus()
-            }.start()
+            }
         }
 
         if (abs(DateTime.now().millis - pump.dateTime.millis) < 25000 && !force) {
@@ -1096,16 +1094,16 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     @Synchronized
     private fun onEmulatedSuspend() {
-        Thread {
-            SystemClock.sleep(2500)
+        serviceScope.launch {
+            delay(2500)
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnecting)
             while (commandQueue.size() != 0) {
                 aapsLogger.debug(LTag.PUMP, "Waiting for queue to end")
-                SystemClock.sleep(250)
+                delay(250)
             }
             aapsLogger.debug(LTag.PUMP, "Disconnecting")
             disconnect()
-        }.start()
+        }
         SystemClock.sleep(100)
     }
 
@@ -1152,7 +1150,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             bolusProgressData.completeAndAutoClear()
 
             // Request new bolus history to fixup bolus ID.
-            Thread { getBoluses("ApexService-onBolusCompleted") }.start()
+            serviceScope.launch { getBoluses("ApexService-onBolusCompleted") }
         }
     }
 
@@ -1183,7 +1181,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
             if (it.currentDose >= 0.025) {
                 // Request new bolus history to fixup bolus ID and delivered amount.
-                Thread { getBoluses("ApexService-onBolusCompleted") }.start()
+                serviceScope.launch { getBoluses("ApexService-onBolusCompleted") }
             } else {
                 aapsLogger.debug(LTag.PUMPCOMM, "bolus entirely failed!")
                 synchronized(it) {
@@ -1285,7 +1283,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             if (anyUrgent && pump.isBolusing) {
                 // Pump sends early heartbeat while bolusing if there's an error while bolusing.
                 aapsLogger.error(LTag.PUMP, "Bolus has failed!")
-                Thread { onBolusFailed() }.start()
+                serviceScope.launch { onBolusFailed() }
             }
         }
     }
@@ -1478,8 +1476,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // the pump has gone silent (silent BLE drop without GATT callback). Force a reconnect so
         // we don't stay stuck in a "phantom connected" state indefinitely.
         synchronized(timerLock) {
-            unreachableTimerTask?.cancel()
-            unreachableTimerTask = timer.schedule(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L) {
+            unreachableWatchdogJob?.cancel()
+            unreachableWatchdogJob = serviceScope.launch {
+                delay(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L)
                 aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
                 trace("watchdog.heartbeatSilence.fire")
                 disconnect(isReconnect = true, force = true)
@@ -1761,8 +1760,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
             // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
             synchronized(timerLock) {
-                unreachableTimerTask?.cancel()
-                unreachableTimerTask = null
+                unreachableWatchdogJob?.cancel()
+                unreachableWatchdogJob = null
             }
         }
         apexBluetooth.disconnect()
@@ -1881,8 +1880,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }
 
             synchronized(timerLock) {
-                unreachableTimerTask?.cancel()
-                unreachableTimerTask = null
+                unreachableWatchdogJob?.cancel()
+                unreachableWatchdogJob = null
             }
             notificationManager.dismiss(NotificationId.PUMP_UNREACHABLE)
             pump.lastDataTimeFlow.value = System.currentTimeMillis()
@@ -1905,27 +1904,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     @Synchronized
     private fun spawnHeartbeatLoop() {
-        Thread {
-            val savedConnectionId = connectionId
-
-            while (true) {
+        heartbeatJob?.cancel()
+        heartbeatJob = serviceScope.launch {
+            while (isActive) {
                 val now = DateTime.now()
                 val msTillNextMinute = now.withSecondOfMinute(5).plus(HEARTBEAT_PERIOD_MINUTES * 60000L).millis - now.millis
-                SystemClock.sleep(msTillNextMinute)
+                delay(msTillNextMinute)
 
-                if (connectionStatus != ApexBluetooth.Status.CONNECTED) {
-                    aapsLogger.debug(LTag.PUMPCOMM, "Pump has been disconnected. Stopping thread")
-                    return@Thread
-                }
-                if (connectionId != savedConnectionId) {
-                    aapsLogger.debug(LTag.PUMPCOMM, "Incorrect connection ID. Stopping thread")
-                    return@Thread
+                if (!isActive || connectionStatus != ApexBluetooth.Status.CONNECTED) {
+                    aapsLogger.debug(LTag.PUMPCOMM, "Heartbeat loop stopping (disconnected or cancelled)")
+                    return@launch
                 }
 
                 aapsLogger.debug(LTag.PUMPCOMM, "Triggering fake heartbeat")
                 onHeartbeat()
             }
-        }.start()
+        }
     }
 
     // Kick the reconnect loop when the screen turns on. Android sometimes drops
@@ -1950,7 +1944,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         isDisconnectLoopRunning = true
         stopConnectionRequested = false
         trace("reconnectLoop.enter")
-        Thread {
+        serviceScope.launch {
             while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
                 if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
                     // If last connection attempt failed quickly (< 1s), back off to avoid
@@ -1959,12 +1953,12 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     if (lastConnectCallTime > 0L && timeSinceLastAttempt < 1000L) {
                         val backoff = 5000L - timeSinceLastAttempt
                         aapsLogger.debug(LTag.PUMPCOMM, "Quick BLE failure, backing off ${backoff}ms")
-                        SystemClock.sleep(backoff)
+                        delay(backoff)
                     }
                     aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
                     if (!doNotReconnect) startConnection()
                 }
-                SystemClock.sleep(100)
+                delay(100)
             }
 
             if (manualDisconnect) {
@@ -1975,7 +1969,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
             isDisconnectLoopRunning = false
             trace("reconnectLoop.exit")
-        }.start()
+        }
     }
 
     fun stopConnectionLoop() {
@@ -2006,8 +2000,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         lastConnectedFlow.value = System.currentTimeMillis()
 
         synchronized(timerLock) {
-            if (unreachableTimerTask == null)
-                unreachableTimerTask = timer.schedule(120000) {
+            if (unreachableWatchdogJob == null)
+                unreachableWatchdogJob = serviceScope.launch {
+                    delay(120000)
                     notificationManager.post(
                         NotificationId.PUMP_UNREACHABLE,
                         rh.gs(R.string.error_pump_unreachable),
@@ -2088,7 +2083,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
 
         notifyAboutResponse(command, obj, type)
-        Thread { processObject(obj) }.start()
+        serviceScope.launch { processObject(obj) }
     }
 
     private fun processObject(obj: PumpObjectModel) {
@@ -2163,7 +2158,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         if (isGetThreadRunning) return
         isGetThreadRunning = true
         aapsLogger.debug(LTag.PUMPCOMM, "Running GET thread")
-        Thread {
+        serviceScope.launch {
             while (isGetThreadRunning) {
                 val now = System.currentTimeMillis()
                 if (now - getValueLastTaskTimestamp >= 500) {
@@ -2171,11 +2166,11 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 } else {
                     aapsLogger.debug(LTag.PUMPCOMM, "Response is not ready yet")
                 }
-                SystemClock.sleep(100)
+                delay(100)
             }
             if (!isGetThreadRunning) {
                 aapsLogger.debug(LTag.PUMPCOMM, "GET thread killed")
-                return@Thread
+                return@launch
             }
             isGetThreadRunning = false
 
@@ -2184,8 +2179,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             synchronized(getValueResult) {
                 getValueResult.notifyAll()
             }
-        }.start()
-        // Let thread start
+        }
+        // Let coroutine start (launched immediately, delay only for timing consistency)
         SystemClock.sleep(50)
     }
 
