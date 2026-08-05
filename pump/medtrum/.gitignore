@@ -1,1 +1,11 @@
 /build
+scratchpad/
+*.dex
+*.apk
+jadx/
+dumped_jadx/
+dumped_jadx_badcode/
+dumped_dex/
+dump_*/
+frida-server
+*.log
