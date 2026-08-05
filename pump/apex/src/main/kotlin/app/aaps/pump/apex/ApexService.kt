@@ -76,15 +76,17 @@ import app.aaps.pump.apex.utils.keys.ApexStringKey
 import dagger.android.DaggerService
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.joda.time.DateTime
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -162,7 +164,18 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     // withLock() were never called on it — a coroutines Mutex used purely as a JVM monitor.
     private val commandLock = Any()
     private val disposable = CompositeDisposable()
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Dedicated pool, deliberately NOT Dispatchers.IO. This scope runs blocking pump I/O:
+    // a single getValue() can park its thread for ~110s worst case (30s response wait +
+    // 50s ensureConnected + 30s retry). On the app-wide IO dispatcher those blockers compete
+    // with every other AAPS module (Nightscout sync alone has 30+ call sites), and the one
+    // coroutine that must always get a thread is runGetThread()'s finisher — it fires the
+    // notifyAll() that completes EVERY chunked read (bolus history, TDDs, alarms, basal
+    // profiles, Fill). Starve it and a normal read turns into a 30s timeout and a forced
+    // reconnect. A cached pool reproduces the pre-coroutine Thread{}.start() semantics
+    // exactly, which is what Phase 1 is supposed to preserve.
+    private val apexDispatcher = Executors.newCachedThreadPool { r -> Thread(r, "ApexService-worker") }.asCoroutineDispatcher()
+    private val serviceScope = CoroutineScope(SupervisorJob() + apexDispatcher)
 
     private val getValueResult = InGetValueResult()
     private val commandResponse = InCommandResponse()
@@ -432,6 +445,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
         disconnect()
+        apexDispatcher.close()
         super.onDestroy()
     }
 
@@ -1945,30 +1959,36 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         stopConnectionRequested = false
         trace("reconnectLoop.enter")
         serviceScope.launch {
-            while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
-                if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
-                    // If last connection attempt failed quickly (< 1s), back off to avoid
-                    // flooding Android BLE stack with rapid failing GATT connections.
-                    val timeSinceLastAttempt = SystemClock.elapsedRealtime() - lastConnectCallTime
-                    if (lastConnectCallTime > 0L && timeSinceLastAttempt < 1000L) {
-                        val backoff = 5000L - timeSinceLastAttempt
-                        aapsLogger.debug(LTag.PUMPCOMM, "Quick BLE failure, backing off ${backoff}ms")
-                        delay(backoff)
+            // finally, not a trailing assignment: delay() is cancellable, so a scope cancel
+            // would otherwise strand isDisconnectLoopRunning=true and make every later
+            // spawnLoop() bail out at the guard above — i.e. never reconnect again.
+            try {
+                while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
+                    if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
+                        // If last connection attempt failed quickly (< 1s), back off to avoid
+                        // flooding Android BLE stack with rapid failing GATT connections.
+                        val timeSinceLastAttempt = SystemClock.elapsedRealtime() - lastConnectCallTime
+                        if (lastConnectCallTime > 0L && timeSinceLastAttempt < 1000L) {
+                            val backoff = 5000L - timeSinceLastAttempt
+                            aapsLogger.debug(LTag.PUMPCOMM, "Quick BLE failure, backing off ${backoff}ms")
+                            delay(backoff)
+                        }
+                        aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
+                        if (!doNotReconnect) startConnection()
                     }
-                    aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
-                    if (!doNotReconnect) startConnection()
+                    delay(100)
                 }
-                delay(100)
-            }
 
-            if (manualDisconnect) {
-                aapsLogger.debug(LTag.PUMPCOMM, "Manual disconnect detected!")
-                disconnect()
-            }
+                if (manualDisconnect) {
+                    aapsLogger.debug(LTag.PUMPCOMM, "Manual disconnect detected!")
+                    disconnect()
+                }
 
-            aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
-            isDisconnectLoopRunning = false
-            trace("reconnectLoop.exit")
+                aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
+            } finally {
+                isDisconnectLoopRunning = false
+                trace("reconnectLoop.exit")
+            }
         }
     }
 
@@ -2159,28 +2179,41 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         isGetThreadRunning = true
         aapsLogger.debug(LTag.PUMPCOMM, "Running GET thread")
         serviceScope.launch {
-            while (isGetThreadRunning) {
-                val now = System.currentTimeMillis()
-                if (now - getValueLastTaskTimestamp >= 500) {
-                    break
-                } else {
-                    aapsLogger.debug(LTag.PUMPCOMM, "Response is not ready yet")
+            try {
+                while (isGetThreadRunning) {
+                    val now = System.currentTimeMillis()
+                    if (now - getValueLastTaskTimestamp >= 500) {
+                        break
+                    } else {
+                        aapsLogger.debug(LTag.PUMPCOMM, "Response is not ready yet")
+                    }
+                    delay(100)
                 }
-                delay(100)
-            }
-            if (!isGetThreadRunning) {
-                aapsLogger.debug(LTag.PUMPCOMM, "GET thread killed")
-                return@launch
-            }
-            isGetThreadRunning = false
+                if (!isGetThreadRunning) {
+                    // Killed by onDisconnect() or by intGetValue()'s timeout path — both of
+                    // those already cleared `waiting` and issued their own notifyAll(), so
+                    // waking the waiter a second time here could complete an unrelated request.
+                    aapsLogger.debug(LTag.PUMPCOMM, "GET thread killed")
+                    return@launch
+                }
+                isGetThreadRunning = false
 
-            aapsLogger.debug(LTag.PUMPCOMM, "Chunked response has completed")
-            getValueResult.waiting = false
-            synchronized(getValueResult) {
-                getValueResult.notifyAll()
+                aapsLogger.debug(LTag.PUMPCOMM, "Chunked response has completed")
+                getValueResult.waiting = false
+                synchronized(getValueResult) {
+                    getValueResult.notifyAll()
+                }
+            } catch (e: CancellationException) {
+                // delay() is cancellable. Release the guard so a cancelled scope can't strand
+                // isGetThreadRunning=true, which would make every later chunked read (bolus
+                // history, TDDs, alarms, profiles, Fill) run without a finisher and time out.
+                // No notifyAll(): whoever cancelled the scope owns the shutdown.
+                isGetThreadRunning = false
+                throw e
             }
         }
-        // Let coroutine start (launched immediately, delay only for timing consistency)
+        // Give the worker a moment to pick the task up. launch() only *queues* the body — it
+        // does not run inline — so this is still load-bearing, exactly as it was with Thread.start().
         SystemClock.sleep(50)
     }
 
