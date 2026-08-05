@@ -479,7 +479,9 @@ fun GraphsSection(
                             current.remove(type)
                         } else {
                             current.add(type)
-                            if (current.size > 2) current.removeAt(0)
+                            // ISF companion series (AutoISF factor breakdown) share one axis and may exceed 2
+                            val allCompanions = current.all { it in GraphConfig.ISF_COMPANION_TYPES }
+                            if (!allCompanions && current.size > 2) current.removeAt(0) // FIFO: drop oldest
                         }
                         newGraphSeries = current
                     },
