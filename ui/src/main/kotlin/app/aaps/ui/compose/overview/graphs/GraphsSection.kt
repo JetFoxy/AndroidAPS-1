@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.graphs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -390,6 +392,16 @@ fun GraphsSection(
                         .align(Alignment.TopStart)
                         .padding(start = 36.dp, top = 2.dp)
                 )
+                // AutoISF companion series share one axis and are only distinguishable by color —
+                // show a color-coded legend so each line can be identified.
+                if (secondary.series.size > 1 && secondary.series.all { it in GraphConfig.ISF_COMPANION_TYPES }) {
+                    SeriesLegend(
+                        seriesTypes = secondary.series,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 4.dp, bottom = 2.dp)
+                    )
+                }
                 if (!isSimpleMode) {
                     GraphEditButton(
                         onClick = { editingGraphIndex = i },
@@ -498,6 +510,35 @@ fun GraphsSection(
 private fun seriesListLabel(seriesList: List<SeriesType>): String {
     val names = seriesList.map { stringResource(seriesShortNameId(it)) }
     return names.joinToString(" / ")
+}
+
+/** Color-coded legend (swatch + short name per series) for graphs where color is the only way to tell lines apart. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeriesLegend(seriesTypes: List<SeriesType>, modifier: Modifier = Modifier) {
+    val colors = rememberSeriesColors()
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        seriesTypes.forEach { type ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 10.dp, height = 3.dp)
+                        .background(colors.colorFor(type), RoundedCornerShape(50))
+                )
+                Text(
+                    text = stringResource(seriesShortNameId(type)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                )
+            }
+        }
+    }
 }
 
 /** String resource ID for the short name of a series type */
