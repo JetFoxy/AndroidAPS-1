@@ -35,10 +35,10 @@ fun TT.Companion.fromJson(jsonObject: JSONObject, profileUtil: ProfileUtil): TT?
 
     if (duration > 0L) {
         // not ending event
-        if (low < Constants.MIN_TT_MGDL) return null
-        if (low > Constants.MAX_TT_MGDL) return null
-        if (high < Constants.MIN_TT_MGDL) return null
-        if (high > Constants.MAX_TT_MGDL) return null
+        if (low < Constants.TT_RANGE_MGDL.start) return null
+        if (low > Constants.TT_RANGE_MGDL.endInclusive) return null
+        if (high < Constants.TT_RANGE_MGDL.start) return null
+        if (high > Constants.TT_RANGE_MGDL.endInclusive) return null
         if (low > high) return null
     }
     val tt = TT(

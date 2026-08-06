@@ -152,7 +152,7 @@ class NsIncomingDataProcessor @Inject constructor(
                 when (treatment) {
                     is NSBolus                  ->
                         if (preferences.get(BooleanKey.NsClientAcceptInsulin) || config.AAPSCLIENT || doFullSync)
-                            storeDataForDb.addToBoluses(treatment.toBolus(insulin))
+                            storeDataForDb.addToBoluses(treatment.toBolus(insulin.iCfg))
 
                     is NSCarbs                  ->
                         if (preferences.get(BooleanKey.NsClientAcceptCarbs) || config.AAPSCLIENT || doFullSync)
@@ -162,10 +162,10 @@ class NsIncomingDataProcessor @Inject constructor(
                         if (preferences.get(BooleanKey.NsClientAcceptTempTarget) || config.AAPSCLIENT || doFullSync) {
                             if (treatment.duration > 0L) {
                                 // not ending event
-                                if (treatment.targetBottomAsMgdl() < Constants.MIN_TT_MGDL
-                                    || treatment.targetBottomAsMgdl() > Constants.MAX_TT_MGDL
-                                    || treatment.targetTopAsMgdl() < Constants.MIN_TT_MGDL
-                                    || treatment.targetTopAsMgdl() > Constants.MAX_TT_MGDL
+                                if (treatment.targetBottomAsMgdl() < Constants.TT_RANGE_MGDL.start
+                                    || treatment.targetBottomAsMgdl() > Constants.TT_RANGE_MGDL.endInclusive
+                                    || treatment.targetTopAsMgdl() < Constants.TT_RANGE_MGDL.start
+                                    || treatment.targetTopAsMgdl() > Constants.TT_RANGE_MGDL.endInclusive
                                     || treatment.targetBottomAsMgdl() > treatment.targetTopAsMgdl()
                                 ) {
                                     aapsLogger.debug(LTag.NSCLIENT, "Ignored TemporaryTarget $treatment")
@@ -181,14 +181,14 @@ class NsIncomingDataProcessor @Inject constructor(
 
                     is NSEffectiveProfileSwitch ->
                         if (preferences.get(BooleanKey.NsClientAcceptProfileSwitch) || config.AAPSCLIENT || doFullSync) {
-                            treatment.toEffectiveProfileSwitch(dateUtil, insulin)?.let { effectiveProfileSwitch ->
+                            treatment.toEffectiveProfileSwitch(dateUtil, insulin.iCfg)?.let { effectiveProfileSwitch ->
                                 storeDataForDb.addToEffectiveProfileSwitches(effectiveProfileSwitch)
                             }
                         }
 
                     is NSProfileSwitch          ->
                         if (preferences.get(BooleanKey.NsClientAcceptProfileSwitch) || config.AAPSCLIENT || doFullSync) {
-                            treatment.toProfileSwitch(profileRepository, dateUtil, insulin)?.let { profileSwitch ->
+                            treatment.toProfileSwitch(profileRepository, dateUtil, insulin.iCfg)?.let { profileSwitch ->
                                 storeDataForDb.addToProfileSwitches(profileSwitch)
                             }
                         }
