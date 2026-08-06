@@ -22,6 +22,6 @@ abstract class LumipodModule {
     @Binds
     @PumpDriver
     @IntoMap
-    @IntKey(1140)
+    @IntKey(1170)
     abstract fun bindLumipodPumpPlugin(plugin: LumipodPumpPlugin): PluginBase
 }
