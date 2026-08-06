@@ -273,6 +273,11 @@ class LumipodPumpPlugin @Inject constructor(
             .comment("Extended bolus not supported")
     }
 
+    override suspend fun cancelExtendedBolus(): PumpEnactResult {
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod cancelExtendedBolus")
+        return pumpEnactResultProvider.get().success(false).enacted(false)
+    }
+
     private fun getTempBasalPump(): PumpEnactResult {
         val command = CmdTempBasalGet(aapsLogger, preferences, equilManager)
         val result = equilManager.executeCmd(command)
