@@ -1,8 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.hilt)
+    id("kotlin-android")
     id("android-module-dependencies")
     id("test-module-dependencies")
     id("jacoco-module-dependencies")
@@ -11,12 +10,6 @@ plugins {
 android {
 
     namespace = "app.aaps.pump.lumipod"
-    defaultConfig {
-        ksp {
-            arg("room.incremental", "true")
-            arg("room.schemaLocation", "$projectDir/schemas")
-        }
-    }
 }
 
 dependencies {
@@ -26,20 +19,11 @@ dependencies {
     implementation(project(":core:objects"))
     implementation(project(":core:utils"))
     implementation(project(":core:ui"))
+    implementation(project(":core:validators"))
     implementation(project(":pump:equil"))
 
     testImplementation(project(":shared:tests"))
 
-    implementation(libs.androidx.ui.tooling.preview)
-    debugImplementation(libs.androidx.ui.tooling)
-    implementation(libs.com.google.dagger.hilt.android)
-    implementation(libs.androidx.hilt.navigation.compose)
-    implementation(libs.com.google.code.gson)
-
-    api(libs.androidx.room.runtime)
-    api(libs.androidx.room.rxjava3)
-    ksp(libs.androidx.room.compiler)
     ksp(libs.com.google.dagger.compiler)
-    ksp(libs.com.google.dagger.hilt.compiler)
     ksp(libs.com.google.dagger.android.processor)
 }

@@ -17,12 +17,15 @@ class LumipodPairingTest {
 
     private fun rejectedValidationResponse(): ByteArray = ByteArray(64) { 0x00 }
 
-    /** Header + deviceId(0x20) + password(last 32) — models a real, longer-than-64 response. */
+    /**
+     * password(0x00) + deviceId(0x20) — exactly 64 bytes, matching the real credentials
+     * response confirmed via live capture 2026-08-06 (see [LumipodPairing.handleCredentialsResponse]
+     * kdoc): the two 32-byte fields span the whole message back-to-back, non-overlapping.
+     */
     private fun credentialsResponse(deviceIdFill: Int = 0xAA, passwordFill: Int = 0xBB): ByteArray {
-        val header = ByteArray(0x20) { 0xCC.toByte() }
-        val deviceId = ByteArray(32) { (it + deviceIdFill).toByte() }
         val password = ByteArray(32) { (it + passwordFill).toByte() }
-        return header + deviceId + password
+        val deviceId = ByteArray(32) { (it + deviceIdFill).toByte() }
+        return password + deviceId
     }
 
     /** Drives a fresh pairing through stage 1 + accepted validation + ACK, ready for credentials. */
@@ -113,11 +116,11 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `buildValidationAck should return single zero byte`() {
+    fun `buildValidationAck should return single byte with value 1`() {
         val pairing = LumipodPairing()
         pairing.buildStage1Request()
         pairing.handleValidationResponse(acceptedValidationResponse())
-        assertArrayEquals(byteArrayOf(0x00), pairing.buildValidationAck())
+        assertArrayEquals(byteArrayOf(0x01), pairing.buildValidationAck())
     }
 
     @Test
@@ -165,7 +168,7 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `handleCredentialsResponse should extract password from last 32 bytes`() {
+    fun `handleCredentialsResponse should extract password from first 32 bytes`() {
         val pairing = pairingAwaitingCredentials()
         val data = credentialsResponse(deviceIdFill = 0x01, passwordFill = 0x02)
         pairing.handleCredentialsResponse(data)
@@ -235,11 +238,13 @@ class LumipodPairingTest {
         val ack = pairing.buildValidationAck()
         assertEquals(1, ack.size)
 
-        // Credentials round trip (port 0x0E) — separate message from validation, per
-        // independent native disassembly of PumpSecurityController::handleCommand (port 0x0E,
-        // state==4 branch): id source is `data+0x20`, key source is `data+len-0x20`. Modeled
-        // here with a header/preamble the extraction logic never touches to keep the two
-        // ranges from colliding, matching the real protocol shape.
+        // Credentials round trip (port 0x0E) — separate message from validation. deviceId at
+        // `data+0x20` is independent-native-disassembly-confirmed; password as the first 32
+        // bytes (non-overlapping with deviceId across the real, confirmed-exactly-64-byte
+        // message) is the current best-evidence hypothesis as of 2026-08-06 — see
+        // [LumipodPairing.handleCredentialsResponse] kdoc for why the previous "last 32 bytes"
+        // formula was mathematically indistinguishable from this at 64 bytes and had to be
+        // disambiguated by a live pairing attempt.
         val expectedDeviceId = ByteArray(32) { (0xA0 + it).toByte() }
         val expectedPassword = ByteArray(32) { (0xB0 + it).toByte() }
         pairing.handleCredentialsResponse(credentialsResponse(deviceIdFill = 0xA0, passwordFill = 0xB0))

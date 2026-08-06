@@ -23,9 +23,13 @@ import java.security.SecureRandom
  * 2. Pump replies on port 0x0D; app validates bytes 0x20..0x3F non-zero
  *    ([handleValidationResponse]). All-zero mirrors Equil's own `CmdPair.ERROR_PWD`
  *    convention (all-zero = pump rejected the request) — not a decode bug, a real outcome.
- *    If accepted, app ACKs on port 0x0E ([buildValidationAck] — exact ACK payload format not
- *    confirmed beyond "1 byte" per doc §19.2.3, best available guess pending real-hardware
- *    confirmation).
+ *    If accepted, app ACKs on port 0x0E ([buildValidationAck] — payload byte value `0x01`,
+ *    confirmed 2026-07-28 via disassembly of `PumpSecurityController::handleCommand`'s
+ *    accepted-validation branch: it writes a register holding the literal `1` into the 1-byte
+ *    buffer passed to the send call, not `0x00` as originally guessed. That guess was tested
+ *    against real hardware first: pump accepted stage-1, we ACKed with `0x00`, pump went silent
+ *    for ~9.5s then force-disconnected (GATT status 19) without ever sending the port-0x0E
+ *    credentials message — consistent with a rejected/ignored ACK).
  * 3. Pump replies on port 0x0E with the real deviceId/password
  *    ([handleCredentialsResponse]).
  * 4. App sends bond request on port 0x0F (subcmd 9).
@@ -127,10 +131,12 @@ class LumipodPairing {
 
     /**
      * Build the ACK sent after a successful validation response, per native
-     * `PumpSecurityController::handleCommand`'s port-0x0D branch ("sends an ACK on port
-     * 0x0E" per doc §19.2.3). Exact ACK payload was not resolved by static disassembly beyond
-     * "1 byte" — a single zero byte is the best available guess pending real-hardware
-     * confirmation.
+     * `PumpSecurityController::handleCommand`'s port-0x0D accepted branch. Confirmed via
+     * disassembly (2026-07-28): the branch reached only when validation bytes 0x20..0x3F are
+     * non-zero writes the literal value `1` into the 1-byte stack buffer passed to the port-0x0E
+     * send call — not `0x00`, which was the pre-real-hardware guess and confirmed wrong by a
+     * real pairing attempt (pump accepted stage-1, then silently ignored a `0x00` ACK and
+     * disconnected ~9.5s later without ever sending the credentials message).
      *
      * @return 1-byte inner packet.
      */
@@ -138,7 +144,7 @@ class LumipodPairing {
         check(currentStage == Stage.AWAITING_CREDENTIALS) {
             "ACK requires AWAITING_CREDENTIALS, current=$currentStage"
         }
-        return byteArrayOf(0x00)
+        return byteArrayOf(0x01)
     }
 
     /**
@@ -146,10 +152,23 @@ class LumipodPairing {
      * carrying the actual deviceId/password, separate from the earlier validation response
      * (see class kdoc).
      *
+     * **2026-08-06 update**: a live Frida capture of AAPS's own pairing attempt (after fixing
+     * an unrelated chunk-reassembly bug in `CmdPairLumipod.decodeEquilPacket`, see
+     * `LUMIPOD_REVIEW_43c4f3c20c_2026-08-06.md`) confirmed the real credentials response is
+     * genuinely, exactly 64 bytes (`decodeModel()` chunk count and ciphertext length both
+     * verified directly — not a reassembly truncation artifact). The previously-documented
+     * `password = data[len-0x20 : len]` formula is therefore mathematically identical to
+     * `deviceId = data[0x20 : 0x40]` for this real message length — round 3 (bond
+     * confirmation) failed twice in a row with the pump going silent ~9-10s after the bond
+     * request and disconnecting, the same signature as every other wrong-key guess in this
+     * driver's history. Changed to the non-overlapping split (`password = data[0:0x20]`,
+     * `deviceId = data[0x20:0x40]`, spanning the whole 64-byte message) as the more plausible
+     * real layout — **not yet independently confirmed against a live capture of the official
+     * app's own pairing** (that would be definitive; this is a logical best-guess from the
+     * evidence above, next in line to test on real hardware).
+     *
      * @param data decrypted inner payload. Must be at least [MIN_STAGE2_LENGTH] bytes:
-     *             deviceId at [OFFSET_DEVICE_ID] (32 bytes), negotiated password as the
-     *             **last** 32 bytes of the buffer (id and key are read relative to offset
-     *             `0x20` and `len-0x20` respectively, not a fixed total size).
+     *             deviceId at [OFFSET_DEVICE_ID] (32 bytes), password as the first 32 bytes.
      * @throws IllegalArgumentException if validation fails (too short or zero deviceId — at
      *   this point in the handshake an all-zero deviceId is an unexpected protocol error, not
      *   a normal rejection outcome, since the pump already accepted the request at the
@@ -169,7 +188,7 @@ class LumipodPairing {
         }
 
         deviceId = responseDeviceId
-        password = data.copyOfRange(data.size - PAIR_DATA_LENGTH, data.size)
+        password = data.copyOfRange(0, PAIR_DATA_LENGTH)
         currentStage = Stage.AWAITING_STAGE3
     }
 
@@ -223,19 +242,23 @@ class LumipodPairing {
         /**
          * Input hashed into stage-1 payload bytes 0-31 by [buildStage1Request]. The real app
          * hashes a persistent per-account `appLoginUserId` here (`AppPumpManager.getUserID()`,
-         * MMKV key `"appLoginUserId"`) — this is a real, live-captured value (2026-07-11, Frida
-         * hook on `SaveUtils.getString()` in the official app, cross-confirmed against the
-         * `userId` claim embedded in that same session's JWT auth token), **not** a placeholder.
+         * MMKV key `"appLoginUserId"`) — this is a real, live-captured value, **not** a
+         * placeholder.
          *
-         * Captured from one specific test account (on the developer's own RE phone) — it is NOT
-         * yet confirmed whether the pump validates this field against the SPECIFIC account that
-         * originally registered/paired it, or just checks the field is present and correctly
-         * shaped. If pairing still fails with this real value, that would be strong evidence the
-         * pump requires the tester's OWN account's `appLoginUserId` specifically (same capture
-         * procedure, repeated on whichever phone/account the physical pump is actually
-         * registered to).
+         * **2026-07-27 update**: static RE of the official app confirmed this field is genuinely
+         * account-derived (recomputed on every connection, not a one-time pairing artifact) and
+         * that the app's "unpair"/"delete account" flows never reset it pump-side (no BLE traffic
+         * sent at all — see `lumipod_account_binding_confirmed_unpair_is_noop` memory). The
+         * earlier 2026-07-11 capture used the developer's own RE-phone account and was rejected;
+         * this value is a fresh capture (same Frida technique) from the tester's own account,
+         * logged into the same rooted phone, immediately after they logged in with it — the
+         * account structurally most likely to be the one that originally paired the physical
+         * pump. Cross-confirmed two ways in the same capture (direct hook value + JWT `userId`
+         * claim) and independently re-verified: `MD5(this value) == "3aceb48bc2dfda7822c4f4cb89092cba"`,
+         * matching the raw bytes `PumpSecurityController.setHostAddress()` received in the same
+         * capture. Real-hardware pairing result with this value not yet known.
          */
-        const val DEFAULT_HOST_ID: String = "c6bc7ce0f25601574cc465c6e7d90302"
+        const val DEFAULT_HOST_ID: String = "194ded0b75ac5ee5de1df26aea9c0549"
 
         private val SECURE_RANDOM = SecureRandom()
 
