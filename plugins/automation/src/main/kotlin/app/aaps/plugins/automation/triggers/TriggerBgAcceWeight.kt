@@ -1,5 +1,6 @@
 package app.aaps.plugins.automation.triggers
 
+import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.keys.DoubleKey
@@ -11,11 +12,10 @@ import app.aaps.core.utils.JsonHelper.safeGetDouble
 import app.aaps.core.utils.JsonHelper.safeGetString
 import dagger.android.HasAndroidInjector
 import org.json.JSONObject
-import java.text.DecimalFormat
 
 class TriggerBgAcceWeight(injector: HasAndroidInjector) : Trigger(injector) {
 
-    var acceWeight: InputDouble = InputDouble(0.0, 0.0, 1.0, 0.05, DecimalFormat("0.00"))
+    var acceWeight: InputDouble = InputDouble(0.0, 0.0, 1.0, 0.05, NumberFormat.DECIMAL_2)
     var comparator: Comparator = Comparator(rh)
 
     private constructor(injector: HasAndroidInjector, triggerBgAcceWeight: TriggerBgAcceWeight) : this(injector) {

@@ -1,5 +1,6 @@
 package app.aaps.plugins.automation.actions
 
+import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.navigation.ElementType
@@ -12,7 +13,6 @@ import app.aaps.plugins.automation.R
 import app.aaps.plugins.automation.elements.InputDouble
 import dagger.android.HasAndroidInjector
 import org.json.JSONObject
-import java.text.DecimalFormat
 import javax.inject.Inject
 
 class ActionSetAcceWeight(injector: HasAndroidInjector) : Action(injector) {
@@ -20,7 +20,7 @@ class ActionSetAcceWeight(injector: HasAndroidInjector) : Action(injector) {
     @Inject lateinit var uel: UserEntryLogger
     @Inject lateinit var preferences: Preferences
 
-    var newWeight = InputDouble(0.0, 0.0, 1.0, 0.05, DecimalFormat("0.00"))
+    var newWeight = InputDouble(0.0, 0.0, 1.0, 0.05, NumberFormat.DECIMAL_2)
 
     override fun friendlyName(): Int = R.string.autoisf_acce_weight
     override fun shortDescription(): String = rh.gs(R.string.automate_set_acce_weight, newWeight.value)
