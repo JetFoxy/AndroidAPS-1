@@ -372,42 +372,44 @@ fun GraphsSection(
         var editingGraphIndex by remember { mutableIntStateOf(-1) }
         for (i in 0 until activeCount) {
             val secondary = graphConfig.secondaryGraphs[i]
-            Box(modifier = Modifier.offset(y = (-8).dp)) {
-                SecondaryGraphCompose(
-                    viewModel = graphViewModel,
-                    seriesTypes = secondary.series,
-                    scrollState = secScrollStates[i],
-                    zoomState = secZoomStates[i],
-                    derivedTimeRange = derivedTimeRange,
-                    nowTimestamp = nowTimestamp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(secondary.height.dp)
-                )
-                Text(
-                    text = seriesListLabel(secondary.series),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 36.dp, top = 2.dp)
-                )
+            val isIsfCompanionGraph = secondary.series.size > 1 && secondary.series.all { it in GraphConfig.ISF_COMPANION_TYPES }
+            Column {
+                Box(modifier = Modifier.offset(y = (-8).dp)) {
+                    SecondaryGraphCompose(
+                        viewModel = graphViewModel,
+                        seriesTypes = secondary.series,
+                        scrollState = secScrollStates[i],
+                        zoomState = secZoomStates[i],
+                        derivedTimeRange = derivedTimeRange,
+                        nowTimestamp = nowTimestamp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(secondary.height.dp)
+                    )
+                    Text(
+                        text = seriesListLabel(secondary.series),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 36.dp, top = 2.dp)
+                    )
+                    if (!isSimpleMode) {
+                        GraphEditButton(
+                            onClick = { editingGraphIndex = i },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 4.dp, top = 2.dp)
+                        )
+                    }
+                }
                 // AutoISF companion series share one axis and are only distinguishable by color —
-                // show a color-coded legend so each line can be identified.
-                if (secondary.series.size > 1 && secondary.series.all { it in GraphConfig.ISF_COMPANION_TYPES }) {
+                // show a color-coded legend below the graph (outside the chart area, so it never
+                // overlaps the plotted lines or the bottom time axis).
+                if (isIsfCompanionGraph) {
                     SeriesLegend(
                         seriesTypes = secondary.series,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 4.dp, bottom = 2.dp)
-                    )
-                }
-                if (!isSimpleMode) {
-                    GraphEditButton(
-                        onClick = { editingGraphIndex = i },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 4.dp, top = 2.dp)
+                        modifier = Modifier.padding(start = 40.dp, top = 2.dp, bottom = 6.dp)
                     )
                 }
             }
@@ -514,23 +516,22 @@ private fun seriesListLabel(seriesList: List<SeriesType>): String {
     return names.joinToString(" / ")
 }
 
-/** Color-coded legend (swatch + short name per series) for graphs where color is the only way to tell lines apart. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Color-coded legend (swatch + short name per series), one line per series, for graphs where color is the only way to tell lines apart. */
 @Composable
 private fun SeriesLegend(seriesTypes: List<SeriesType>, modifier: Modifier = Modifier) {
     val colors = rememberSeriesColors()
-    FlowRow(
+    Column(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         seriesTypes.forEach { type ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 10.dp, height = 3.dp)
+                        .size(width = 14.dp, height = 3.dp)
                         .background(colors.colorFor(type), RoundedCornerShape(50))
                 )
                 Text(
