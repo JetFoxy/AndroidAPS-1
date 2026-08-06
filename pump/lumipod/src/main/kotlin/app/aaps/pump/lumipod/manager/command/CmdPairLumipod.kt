@@ -35,14 +35,10 @@ import java.security.MessageDigest
  * @param name Device display name (e.g. "Equil - AB12" — the pod advertises under its OEM
  *             Equil branding, not "Lumipod")
  * @param address BLE MAC address
- * @param password User-entered pairing PIN, stored to preferences by the UI; not used for
- *                 stage-1 key derivation (see [getEquilResponse]) since the native handshake
- *                 is pump-generates-key.
  */
 class CmdPairLumipod(
     name: String,
     var address: String,
-    private var password: String,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
     equilManager: EquilManager

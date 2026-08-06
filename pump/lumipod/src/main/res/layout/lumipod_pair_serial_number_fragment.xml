@@ -43,36 +43,13 @@
                 android:textSize="40sp" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/devicesPwdLayout"
-            android:layout_width="250dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            app:boxBackgroundMode="outline">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/devicesPwd"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:digits="ABCDEF0123456789"
-                android:gravity="center"
-                android:hint="@string/lumipod_pair_password"
-                android:imeOptions="actionDone"
-                android:inputType="textCapCharacters"
-                android:maxLength="4"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:text=""
-                android:textSize="20sp" />
-        </com.google.android.material.textfield.TextInputLayout>
-
         <androidx.appcompat.widget.AppCompatTextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_marginTop="10dp"
             android:layout_marginEnd="10dp"
-            android:text="@string/lumipod_password_tips"
+            android:text="@string/lumipod_serial_tips"
             android:textSize="12sp" />
     </LinearLayout>
 
