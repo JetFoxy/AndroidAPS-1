@@ -29,7 +29,6 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventDismissNotification
-import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.DoubleKey
@@ -44,7 +43,6 @@ import app.aaps.pump.equil.events.EventEquilAlarm
 import app.aaps.pump.equil.events.EventEquilDataChanged
 import app.aaps.pump.equil.keys.EquilBooleanKey
 import app.aaps.pump.equil.keys.EquilBooleanPreferenceKey
-import app.aaps.pump.equil.keys.EquilIntPreferenceKey
 import app.aaps.pump.equil.keys.EquilStringKey
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.command.BaseCmd
@@ -136,7 +134,7 @@ class LumipodPumpPlugin @Inject constructor(
             }, fabricPrivacy::logException)
     }
 
-    override fun onStop() {
+    override suspend fun onStop() {
         super.onStop()
         disposable.clear()
     }
@@ -180,7 +178,7 @@ class LumipodPumpPlugin @Inject constructor(
         return if (isPaired()) runMode == RunMode.SUSPEND || runMode == RunMode.STOP else true
     }
 
-    override fun getPumpStatus(reason: String) {
+    override suspend fun getPumpStatus(reason: String) {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod getPumpStatus: $reason")
         if (isPaired()) {
             if (!LumipodOperationalState.isActive) {
