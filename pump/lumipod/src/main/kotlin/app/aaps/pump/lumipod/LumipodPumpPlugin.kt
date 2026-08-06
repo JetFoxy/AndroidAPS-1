@@ -164,6 +164,54 @@ class LumipodPumpPlugin @Inject constructor(
         equilManager.closeBleAuto()
     }
 
+    /**
+     * Force-disconnect the pump and clear all local pairing state without sending
+     * any BLE commands — safe to call even when the pump is unresponsive.
+     *
+     * Mirrors the official app's [PumpManager.pumpUnPair] (disconnect → unregister →
+     * destory → pumpModel=null). Our implementation skips the native controller
+     * lifecycle (we reuse EquilBleTransport) and just clears:
+     * - Operational session state
+     * - BLE connection (auto-close)
+     * - Address and serial from equilState
+     * - Lumipod credentials from preferences
+     *
+     * After this call the pump must be re-paired from scratch — same as the
+     * official app's full-recovery exitLogin path.
+     */
+    fun forceDisconnectAndUnpair() {
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod forceDisconnectAndUnpair")
+        LumipodOperationalState.clear()
+        equilManager.closeBleAuto()
+        equilManager.equilState?.address = ""
+        equilManager.equilState?.serialNumber = ""
+        preferences.remove(LumipodStringKey.Device)
+        preferences.remove(LumipodStringKey.Password)
+        preferences.remove(LumipodStringKey.Identity)
+    }
+
+    /**
+     * Full recovery — factory-reset the pump driver state without server unregistration.
+     * Call when the pump is unresponsive and repeated reconnect attempts fail.
+     *
+     * Mirrors the official app's [AppPumpManager.exitLogin] minus the server API call
+     * and ObjectBox wipe (AAPS uses its own DB, not MicroTech's ObjectBox).
+     *
+     * The call sequence:
+     * 1. Force-disconnect BLE + clear pairing state
+     * 2. Reset Equil state (run mode, insulin, history)
+     * 3. The user must re-pair from the AAPS UI
+     */
+    fun forceRecover() {
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod forceRecover: full state reset")
+        forceDisconnectAndUnpair()
+        equilManager.equilState?.runMode = null
+        equilManager.equilState?.currentInsulin = 0
+        equilManager.equilState?.battery = 0
+        equilManager.equilState?.basalSchedule = null
+        equilManager.setBluetoothConnectionState(BluetoothConnectionState.DISCONNECTED)
+    }
+
     override fun stopConnecting() {}
     override fun isSuspended(): Boolean {
         val runMode = equilManager.equilState?.runMode
