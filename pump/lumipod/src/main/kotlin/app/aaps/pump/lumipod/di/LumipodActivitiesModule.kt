@@ -5,8 +5,11 @@ import app.aaps.pump.lumipod.ui.pair.LumipodPairActivity
 import app.aaps.pump.lumipod.ui.pair.LumipodPairFragment
 import dagger.Module
 import dagger.android.ContributesAndroidInjector
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
 
 @Module
+@InstallIn(SingletonComponent::class)
 @Suppress("unused")
 abstract class LumipodActivitiesModule {
 
