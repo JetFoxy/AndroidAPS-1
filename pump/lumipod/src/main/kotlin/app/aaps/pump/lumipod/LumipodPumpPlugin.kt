@@ -256,6 +256,17 @@ class LumipodPumpPlugin @Inject constructor(
         return setTempBasal(0.0, 0, true)
     }
 
+    override suspend fun setTempBasalPercent(
+        percent: Int,
+        durationInMinutes: Int,
+        enforceNew: Boolean,
+        tbrType: TemporaryBasalType
+    ): PumpEnactResult {
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setTempBasalPercent $percent $durationInMinutes")
+        return pumpEnactResultProvider.get().success(false).enacted(false)
+            .comment("Percent temp basal not supported")
+    }
+
     private fun getTempBasalPump(): PumpEnactResult {
         val command = CmdTempBasalGet(aapsLogger, preferences, equilManager)
         val result = equilManager.executeCmd(command)
