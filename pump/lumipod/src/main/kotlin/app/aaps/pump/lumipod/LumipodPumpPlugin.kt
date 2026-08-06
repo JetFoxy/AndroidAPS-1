@@ -134,24 +134,6 @@ class LumipodPumpPlugin @Inject constructor(
                     }
                 }
             }, fabricPrivacy::logException)
-        disposable += rxBus
-            .toObservable(EventPreferenceChange::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ event ->
-                if (event.isChanged(EquilIntPreferenceKey.EquilTone.key)) {
-                    val mode = preferences.get(EquilIntPreferenceKey.EquilTone)
-                    commandQueue.customCommand(
-                        CmdAlarmSet(mode, aapsLogger, preferences, equilManager),
-                        object : Callback() {
-                            override fun run() {
-                                if (result.success) ToastUtils.infoToast(context, rh.gs(app.aaps.pump.equil.R.string.equil_pump_updated))
-                                else ToastUtils.infoToast(context, rh.gs(app.aaps.pump.equil.R.string.equil_error))
-                            }
-                        })
-                } else if (event.isChanged(DoubleKey.SafetyMaxBolus.key) || event.isChanged(DoubleKey.ApsMaxBasal.key)) {
-                    resendPumpSettings()
-                }
-            }, fabricPrivacy::logException)
     }
 
     override fun onStop() {
