@@ -267,6 +267,12 @@ class LumipodPumpPlugin @Inject constructor(
             .comment("Percent temp basal not supported")
     }
 
+    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setExtendedBolus $insulin $durationInMinutes")
+        return pumpEnactResultProvider.get().success(false).enacted(false)
+            .comment("Extended bolus not supported")
+    }
+
     private fun getTempBasalPump(): PumpEnactResult {
         val command = CmdTempBasalGet(aapsLogger, preferences, equilManager)
         val result = equilManager.executeCmd(command)
