@@ -169,13 +169,13 @@ class LumipodPairFragment : DaggerFragment() {
             lumipodTextInputLayout?.isErrorEnabled = false
             return true
         }
-        val matcher = Pattern.compile(rh.gs(app.aaps.core.validators.R.string.fourhexanumber)).matcher(password)
+        val matcher = Pattern.compile(rh.gs(R.string.fourhexanumber)).matcher(password)
         return if (matcher.matches()) {
             lumipodPasswordText?.error = null
             lumipodTextInputLayout?.isErrorEnabled = false
             true
         } else {
-            lumipodPasswordText?.error = rh.gs(app.aaps.core.validators.R.string.error_mustbe4hexadidits)
+            lumipodPasswordText?.error = rh.gs(R.string.error_mustbe4hexadidits)
             lumipodTextInputLayout?.isErrorEnabled = true
             false
         }

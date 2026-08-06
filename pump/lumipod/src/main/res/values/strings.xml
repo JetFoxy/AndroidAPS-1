@@ -13,4 +13,6 @@
     <string name="lumipod_pair_rejected">Pairing rejected — account not recognized by pump</string>
     <string name="lumipod_not_paired">Not paired</string>
     <string name="lumipod_paired_status">Paired: %1$s (%2$s)</string>
+    <string name="fourhexanumber">[0-9a-fA-F]{4}</string>
+    <string name="error_mustbe4hexadidits">Must be 4 hex digits</string>
 </resources>
