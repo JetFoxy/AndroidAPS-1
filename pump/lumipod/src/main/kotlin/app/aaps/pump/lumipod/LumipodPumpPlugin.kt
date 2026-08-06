@@ -278,6 +278,9 @@ class LumipodPumpPlugin @Inject constructor(
         return pumpEnactResultProvider.get().success(false).enacted(false)
     }
 
+    override suspend fun loadTDDs(): PumpEnactResult = pumpEnactResultProvider.get().success(false).enacted(false)
+    override fun isBatteryChangeLoggingEnabled(): Boolean = false
+
     private fun getTempBasalPump(): PumpEnactResult {
         val command = CmdTempBasalGet(aapsLogger, preferences, equilManager)
         val result = equilManager.executeCmd(command)
