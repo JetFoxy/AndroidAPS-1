@@ -22,7 +22,9 @@ class SceneAutomationApiImpl @Inject constructor(
 
     override val scenesFlow: StateFlow<String> get() = sceneRepository.scenesFlow
 
-    override fun isAnySceneActive(): Boolean = activeSceneManager.isActive()
+    override fun isAnySceneActive(): Boolean = activeSceneManager.isActive() && !activeSceneManager.isExpired()
+
+    override fun hasSceneToStop(): Boolean = activeSceneManager.isActive()
 
     override val activeFlow: Flow<Boolean> =
         activeSceneManager.activeSceneState.map { it != null }.distinctUntilChanged()
