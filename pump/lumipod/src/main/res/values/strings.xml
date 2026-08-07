@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lumipod_devices_number_hint">Pod serial</string>
+    <string name="lumipod_pair">Pair</string>
+    <string name="lumipod_pair_error">Pairing failed</string>
+    <string name="lumipod_pair_title">Lumipod pairing</string>
+    <string name="lumipod_serial_tips">Enter the 6-character pod serial number (found on the pod label), then keep the pod nearby while pairing.</string>
+    <string name="lumipod_name">Lumipod</string>
+    <string name="lumipod_name_short">Lumipod</string>
+    <string name="lumipod_pump_description">Lumipod pump driver (pairing-only build — delivery not yet implemented)</string>
+    <string name="lumipod_delivery_not_implemented">Lumipod driver: delivery not implemented yet (pairing-only build)</string>
+    <string name="lumipod_pair_rejected">Pairing rejected — account not recognized by pump</string>
+    <string name="lumipod_not_paired">Not paired</string>
+    <string name="lumipod_paired_status">Paired: %1$s (%2$s)</string>
+</resources>

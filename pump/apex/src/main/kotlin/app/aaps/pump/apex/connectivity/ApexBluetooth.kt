@@ -36,9 +36,17 @@ import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import java.util.UUID
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Singleton
 class ApexBluetooth @Inject constructor(
@@ -70,6 +78,21 @@ class ApexBluetooth @Inject constructor(
 
     private val bluetoothAdapter = context.getSystemService(BluetoothManager::class.java).adapter
     private var callback: ApexBluetoothCallback? = null
+
+    // Dedicated pool, not shared with ApexService's serviceScope: this class is @Singleton and
+    // must outlive any single ApexService instance, but dispatching callback?.onConnect() here
+    // can run ApexService's blocking handshake I/O (~110s worst case per the comment on
+    // ApexService.apexDispatcher), so it needs its own unbounded pool rather than a bounded or
+    // shared one. Same Phase 1 fix as ApexService.apexDispatcher — see [shutdown].
+    private val bleDispatcher = Executors.newCachedThreadPool { r -> Thread(r, "ApexBluetooth-worker") }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + bleDispatcher)
+    private var connectTimeoutJob: Job? = null
+
+    /** Called from [app.aaps.pump.apex.ApexService.onDestroy]. */
+    fun shutdown() {
+        scope.cancel()
+        bleDispatcher.close()
+    }
 
     private var bluetoothDevice: BluetoothDevice? = null
     private var bluetoothGatt: BluetoothGatt? = null
@@ -150,6 +173,10 @@ class ApexBluetooth @Inject constructor(
             return
         }
 
+        // Phase 1b: stays SystemClock.sleep, not delay(). send() is called synchronously from
+        // ApexService.intGetValue()/intExecuteWithResponse(), both inside synchronized(commandLock),
+        // and is itself synchronized(connectionLock) — making it suspend would cascade up through
+        // getValue()/executeWithResponse(), which is Phase 2's actor rewrite, not this phase.
         val delta = WRITE_DELAY_MS - SystemClock.uptimeMillis() + prevCommandMs
         if (delta > 0) SystemClock.sleep(delta)
         prevCommandMs = SystemClock.uptimeMillis()
@@ -262,10 +289,12 @@ class ApexBluetooth @Inject constructor(
             return
         }
 
-        Thread {
-            val prevConnId = connectionId
-            SystemClock.sleep(25000)
-            if (prevConnId != connectionId) return@Thread
+        // Cancel-and-replace instead of the old prevConnId staleness check (same pattern
+        // ApexService.heartbeatJob/unreachableWatchdogJob use) — a fresh setupGatt() call always
+        // supersedes any timeout still pending from a previous one.
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = scope.launch {
+            delay(25000)
 
             if (status == Status.CONNECTING) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out setting up GATT")
@@ -276,9 +305,9 @@ class ApexBluetooth @Inject constructor(
                 // so the reconnect loop always restarts after a timeout. If STATE_DISCONNECTED
                 // does arrive later, Case C in the callback fires a second onDisconnect() which
                 // is safe — the second call is idempotent under existing guards.
-                Thread { callback?.onDisconnect() }.start()
+                scope.launch { callback?.onDisconnect() }
             }
-        }.start()
+        }
     }
 
     private fun onPumpData(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
@@ -326,6 +355,10 @@ class ApexBluetooth @Inject constructor(
         try {
             bluetoothGatt?.javaClass?.getMethod("refresh")?.invoke(bluetoothGatt)
         } catch (_: Exception) {}
+        // Phase 1b: stays SystemClock.sleep. closeGatt() is called from onConnectionStateChange's
+        // Case A on the Bluetooth stack's own callback thread, inside synchronized(connectionLock) —
+        // same monitor-across-suspension hazard Phase 1 flagged as its central risk. Converting
+        // this needs closeGatt() to become suspend, which is Phase 2 territory.
         SystemClock.sleep(300)
         bluetoothGatt?.close()
         bluetoothGatt = null
@@ -378,7 +411,9 @@ class ApexBluetooth @Inject constructor(
                             bluetoothGatt == gatt -> {
                                 apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
                                 closeGatt()  // sets _status = DISCONNECTED
-                                Thread { callback?.onDisconnect() }.start()
+                                // launch{} doesn't suspend the caller, so calling it from under
+                                // connectionLock is safe — only delay() inside the lock would not be.
+                                scope.launch { callback?.onDisconnect() }
                             }
                             bluetoothGatt != null -> {
                                 aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback — new GATT already active, ignoring")
@@ -386,7 +421,7 @@ class ApexBluetooth @Inject constructor(
                             else -> {
                                 aapsLogger.debug(LTag.PUMPBTCOMM, "GATT callback after external closeGatt() — signalling service")
                                 apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
-                                Thread { callback?.onDisconnect() }.start()
+                                scope.launch { callback?.onDisconnect() }
                             }
                         }
                     }
@@ -458,11 +493,13 @@ class ApexBluetooth @Inject constructor(
 
         override fun onDescriptorWrite(gatt: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) {
             super.onDescriptorWrite(gatt, descriptor, status)
-            Thread {
-                // Acquire a partial WakeLock so Android Doze mode cannot throttle this thread
-                // during the 2-second FW 4.11 compatibility delay. Without it, the sleep()
+            scope.launch {
+                // Acquire a partial WakeLock so Android Doze mode cannot throttle this coroutine
+                // during the 2-second FW 4.11 compatibility delay. Without it, the delay()
                 // can stretch to 50-90s on a sleeping phone, causing GetStatus timeouts and
-                // spurious zombie-connection reconnects.
+                // spurious zombie-connection reconnects. Doze immunity comes from the wakelock,
+                // not from which primitive does the waiting, so delay() is a like-for-like swap
+                // for the old SystemClock.sleep(2000).
                 val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AAPS:ApexBleDescriptorWrite")
                 wakeLock.acquire(10_000L)
@@ -470,17 +507,17 @@ class ApexBluetooth @Inject constructor(
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
                     gatt?.setCharacteristicNotification(readCharacteristic, true)
                     prevCommandMs = SystemClock.uptimeMillis()
-                    SystemClock.sleep(2000)  // Required for FW 4.11 BLE stack compatibility
+                    delay(2000)  // Required for FW 4.11 BLE stack compatibility
                     if (_status != Status.DISCONNECTED) {
                         _status = Status.CONNECTED
                         trace("gatt.ready", "notifications enabled")
-                        Thread { callback?.onConnect() }.start()
+                        scope.launch { callback?.onConnect() }
                         aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
                     }
                 } finally {
                     wakeLock.release()
                 }
-            }.start()
+            }
         }
 
         @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")

@@ -446,6 +446,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         unregisterReceiver(screenOnReceiver)
         disconnect()
         apexDispatcher.close()
+        apexBluetooth.shutdown()
         super.onDestroy()
     }
 

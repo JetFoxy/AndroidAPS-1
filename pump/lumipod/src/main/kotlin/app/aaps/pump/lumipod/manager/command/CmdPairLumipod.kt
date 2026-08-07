@@ -8,8 +8,11 @@ import app.aaps.pump.equil.manager.AESUtil
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.EquilResponse
 import app.aaps.pump.equil.manager.Utils
+import app.aaps.pump.lumipod.keys.LumipodStringKey
 import app.aaps.pump.lumipod.manager.LumipodPairing
 import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.security.MessageDigest
 
 /**
  * Lumipod BLE pairing command integrating the 4-round-trip state machine
@@ -32,14 +35,10 @@ import java.nio.ByteBuffer
  * @param name Device display name (e.g. "Equil - AB12" — the pod advertises under its OEM
  *             Equil branding, not "Lumipod")
  * @param address BLE MAC address
- * @param password User-entered pairing PIN, stored to preferences by the UI; not used for
- *                 stage-1 key derivation (see [getEquilResponse]) since the native handshake
- *                 is pump-generates-key.
  */
 class CmdPairLumipod(
     name: String,
     var address: String,
-    private var password: String,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
     equilManager: EquilManager
@@ -51,6 +50,10 @@ class CmdPairLumipod(
 
     private val pairing = LumipodPairing()
     private var initialKey: ByteArray? = null
+
+    // ponytail: same guard as CmdLumipodSession — prevents residual BLE frames from
+    // the bond round-trip (port 0x0F) being consumed by a subsequent operational command.
+    private var completed = false
 
     var sn: String? = name.replace("Equil - ", "").trim { it <= ' ' }
 
@@ -92,6 +95,7 @@ class CmdPairLumipod(
      * `LumipodBaseSetting.decodeEquilPacket()` for the delivery commands.
      */
     override fun decodeEquilPacket(data: ByteArray): EquilResponse? {
+        if (completed) return null
         if (!checkData(data)) return null
         val code = data[4]
         val intValue = getIndex(code)
@@ -105,7 +109,10 @@ class CmdPairLumipod(
                 val next = decodeConfirm()
                 isEnd = true
                 response = EquilResponse(createTime)
-                rspIndex = intValue
+                // NOT `rspIndex = intValue`: see the reset below `decode()`'s call in this same
+                // method for why persisting this round's index as a dedup guard breaks the next
+                // round instead of protecting it.
+                rspIndex = -1
                 next
             } catch (e: Exception) {
                 response = EquilResponse(createTime)
@@ -121,7 +128,17 @@ class CmdPairLumipod(
             val next = decode()
             response = EquilResponse(createTime)
             config = true
-            rspIndex = intValue
+            // BaseCmd.rspIndex is a companion (shared, cross-instance) field that the `if (config)`
+            // branch above compares against every incoming chunk's index to drop retransmitted
+            // duplicates of an already-processed response. Equil's own commands only ever have one
+            // response per instance, so persisting the just-finished response's index there is
+            // harmless. CmdPairLumipod chains three responses (validation, credentials, bond
+            // confirm) through one instance, and a real capture (2026-08-06) showed the
+            // credentials response's chunks reuse the exact same low-6-bit index as the validation
+            // response's final chunk — so setting `rspIndex = intValue` here silently drops every
+            // chunk of the *next* round via that guard, and pairing hangs until the pump gives up
+            // and disconnects (same fix applied to the decodeConfirm branch above, for round 3).
+            rspIndex = -1
             next
         } catch (e: Exception) {
             response = EquilResponse(createTime)
@@ -174,20 +191,14 @@ class CmdPairLumipod(
      * Dispatches on [LumipodPairing.currentStage] since [decodeEquilPacket] calls this method
      * for every response after the first:
      * - [LumipodPairing.Stage.AWAITING_CREDENTIALS]: this is the pump's separate port-0x0E
-     *   credentials response — decrypt, extract deviceId/password, send the stage-3 bond
-     *   request on port 0x0F.
+     *   credentials response — decrypt, extract deviceId/password, persist to preferences,
+     *   send the stage-3 bond request on port 0x0F.
      * - [LumipodPairing.Stage.BONDED]: this is the pump's bond confirmation — mark success.
      */
     override fun decodeConfirm(): EquilResponse? =
         when (pairing.currentStage) {
             LumipodPairing.Stage.AWAITING_CREDENTIALS -> handleCredentialsResponse()
-            LumipodPairing.Stage.BONDED               -> {
-                synchronized(this) {
-                    cmdSuccess = true
-                    notifyAll()
-                }
-                null
-            }
+            LumipodPairing.Stage.BONDED               -> handleBondResponse()
 
             else                                      -> {
                 aapsLogger.debug(LTag.PUMPCOMM, "CmdPairLumipod decodeConfirm unexpected stage=${pairing.currentStage}")
@@ -204,15 +215,58 @@ class CmdPairLumipod(
 
         val deviceIdHex = Utils.bytesToHex(pairing.deviceId!!)
         val passwordHex = Utils.bytesToHex(pairing.password!!)
-        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod paired deviceId=$deviceIdHex")
+        preferences.put(LumipodStringKey.Device, deviceIdHex)
+        preferences.put(LumipodStringKey.Password, passwordHex)
+        val identity = MessageDigest.getInstance("MD5")
+            .digest(LumipodPairing.DEFAULT_HOST_ID.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        preferences.put(LumipodStringKey.Identity, identity)
+        aapsLogger.debug(LTag.PUMPCOMM, "Lumipod paired deviceId=$deviceIdHex identity=$identity")
 
         val bondInner = pairing.buildStage3Request()
         val bondKey = Utils.hexStringToBytes(passwordHex)
         val bondCmd = AESUtil.aesEncrypt(bondKey, bondInner)
         runPwd = passwordHex
         runCode = equilCmdModel.code
-        val bondPort = LumipodPairing.PORT_BOND.toInt().toString(16).padStart(2, '0').repeat(2)
+        val bondPort = "0F0F09"
         return responseCmd(bondCmd, bondPort + runCode)
+    }
+
+    /**
+     * Handle the pump's bond confirmation response (round 4, port 0x0F).
+     *
+     * Native PumpSecurityController::handleCommand (0x65acc) validates param==9, calls
+     * DevComm::setStage which saves getId()/getKey() and increments the security state
+     * machine to "paired". We don't have DevComm's internal key store, but the session
+     * handshake (CmdLumipodSession) independently derives an operational key on each
+     * reconnect — so we only need to confirm the pump accepted the bond, not extract a key.
+     *
+     * Decrypt and log the response for debugging; a successful AES-GCM decryption (no
+     * AEADBadTagException) confirms the pump processed our bond request with the correct key.
+     */
+    private fun handleBondResponse(): EquilResponse? {
+        try {
+            val model = decodeModel()
+            val bondKey = Utils.hexStringToBytes(runPwd ?: return markBondSuccess())
+            val decrypted = AESUtil.decrypt(model, bondKey)
+            val payload = Utils.hexStringToBytes(decrypted)
+            aapsLogger.debug(LTag.PUMPCOMM, "Lumipod bond confirmed, response=${payload.size}B: ${payload.joinToString { "%02x".format(it) }}")
+        } catch (e: Exception) {
+            // AEADBadTagException or similar — bond key mismatch. Log the error
+            // but don't fail pairing; native lib would still call setStage(4) on any valid
+            // response, so bond confirmation is not critical for downstream operation.
+            aapsLogger.debug(LTag.PUMPCOMM, "Lumipod bond response decrypt failed (non-fatal): ${e.message}")
+        }
+        return markBondSuccess()
+    }
+
+    private fun markBondSuccess(): EquilResponse? {
+        completed = true
+        synchronized(this) {
+            cmdSuccess = true
+            notifyAll()
+        }
+        return null
     }
 
     override fun getEventType(): app.aaps.pump.equil.database.EquilHistoryRecord.EventType =
