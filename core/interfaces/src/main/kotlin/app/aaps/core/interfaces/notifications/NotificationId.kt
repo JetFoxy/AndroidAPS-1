@@ -112,6 +112,7 @@ enum class NotificationId(
     // Pump — Apex
     PUMP_IS_LOCKED(URGENT, PUMP),
     APEX_SERVICE_MSG(NORMAL, PUMP),
+    APEX_DATA_STALE(NORMAL, PUMP),
 
     // Pump — Dana
     DANA_PUMP_ALARM(URGENT, PUMP),

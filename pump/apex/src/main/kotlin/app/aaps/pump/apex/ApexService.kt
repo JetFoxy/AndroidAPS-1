@@ -113,6 +113,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Inject lateinit var notificationManager: NotificationManager
     @Inject lateinit var bolusProgressData: BolusProgressData
     @Inject lateinit var apexTrace: ApexTrace
+    @Inject lateinit var freshness: ApexDataFreshness
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
@@ -181,10 +182,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     private val commandResponse = InCommandResponse()
 
     private var getValueLastTaskTimestamp: Long = 0
-    private var lastFillHistoryCheckMs: Long = 0
     private var unreachableWatchdogJob: Job? = null
     private var heartbeatJob: Job? = null
     private val timerLock = Any()
+    private var fillStaleNotificationPosted = false
 
     private var lastBolusDateTime = DateTime(0)
     private val lastConnectedFlow = MutableStateFlow(System.currentTimeMillis())
@@ -339,10 +340,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             !connectionFinished || // if driver is initializing
             pump.inProgressBolus?.lockHistory == true // if driver is listening to bolus progress
 
-    fun getValue(value: GetValue.Value, noOptimizations: Boolean = false): List<PumpObjectModel>? {
+    private fun getValueInternal(value: GetValue.Value, noOptimizations: Boolean = false): List<PumpObjectModel>? {
         synchronized(commandLock) {
             val firstTry = intGetValue(value)
-            if (firstTry != null || noOptimizations || cannotBeReconnected) return@getValue firstTry
+            if (firstTry != null || noOptimizations || cannotBeReconnected) return@getValueInternal firstTry
             trace("retry.reconnect.begin", "op=getValue ${value.name}")
             doNotReconnect = true
             status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
@@ -361,8 +362,20 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         synchronized(commandLock) {
             doNotReconnect = false
             val final = intGetValue(value)
-            return@getValue final
+            return@getValueInternal final
         }
+    }
+
+    fun getValue(value: GetValue.Value, noOptimizations: Boolean = false): List<PumpObjectModel>? {
+        freshness.onAttempt(value)
+        val linkWasUp = connectionStatus == ApexBluetooth.Status.CONNECTED
+        val result = getValueInternal(value, noOptimizations)
+        when {
+            result != null -> freshness.onSuccess(value)
+            linkWasUp -> freshness.onFailure(value)
+            else -> freshness.onSkippedLinkDown(value)
+        }
+        return result
     }
 
     private fun executeWithResponse(command: DeviceCommand, noOptimizations: Boolean = false): CommandResponse? {
@@ -980,6 +993,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - $caller")
 
         if (!preferences.get(ApexBooleanKey.FetchFillHistory)) {
+            freshness.markAvailability(GetValue.Value.Fill, ApexDataFreshness.Availability.Disabled)
             aapsLogger.debug(LTag.PUMPCOMM, "getFillHistory - skipped, disabled in settings")
             return true
         }
@@ -989,9 +1003,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return true
         }
 
-        if (System.currentTimeMillis() - lastFillHistoryCheckMs < FILL_HISTORY_CHECK_INTERVAL_MS) return true
+        val since = freshness.msSinceLastSuccess(GetValue.Value.Fill)
+        if (since != null && since < FILL_HISTORY_CHECK_INTERVAL_MS) return true
 
-        if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) return false
+        if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_11) != true) {
+            freshness.markAvailability(GetValue.Value.Fill, ApexDataFreshness.Availability.Unsupported)
+            return false
+        }
+        freshness.markAvailability(GetValue.Value.Fill, ApexDataFreshness.Availability.Polled)
 
         // noOptimizations=true: skip getValue()'s force-a-reconnect-and-retry recovery path.
         // That path is meant for commands where a stuck link genuinely needs kicking; for Fill
@@ -1008,9 +1027,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             return false
         }
 
-        // Only stamped on success so a timeout gets retried next heartbeat instead of waiting
-        // out the full throttle interval.
-        lastFillHistoryCheckMs = System.currentTimeMillis()
         return true
     }
 
@@ -1520,6 +1536,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         // shouldn't abort the heartbeat or count toward the zombie-connection watchdog the way
         // a getStatus/getBoluses failure does.
         getFillHistory("HeartbeatHandler")
+        evaluateFillFreshness()
 
         // Watchdog: if the bolus delivery deadline has passed and inProgressBolus is still set,
         // onBolusEntry history match never fired (BLE drop, dose rounding, timestamp miss).
@@ -1586,6 +1603,30 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
         pump.lastDataTimeFlow.value = System.currentTimeMillis()
         status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
+    }
+
+    private fun evaluateFillFreshness() {
+        val health = freshness.get(GetValue.Value.Fill)
+        if (health == null || health.availability != ApexDataFreshness.Availability.Polled) {
+            notificationManager.dismiss(NotificationId.APEX_DATA_STALE)
+            fillStaleNotificationPosted = false
+            return
+        }
+        val age = health.ageMs(System.currentTimeMillis())
+        val stale = age != null && age >= ApexDataFreshness.FILL_STALE_NOTIFY_MS &&
+            health.consecutiveFailures >= ApexDataFreshness.FILL_STALE_NOTIFY_MIN_FAILURES
+        if (stale) {
+            if (!fillStaleNotificationPosted) {
+                notificationManager.post(
+                    NotificationId.APEX_DATA_STALE,
+                    rh.gs(R.string.notification_fill_history_stale, age!! / 3_600_000, health.consecutiveFailures),
+                )
+                fillStaleNotificationPosted = true
+            }
+        } else {
+            notificationManager.dismiss(NotificationId.APEX_DATA_STALE)
+            fillStaleNotificationPosted = false
+        }
     }
 
     private fun onVersion(version: Version) {

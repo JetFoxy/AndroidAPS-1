@@ -34,6 +34,8 @@ import app.aaps.core.ui.compose.pump.PumpInfoRow
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
 import app.aaps.core.ui.compose.pump.tickerFlow
 import app.aaps.pump.apex.ApexDriverStatus
+import app.aaps.pump.apex.ApexDataFreshness
+import app.aaps.pump.apex.connectivity.commands.device.GetValue
 import app.aaps.pump.apex.ApexPump
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
@@ -66,6 +68,7 @@ class ApexOverviewViewModel @Inject constructor(
     private val dateUtil: DateUtil,
     private val apexPump: ApexPump,
     private val apexStatus: ApexDriverStatus,
+    private val freshness: ApexDataFreshness,
     private val activePlugin: ActivePlugin,
     private val ch: ConcentrationHelper,
     private val uel: UserEntryLogger,
@@ -198,6 +201,28 @@ class ApexOverviewViewModel @Inject constructor(
             reservoirText?.let {
                 add(PumpInfoRow(label = rh.gs(CoreUiR.string.reservoir_label), value = it, level = reservoirLevel))
             }
+
+            freshness.get(GetValue.Value.Fill)
+                ?.takeIf { it.availability == ApexDataFreshness.Availability.Polled }
+                ?.let { health ->
+                    val age = health.ageMs(System.currentTimeMillis())
+                    add(
+                        PumpInfoRow(
+                            label = rh.gs(R.string.overview_fill_history_label),
+                            value = if (age == null) {
+                                rh.gs(R.string.overview_fill_history_never, health.totalFailures)
+                            } else {
+                                dateUtil.niceTimeScalar(age, rh) + " " + rh.gs(R.string.ago)
+                            },
+                            level = when {
+                                age == null -> StatusLevel.WARNING
+                                age >= ApexDataFreshness.FILL_STALE_CRIT_MS -> StatusLevel.CRITICAL
+                                age >= ApexDataFreshness.FILL_STALE_WARN_MS -> StatusLevel.WARNING
+                                else -> StatusLevel.NORMAL
+                            },
+                        )
+                    )
+                }
 
             if (tempBasalText.isNotEmpty() && tempBasalText != "-") {
                 add(PumpInfoRow(label = rh.gs(CoreUiR.string.tempbasal_label), value = tempBasalText))

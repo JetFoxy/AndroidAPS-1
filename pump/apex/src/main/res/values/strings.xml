@@ -64,6 +64,10 @@
     <string name="overview_pump_tempbasal">TBR %1$.2f U</string>
     <string name="overview_pump_tempbasal_percentage">TBR %1$d%%</string>
     <string name="overview_pump_basal">Basal %1$.2f U/h</string>
+    <string name="overview_fill_history_label">Fill history</string>
+    <string name="overview_fill_history_never">never (%1$d failed reads)</string>
+    <string name="notification_fill_history_stale">Cannula/reservoir fill history has not been readable for %1$d h (%2$d consecutive failed reads). Insulin and cannula changes may be missing from history.</string>
+    <string name="ago" comment="Time suffix, e.g. \'5 min ago\'">ago</string>
 
     <!-- Connection status -->
     <string name="overview_connection_status_connected">Connected</string>
