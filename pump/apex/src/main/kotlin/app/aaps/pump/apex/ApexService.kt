@@ -1766,13 +1766,17 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         if (!preferences.get(prefKey)) return
 
         serviceScope.launch {
-            pumpSync.insertTherapyEventIfNewWithTimestamp(
+            val synced = pumpSync.insertTherapyEventIfNewWithTimestamp(
                 timestamp = entry.dateTime.millis,
                 pumpType = PumpType.APEX_TRUCARE_III,
                 pumpSerial = apexDeviceInfo.serialNumber,
                 type = type,
             )
-            aapsLogger.debug(LTag.PUMP, "Synced ${type.name} [${entry.amount}U] on ${entry.dateTime}")
+            if (synced) {
+                aapsLogger.debug(LTag.PUMP, "Synced ${type.name} [${entry.amount}U] on ${entry.dateTime}")
+            } else {
+                aapsLogger.debug(LTag.PUMP, "Ignored ${type.name} [${entry.amount}U] on ${entry.dateTime} - rejected (predates this pump's activation, or a duplicate)")
+            }
         }
     }
 
