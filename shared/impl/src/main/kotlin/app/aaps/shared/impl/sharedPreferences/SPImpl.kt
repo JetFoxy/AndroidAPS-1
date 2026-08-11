@@ -117,46 +117,78 @@ class SPImpl @Inject constructor(
             defaultValue
         }
 
+    // Reading a key whose underlying type doesn't match (e.g. a preference key that used to be
+    // an IntKey and got repurposed as a UnitDoubleKey under the same SharedPreferences key name,
+    // as happened with half_basal_exercise_target) makes the native getter throw. The fallback
+    // getString() re-reads the same slot, so it throws too when the stored value isn't a String
+    // (it only helps for the legacy case where numbers were persisted as Strings). That second
+    // exception must be caught as well - left unguarded it escapes uncaught, which crashes any
+    // screen or loop cycle that touches the preference and makes user edits look like they never
+    // save, since every subsequent read fails the same way.
     override fun getDouble(resourceID: Int, defaultValue: Double): Double =
         try {
             sharedPreferences.getFloat(context.getString(resourceID), defaultValue.toFloat()).toDouble()
         } catch (_: Exception) {
-            SafeParse.stringToDouble(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToDouble(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun getDouble(key: String, defaultValue: Double): Double =
         try {
             sharedPreferences.getFloat(key, defaultValue.toFloat()).toDouble()
         } catch (_: Exception) {
-            SafeParse.stringToDouble(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToDouble(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun getInt(resourceID: Int, defaultValue: Int): Int =
         try {
             sharedPreferences.getInt(context.getString(resourceID), defaultValue)
         } catch (_: Exception) {
-            SafeParse.stringToInt(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToInt(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun getInt(key: String, defaultValue: Int): Int =
         try {
             sharedPreferences.getInt(key, defaultValue)
         } catch (_: Exception) {
-            SafeParse.stringToInt(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToInt(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun getLong(resourceID: Int, defaultValue: Long): Long =
         try {
             sharedPreferences.getLong(context.getString(resourceID), defaultValue)
         } catch (_: Exception) {
-            SafeParse.stringToLong(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToLong(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun getLong(key: String, defaultValue: Long): Long =
         try {
             sharedPreferences.getLong(key, defaultValue)
         } catch (_: Exception) {
-            SafeParse.stringToLong(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            try {
+                SafeParse.stringToLong(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
+            } catch (_: Exception) {
+                defaultValue
+            }
         }
 
     override fun incLong(key: String) {

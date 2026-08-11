@@ -137,6 +137,16 @@ class SPImplTest {
         assertThat(sut.getDouble(someResource, 1.0)).isEqualTo(1.0)
     }
 
+    // Reproduces the half_basal_exercise_target regression: a key that used to be an IntKey
+    // (stored via putInt) got repurposed as a UnitDoubleKey with the *same* SharedPreferences
+    // key name. On a pre-existing install, getDouble() must not crash reading the leftover
+    // Int value - it should fall back to the default like any other unparseable value.
+    @Test
+    fun getDoubleFallsBackWhenStoredValueIsAnInt() {
+        sut.putInt("half_basal_exercise_target", 150)
+        assertThat(sut.getDouble("half_basal_exercise_target", 160.0)).isEqualTo(160.0)
+    }
+
     @Test
     fun getInt() {
         sut.putInt("test", 1)
@@ -151,6 +161,14 @@ class SPImplTest {
         assertThat(sut.getInt(someResource, 1)).isEqualTo(1)
     }
 
+    // Mirrors getDoubleFallsBackWhenStoredValueIsAnInt() for the opposite direction: a key
+    // that used to be a UnitDoubleKey (stored via putFloat) getting read back as an Int.
+    @Test
+    fun getIntFallsBackWhenStoredValueIsAFloat() {
+        sut.putDouble("some_key", 150.0)
+        assertThat(sut.getInt("some_key", 2)).isEqualTo(2)
+    }
+
     @Test
     fun getLong() {
         sut.putLong("test", 1L)
@@ -163,5 +181,11 @@ class SPImplTest {
         assertThat(sut.getLong("string_key", 1L)).isEqualTo(1L)
         sut.putString(someResource, "a")
         assertThat(sut.getLong(someResource, 1L)).isEqualTo(1L)
+    }
+
+    @Test
+    fun getLongFallsBackWhenStoredValueIsAnInt() {
+        sut.putInt("some_key", 150)
+        assertThat(sut.getLong("some_key", 2L)).isEqualTo(2L)
     }
 }
