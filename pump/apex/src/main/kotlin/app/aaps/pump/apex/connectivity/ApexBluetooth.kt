@@ -441,6 +441,13 @@ class ApexBluetooth @Inject constructor(
         override fun onMtuChanged(gatt: BluetoothGatt?, mtu: Int, status: Int) {
             super.onMtuChanged(gatt, mtu, status)
 
+            // Same staleness hazard onConnectionStateChange's Case B guards against: a callback
+            // for a GATT that reconnect() has already superseded must not tear down the new one.
+            if (gatt != bluetoothGatt) {
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback (onMtuChanged) — new GATT already active, ignoring")
+                return
+            }
+
             writeCharacteristic = gatt?.getService(WRITE_SERVICE.uuid)?.getCharacteristic(WRITE_UUID)
             readCharacteristic = gatt?.getService(READ_SERVICE.uuid)?.getCharacteristic(READ_UUID)
 
@@ -466,6 +473,11 @@ class ApexBluetooth @Inject constructor(
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (gatt != bluetoothGatt) {
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback (onServicesDiscovered) — new GATT already active, ignoring")
+                return
+            }
+
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Failed to discover services")
                 disconnect()
