@@ -138,7 +138,6 @@
     <string name="action_setting_basal_no">Установка № базала</string>
     <string name="action_updating_settings">Обновление настроек</string>
     <string name="action_updating_settings_v">Обновление настроек v%1$d</string>
-    <string name="action_updating_connection">Обновление соединения</string>
     <string name="action_updating_sys_state">Обновление состояния</string>
     <string name="action_getting_version">Получение версии</string>
     <string name="action_getting_tdds">Получение TDD</string>

@@ -2,7 +2,11 @@ package app.aaps.pump.apex.connectivity.commands.device
 
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
 
-/** Set connection profile (?) to notify pump about first connection. */
+/**
+ * Writes the 8 bolus dose presets as (index, value) pairs. Not currently called by AAPS: sending
+ * it on every newly-detected pump would silently zero all presets on the pump. See
+ * docs/apex-protocol-status.md before wiring this up.
+ */
 class SetConnectionProfile(
     info: ApexDeviceInfo,
 ) : BaseValueCommand(info) {

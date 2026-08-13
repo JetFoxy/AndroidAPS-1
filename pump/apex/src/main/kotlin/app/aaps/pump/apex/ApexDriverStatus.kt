@@ -43,7 +43,6 @@ class ApexDriverStatus @Inject constructor(
         SettingBasalProfileContents,
         SettingBasalProfileIndex,
         UpdatingSettings,
-        UpdatingConnectionProfile,
         UpdatingSystemState,
 
         GettingVersion,

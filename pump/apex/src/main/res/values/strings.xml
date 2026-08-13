@@ -115,7 +115,6 @@
     <string name="action_canceling_tbr">Canceling temp basal</string>
     <string name="action_updating_settings">Updating pump settings</string>
     <string name="action_updating_sys_state">Updating system state</string>
-    <string name="action_updating_connection">Updating connection</string>
     <string name="action_setting_basal_no">Setting basal profile number</string>
     <string name="action_setting_basal_profile">Setting basal profile</string>
     <string name="action_getting_tdds">Getting TDD values</string>
