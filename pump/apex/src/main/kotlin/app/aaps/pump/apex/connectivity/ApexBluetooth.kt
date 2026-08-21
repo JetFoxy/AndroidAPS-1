@@ -560,6 +560,10 @@ class ApexBluetooth @Inject constructor(
             super.onScanResult(callbackType, result)
             if (result == null) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Scan results empty $callbackType")
+                // Must stop the scan here, not just reset status — otherwise this callback
+                // stays registered with the BLE stack and every subsequent startScan() call
+                // fails with SCAN_FAILED_ALREADY_STARTED (errorCode=1), forever.
+                stopScan()
                 synchronized (connectionLock) {
                     _status = Status.DISCONNECTED
                 }
@@ -595,6 +599,11 @@ class ApexBluetooth @Inject constructor(
             super.onScanFailed(errorCode)
             trace("scan.failed", "errorCode=$errorCode")
             aapsLogger.error(LTag.PUMPBTCOMM, "Scan failed $errorCode")
+            // Same fix as the null-result branch above: without stopScan() here, this
+            // callback stays registered and every retry re-fails with the same errorCode
+            // (SCAN_FAILED_ALREADY_STARTED=1) — field logs showed 24+ minutes of this,
+            // never recovering on its own (2026-08-21 field log, connId 717->1028+).
+            stopScan()
             synchronized (connectionLock) {
                 _status = Status.DISCONNECTED
             }
