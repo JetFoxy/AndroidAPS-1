@@ -255,7 +255,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             GetValue.Value.StatusV2 -> PumpObject.StatusV2
             GetValue.Value.TDDs -> PumpObject.TDDEntry
             GetValue.Value.Alarms -> PumpObject.AlarmEntry
-            GetValue.Value.BasalProfiles -> PumpObject.BasalProfile
+            GetValue.Value.BasalProfiles, GetValue.Value.BasalProfilesAlt -> PumpObject.BasalProfile
             GetValue.Value.Version -> PumpObject.FirmwareEntry
             GetValue.Value.BolusHistory, GetValue.Value.LatestBoluses -> PumpObject.BolusEntry
             GetValue.Value.Fill -> PumpObject.FillEntry
@@ -1079,7 +1079,14 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         aapsLogger.debug(LTag.PUMPCOMM, "getBasalProfiles - $caller")
 
         status.addAction(ApexDriverStatus.Action.GettingBasalProfiles, R.string.action_getting_basal)
-        val response = getValue(GetValue.Value.BasalProfiles)
+        var response = getValue(GetValue.Value.BasalProfiles)
+
+        // Fallback: type=0x35 for this GetValue is an unverified guess (see GetValue.Value.BasalProfiles
+        // kdoc) — if it times out, retry once with the type=0x55 variant before giving up.
+        if (response == null) {
+            aapsLogger.warn(LTag.PUMPCOMM, "[getBasalProfiles caller=$caller] type=0x35 request timed out, retrying with type=0x55")
+            response = getValue(GetValue.Value.BasalProfilesAlt)
+        }
         status.removeAction(ApexDriverStatus.Action.GettingBasalProfiles)
 
         if (response == null) {

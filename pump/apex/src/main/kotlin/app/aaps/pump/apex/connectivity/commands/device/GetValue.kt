@@ -39,8 +39,19 @@ class GetValue(
         /** Pump bolus wizard status */
         WizardStatus(0x07),
 
-        /** Pump basal profiles */
+        /** Pump basal profiles.
+         * type=0x35 traces back only to an unverified static Dart decompile of Blueberry
+         * (Blutter object-pool dump) — Blueberry's own live BLE traffic never exercised this
+         * GetValue, so it was never confirmed. A cross-compatible vendor app (Zhikai,
+         * `com.insulin.phone.app` — see AAPS memory apex_zhikai_app_protocol_match_aug21.md)
+         * implements the equivalent basal-profile-pattern readback under type=0x55 instead. Kept
+         * as the primary attempt since it matches the pre-existing assumption; [BasalProfilesAlt]
+         * is the 0x55 fallback tried by [app.aaps.pump.apex.ApexService.getBasalProfiles] if this
+         * one times out. Collapse back to one entry once real hardware confirms which is right. */
         BasalProfiles(0x08),
+
+        /** See [BasalProfiles] — same valueId, alternate type, fallback-only. */
+        BasalProfilesAlt(0x08, 0x55),
 
         /** Pump status and settings, proto >=4.11 */
         StatusV2(0x0c),
