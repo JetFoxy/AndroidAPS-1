@@ -87,6 +87,7 @@ class ApexBluetooth @Inject constructor(
     private val bleDispatcher = Executors.newCachedThreadPool { r -> Thread(r, "ApexBluetooth-worker") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + bleDispatcher)
     private var connectTimeoutJob: Job? = null
+    private var scanTimeoutJob: Job? = null
 
     /** Called from [app.aaps.pump.apex.ApexService.onDestroy]. */
     fun shutdown() {
@@ -223,12 +224,36 @@ class ApexBluetooth @Inject constructor(
         val filters = if (serial.isNotEmpty()) scanFilters() else genericScanFilters()
         aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started (serial=${serial.ifEmpty { "unknown" }})")
         bluetoothAdapter.bluetoothLeScanner?.startScan(filters, scanSettings, scanCallback)
+        startScanTimeout()
+    }
+
+    // Mirrors setupGatt()'s connectTimeoutJob: the scan phase otherwise waits on
+    // onScanResult/onScanFailed forever if the BLE stack never calls either back (a real,
+    // field-observed 14-minute stall, see the 2026-08-18 incident in
+    // doc/APEX_CONCURRENCY_REWRITE_PLAN.md — connect()'s own "already connecting" guard means
+    // nothing else can break that deadlock). bluetoothGatt == null is the signal we're still in
+    // the scan sub-phase and haven't moved on to setupGatt() (which has its own watchdog).
+    private fun startScanTimeout() {
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = scope.launch {
+            delay(25000)
+            if (status == Status.CONNECTING && bluetoothGatt == null) {
+                aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out waiting for scan result")
+                trace("scan.timeout", "after=25000ms")
+                synchronized(connectionLock) {
+                    stopScan()
+                    _status = Status.DISCONNECTED
+                }
+                scope.launch { callback?.onDisconnect() }
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
     fun disconnect() = synchronized(connectionLock) {
         aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnecting")
         apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnecting)
+        scanTimeoutJob?.cancel()
         stopScan()
         if (bluetoothGatt != null) {
             closeGatt()
@@ -563,6 +588,7 @@ class ApexBluetooth @Inject constructor(
                 // Must stop the scan here, not just reset status — otherwise this callback
                 // stays registered with the BLE stack and every subsequent startScan() call
                 // fails with SCAN_FAILED_ALREADY_STARTED (errorCode=1), forever.
+                scanTimeoutJob?.cancel()
                 stopScan()
                 synchronized (connectionLock) {
                     _status = Status.DISCONNECTED
@@ -577,6 +603,7 @@ class ApexBluetooth @Inject constructor(
 
             trace("scan.match", "name=${result.device.name}")
             aapsLogger.debug(LTag.PUMPBTCOMM, "Found device ${result.device.name}")
+            scanTimeoutJob?.cancel()
             stopScan()
             preferences.put(ApexStringKey.BluetoothAddress, result.device.address)
             // Extract serial number from device name if not already set
@@ -603,6 +630,7 @@ class ApexBluetooth @Inject constructor(
             // callback stays registered and every retry re-fails with the same errorCode
             // (SCAN_FAILED_ALREADY_STARTED=1) — field logs showed 24+ minutes of this,
             // never recovering on its own (2026-08-21 field log, connId 717->1028+).
+            scanTimeoutJob?.cancel()
             stopScan()
             synchronized (connectionLock) {
                 _status = Status.DISCONNECTED
