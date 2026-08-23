@@ -453,21 +453,26 @@ open class OpenAPSSMBPlugin @Inject constructor(
         val epsProfile = profile as ProfileSealed.EPS
         val dynIsfResult = calculateRawDynIsf(epsProfile, epsProfile.value.originalPercentage / 100.0)
 
-        // Activity-aware ISF adjustment
-        val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
-            .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
-        val activityClass = ActivityClassifier.classify(
-            steps15m     = StepService.getRecentStepCount15Min(),
-            avgHrLast15m = avgHrForActivity,
-            restingHr    = preferences.get(IntKey.ActivityRestingHr)
-        )
-        aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=${StepService.getRecentStepCount15Min()} hr=$avgHrForActivity")
-        if (activityClass != ActivityClass.REST) {
-            dynIsfResult.variableSensitivity = dynIsfResult.variableSensitivity?.times(activityClass.isfMultiplier)
+        // Activity-aware ISF adjustment — opt-in, gated the same way as OpenAPSAutoISFPlugin
+        val useActivityClassifier = preferences.get(BooleanKey.ApsActivityDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
+        val useActivityTargetOffset = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
+        var activityClass = ActivityClass.REST
+        if (useActivityClassifier) {
+            val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
+                .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
+            activityClass = ActivityClassifier.classify(
+                steps15m     = StepService.getRecentStepCount15Min(),
+                avgHrLast15m = avgHrForActivity,
+                restingHr    = preferences.get(IntKey.ActivityRestingHr)
+            )
+            aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=${StepService.getRecentStepCount15Min()} hr=$avgHrForActivity")
+            if (activityClass != ActivityClass.REST) {
+                dynIsfResult.variableSensitivity = dynIsfResult.variableSensitivity?.times(activityClass.isfMultiplier)
+            }
         }
 
         // Apply activity target BG offset only when no active TempTarget (TempTarget has priority)
-        if (activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
+        if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
             targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
@@ -843,6 +848,16 @@ open class OpenAPSSMBPlugin @Inject constructor(
                     DoubleKey.ApsDynamicCrAdjustmentFactor,
                     DoubleKey.ApsDynamicCrWeightPercentage,
                     IntKey.ApsDynamicCrFormula
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "activity_monitor",
+                titleResId = R.string.pref_title_aps_activity_detection,
+                items = listOf(
+                    BooleanKey.ApsActivityDetection,
+                    BooleanKey.ApsAutoIsfUseActivityClassifier,
+                    BooleanKey.ApsAutoIsfUseActivityTargetOffset,
+                    IntKey.ActivityRestingHr
                 )
             )
         ),
