@@ -4,6 +4,7 @@ import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
+import app.aaps.pump.apex.connectivity.commands.pump.BolusFlag
 import app.aaps.pump.apex.connectivity.commands.pump.Language
 import app.aaps.pump.apex.connectivity.commands.pump.ScreenBrightness
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
@@ -61,8 +62,8 @@ class UpdateSettingsV1(
             if (enableAutoSuspend) functionFlags = functionFlags or FunctionFlags.AutoSuspend.raw
             if (lockPump) functionFlags = functionFlags or FunctionFlags.LockPump.raw
 
-            if (enableAdvancedBolus) bolusFlags = bolusFlags or BolusFlags.AdvancedBolus.raw
-            if (enableGlucoseReminder) bolusFlags = bolusFlags or BolusFlags.BGReminder.raw
+            if (enableAdvancedBolus) bolusFlags = bolusFlags or BolusFlag.AdvancedBolus.raw
+            if (enableGlucoseReminder) bolusFlags = bolusFlags or BolusFlag.BGReminder.raw
 
             return byteArrayOf(
                 functionFlags.toByte(),
@@ -86,11 +87,6 @@ class UpdateSettingsV1(
         LockPump(1 shl 4),
         TDDLimit(1 shl 5),
         EnglishLanguage( 1 shl 6),
-    }
-
-    private enum class BolusFlags(val raw: Int) {
-        AdvancedBolus(1 shl 0),
-        BGReminder(1 shl 1),
     }
 
     override fun toString(): String = "UpdateSettingsV1(maxTDD = $maxTDD, maxBolus = $maxSingleBolus, maxBasal = $maxBasalRate, bolusSpeed = ${bolusSpeed.name}, ...)"

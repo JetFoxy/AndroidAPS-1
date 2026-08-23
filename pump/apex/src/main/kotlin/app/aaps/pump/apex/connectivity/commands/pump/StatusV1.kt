@@ -26,16 +26,12 @@ class StatusV1(
     val brightness get() = ScreenBrightness.entries.find { it.raw == command.objectData[5] }
 
     private val bolusFlags get() = command.objectData[6].toUByte().toInt()
-    private enum class BolusFlags(val raw: Int) {
-        AdvancedBolusEnabled(1 shl 1),
-        BGReminderEnabled(1 shl 2),
-    }
 
     /** Are dual and extended bolus types enabled? */
-    val advancedBolusEnabled get() = (bolusFlags and BolusFlags.AdvancedBolusEnabled.raw) == 1
+    val advancedBolusEnabled get() = (bolusFlags and BolusFlag.AdvancedBolus.raw) != 0
 
     /** Is BG reminder alarm enabled? */
-    val bgReminderEnabled get() = (bolusFlags and BolusFlags.BGReminderEnabled.raw) == 1
+    val bgReminderEnabled get() = (bolusFlags and BolusFlag.BGReminder.raw) != 0
 
     /** Keys lock enabled? */
     val keyboardLockEnabled get() = command.objectData[7].toBoolean()
@@ -187,7 +183,9 @@ class StatusV1(
             this.maxTDD,
             maxBasalRate,
             maxSingleBolus,
-            this.bgReminderEnabled,
+            // A DIY loop doesn't need the pump's own glucose-check reminder — always write it off
+            // rather than echoing back the pump's current value, same as enableAdvancedBolus above.
+            false,
             this.autoSuspendEnabled,
             this.isLocked,
         )

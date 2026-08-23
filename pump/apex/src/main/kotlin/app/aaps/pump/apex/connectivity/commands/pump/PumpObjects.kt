@@ -78,6 +78,13 @@ enum class BolusDeliverySpeed(val raw: Byte) {
     Low(1),
 }
 
+// Bits of the bolusFlags byte — shared by StatusV1 (read) and UpdateSettingsV1 (write), which
+// used to each define their own copy with different bit positions and silently disagreed.
+enum class BolusFlag(val raw: Int) {
+    AdvancedBolus(1 shl 0),
+    BGReminder(1 shl 1),
+}
+
 enum class Alarm(val raw: Int) {
     Unknown(0xBADC0DE),
     NoError(0x100),
