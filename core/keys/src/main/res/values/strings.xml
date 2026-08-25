@@ -80,6 +80,8 @@
     <string name="pref_summary_aps_smb_on_even_target">Alternative activation of SMB always based on target glucose value.</string>
     <string name="pref_title_always_promote_advanced_filtering">Always promote advanced filtering</string>
     <string name="pref_summary_always_promote_advanced_filtering">[DANGEROUS] Disable CGM whitelist, allows SMBs being always enabled on all CGMs</string>
+    <string name="pref_title_detect_flat_bg_all_sources">Detect stuck CGM readings on all sources</string>
+    <string name="pref_summary_detect_flat_bg_all_sources">Treat unchanged glucose values (less than 2 mg/dl spread over 45 minutes) as invalid data regardless of CGM type. Without this, the check only runs on Libre 1 sources. Enable if your CGM can keep broadcasting the last value after the sensor expires.</string>
 
     <!-- Maintenance preferences -->
     <string name="pref_title_maintenance_enable_fabric">Enable Fabric crash reporting</string>

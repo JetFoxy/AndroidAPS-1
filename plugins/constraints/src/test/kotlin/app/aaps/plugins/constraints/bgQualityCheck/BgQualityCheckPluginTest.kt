@@ -11,6 +11,8 @@ import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.fromGv
 import app.aaps.shared.tests.TestBase
@@ -30,6 +32,7 @@ class BgQualityCheckPluginTest : TestBase() {
     @Mock lateinit var fabricPrivacy: FabricPrivacy
     @Mock lateinit var dateUtil: DateUtil
     @Mock lateinit var autosensDataStore: AutosensDataStore
+    @Mock lateinit var preferences: Preferences
 
     private lateinit var plugin: BgQualityCheckPlugin
 
@@ -39,11 +42,12 @@ class BgQualityCheckPluginTest : TestBase() {
     @BeforeEach
     fun mock() {
         plugin =
-            BgQualityCheckPlugin(aapsLogger, rh, rxBus, iobCobCalculator, aapsSchedulers, fabricPrivacy, dateUtil)
+            BgQualityCheckPlugin(aapsLogger, rh, rxBus, iobCobCalculator, aapsSchedulers, fabricPrivacy, dateUtil, preferences)
         whenever(iobCobCalculator.ads).thenReturn(autosensDataStore)
         whenever(rh.gs(anyInt())).thenReturn("")
         whenever(rh.gs(anyInt(), any(), any())).thenReturn("")
         whenever(dateUtil.now()).thenReturn(now)
+        whenever(preferences.get(BooleanKey.DetectFlatBgOnAllSources)).thenReturn(false)
     }
 
     @Test
@@ -536,6 +540,52 @@ class BgQualityCheckPluginTest : TestBase() {
         )
         plugin.processBgData() // must be at least 45 min old
         assertThat(plugin.state).isNotEqualTo(BgQualityCheck.State.FLAT)
+    }
+
+    @Test
+    fun `flat non-Libre1 data is detected as FLAT only when DetectFlatBgOnAllSources is enabled`() {
+        val flatDexcomData = (0..9).map { i ->
+            GV(
+                raw = 0.0,
+                noise = 0.0,
+                value = 100.0,
+                timestamp = now + T.mins(-5L * i).msecs(),
+                sourceSensor = SourceSensor.DEXCOM_G6_NATIVE,
+                trendArrow = TrendArrow.FLAT
+            )
+        }
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(flatDexcomData)
+        whenever(autosensDataStore.lastBg()).thenReturn(InMemoryGlucoseValue.fromGv(flatDexcomData[0]))
+        whenever(autosensDataStore.lastUsed5minCalculation).thenReturn(true)
+
+        whenever(preferences.get(BooleanKey.DetectFlatBgOnAllSources)).thenReturn(false)
+        plugin.processBgData()
+        assertThat(plugin.state).isNotEqualTo(BgQualityCheck.State.FLAT)
+
+        whenever(preferences.get(BooleanKey.DetectFlatBgOnAllSources)).thenReturn(true)
+        plugin.processBgData()
+        assertThat(plugin.state).isEqualTo(BgQualityCheck.State.FLAT)
+    }
+
+    @Test
+    fun `moving non-Libre1 data is not FLAT even with DetectFlatBgOnAllSources enabled`() {
+        val movingDexcomData = (0..9).map { i ->
+            GV(
+                raw = 0.0,
+                noise = 0.0,
+                value = 100.0 + i,
+                timestamp = now + T.mins(-5L * i).msecs(),
+                sourceSensor = SourceSensor.DEXCOM_G6_NATIVE,
+                trendArrow = TrendArrow.FLAT
+            )
+        }
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(movingDexcomData)
+        whenever(autosensDataStore.lastBg()).thenReturn(InMemoryGlucoseValue.fromGv(movingDexcomData[0]))
+        whenever(autosensDataStore.lastUsed5minCalculation).thenReturn(true)
+        whenever(preferences.get(BooleanKey.DetectFlatBgOnAllSources)).thenReturn(true)
+
+        plugin.processBgData()
+        assertThat(plugin.state).isEqualTo(BgQualityCheck.State.FIVE_MIN_DATA)
     }
 
     @Test

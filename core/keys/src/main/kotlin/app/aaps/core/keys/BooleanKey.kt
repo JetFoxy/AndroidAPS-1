@@ -240,4 +240,9 @@ enum class BooleanKey(
         R.string.pref_title_always_promote_advanced_filtering, R.string.pref_summary_always_promote_advanced_filtering
     ),
 
+    DetectFlatBgOnAllSources(
+        "detect_flat_bg_all_sources", false,
+        R.string.pref_title_detect_flat_bg_all_sources, R.string.pref_summary_detect_flat_bg_all_sources
+    ),
+
 }

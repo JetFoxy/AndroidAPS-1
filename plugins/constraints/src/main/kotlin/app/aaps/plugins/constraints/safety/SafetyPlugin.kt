@@ -190,7 +190,8 @@ class SafetyPlugin @Inject constructor(
             ),
             DoubleKey.SafetyMaxBolus,
             IntKey.SafetyMaxCarbs,
-            BooleanKey.AlwaysPromoteAdvancedFiltering
+            BooleanKey.AlwaysPromoteAdvancedFiltering,
+            BooleanKey.DetectFlatBgOnAllSources
         ),
         icon = pluginDescription.icon
     )
