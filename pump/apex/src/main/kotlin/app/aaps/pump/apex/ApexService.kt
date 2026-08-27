@@ -35,8 +35,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.aaps.core.utils.notifyAll
 import app.aaps.core.utils.toHex
-import app.aaps.core.utils.waitMillis
 import app.aaps.pump.apex.connectivity.ApexBluetooth
+import app.aaps.pump.apex.connectivity.ApexCommandActor
 import app.aaps.pump.apex.connectivity.FirmwareVersion
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
@@ -84,6 +84,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.joda.time.DateTime
 import java.util.concurrent.Executors
 import javax.inject.Inject
@@ -131,56 +132,23 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         val LAST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_12
     }
 
-    private data class InCommandResponse(
-        var response: CommandResponse? = null,
-        var waiting: Boolean = false,
-    ) {
-        fun clear() {
-            response = null
-            waiting = true
-        }
-    }
-
-    private data class InGetValueResult(
-        var isSingleObject: Boolean = false,
-        var targetObject: PumpObject? = null,
-        var waiting: Boolean = false,
-        var response: ArrayList<PumpObjectModel>? = null,
-    ) {
-        fun add(data: PumpObjectModel) {
-            if (response == null) response = arrayListOf()
-            response!!.add(data)
-        }
-
-        fun clear() {
-            response = null
-            targetObject = null
-            isSingleObject = false
-            waiting = true
-        }
-    }
-
-    // Plain monitor: every use goes through synchronized(). It was a kotlinx Mutex, but lock()/
-    // withLock() were never called on it — a coroutines Mutex used purely as a JVM monitor.
-    private val commandLock = Any()
     private val disposable = CompositeDisposable()
 
-    // Dedicated pool, deliberately NOT Dispatchers.IO. This scope runs blocking pump I/O:
-    // a single getValue() can park its thread for ~110s worst case (30s response wait +
-    // 50s ensureConnected + 30s retry). On the app-wide IO dispatcher those blockers compete
-    // with every other AAPS module (Nightscout sync alone has 30+ call sites), and the one
-    // coroutine that must always get a thread is runGetThread()'s finisher — it fires the
-    // notifyAll() that completes EVERY chunked read (bolus history, TDDs, alarms, basal
-    // profiles, Fill). Starve it and a normal read turns into a 30s timeout and a forced
-    // reconnect. A cached pool reproduces the pre-coroutine Thread{}.start() semantics
-    // exactly, which is what Phase 1 is supposed to preserve.
+    // Dedicated pool, deliberately NOT Dispatchers.IO. This scope runs blocking pump I/O and hosts
+    // the command actor's two loops: a single getValue() can park its thread for ~110s worst case
+    // (30s response wait + 50s ensureConnected + 30s retry). On the app-wide IO dispatcher those
+    // blockers would compete with every other AAPS module (Nightscout sync alone has 30+ call
+    // sites). A dedicated cached pool reproduces the pre-coroutine Thread{}.start() semantics.
     private val apexDispatcher = Executors.newCachedThreadPool { r -> Thread(r, "ApexService-worker") }.asCoroutineDispatcher()
     private val serviceScope = CoroutineScope(SupervisorJob() + apexDispatcher)
 
-    private val getValueResult = InGetValueResult()
-    private val commandResponse = InCommandResponse()
+    // Phase 2: the single owner of pump command traffic (replaces commandLock + the getValueResult/
+    // commandResponse holders + wait/notifyAll + runGetThread). Built in onCreate() once the @Inject
+    // fields it needs are populated. Retry-after-reconnect stays in getValue()/executeWithResponse()
+    // (see retryReconnectInFlight), NOT in the actor — the actor's single consumer must stay free to
+    // service onConnect()'s own handshake reads while a reconnect is in progress.
+    private lateinit var commandActor: ApexCommandActor
 
-    private var getValueLastTaskTimestamp: Long = 0
     private var unreachableWatchdogJob: Job? = null
     private var heartbeatJob: Job? = null
     private val timerLock = Any()
@@ -191,7 +159,10 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Volatile private var cancelRequested = false
 
     @Volatile private var manualDisconnect = false
-    @Volatile private var doNotReconnect = false
+    // Set while getValue()/executeWithResponse() runs its own reconnect-and-retry. Read by
+    // onConnect() (skip the handshake re-sync) and spawnLoop() (suppress a competing reconnect).
+    // Was `doNotReconnect` before the Phase 2 actor cutover.
+    @Volatile private var retryReconnectInFlight = false
     @Volatile private var connectionFinished = false
     @Volatile private var stopConnectionRequested = false
 
@@ -229,7 +200,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
      */
     private val traceState: String
         get() = "ble=${apexBluetooth.status.name}" +
-            " mDis=${manualDisconnect.i} noRec=${doNotReconnect.i} conFin=${connectionFinished.i}" +
+            " mDis=${manualDisconnect.i} noRec=${retryReconnectInFlight.i} conFin=${connectionFinished.i}" +
             " stopReq=${stopConnectionRequested.i} loop=${isDisconnectLoopRunning.i}" +
             " bolus=${pump.inProgressBolus?.let { if (it.lockHistory) "locking" else "open" } ?: "-"}" +
             " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}"
@@ -243,127 +214,68 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             lastConnectedFlow.value
         } else System.currentTimeMillis()
 
-    private fun intGetValue(value: GetValue.Value): List<PumpObjectModel>? = synchronized(getValueResult) {
-        if (connectionStatus != ApexBluetooth.Status.CONNECTED) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Get ${value.name} | Error - pump is disconnected")
-            return null
-        }
-
-        getValueResult.clear()
-        getValueResult.targetObject = when (value) {
-            GetValue.Value.StatusV1 -> PumpObject.StatusV1
-            GetValue.Value.StatusV2 -> PumpObject.StatusV2
-            GetValue.Value.TDDs -> PumpObject.TDDEntry
-            GetValue.Value.Alarms -> PumpObject.AlarmEntry
-            GetValue.Value.BasalProfiles -> PumpObject.BasalProfile
-            GetValue.Value.Version -> PumpObject.FirmwareEntry
-            GetValue.Value.BolusHistory, GetValue.Value.LatestBoluses -> PumpObject.BolusEntry
-            GetValue.Value.Fill -> PumpObject.FillEntry
-            GetValue.Value.LatestTemporaryBasals -> return null
-            GetValue.Value.WizardStatus -> return null
-        }
-        getValueResult.isSingleObject = when (value) {
-            GetValue.Value.StatusV1, GetValue.Value.StatusV2, GetValue.Value.Version -> true
-            else -> false
-        }
-
-        status.addAction(
-            ApexDriverStatus.Action.FallbackGettingValue,
-            rh.gs(R.string.action_fallback_getting_obj, value.name)
-        )
-
-        apexBluetooth.send(GetValue(apexDeviceInfo, value))
-        try {
-            aapsLogger.debug(LTag.PUMPCOMM, "Get ${value.name} | Waiting for response")
-            getValueResult.waitMillis(if (getValueResult.isSingleObject) SINGLE_VALUE_RESPONSE_TIMEOUT else COMPLEX_VALUE_RESPONSE_TIMEOUT)
-        } catch (_: InterruptedException) {
-            aapsLogger.error(LTag.PUMPCOMM, "Get ${value.name} | Timed out")
-            getValueResult.waiting = false
-            isGetThreadRunning = false
-            status.removeAction(ApexDriverStatus.Action.FallbackGettingValue)
-            return null
-        }
-
-        if (getValueResult.response == null) {
-            aapsLogger.error(LTag.PUMPCOMM, "Get ${value.name} | Timed out")
-            getValueResult.waiting = false
-            isGetThreadRunning = false
-            status.removeAction(ApexDriverStatus.Action.FallbackGettingValue)
-            return null
-        }
-
-        aapsLogger.debug(LTag.PUMPCOMM, "Get ${value.name} | Completed")
-        status.removeAction(ApexDriverStatus.Action.FallbackGettingValue)
-        getValueResult.response
-    }
-
-    private fun intExecuteWithResponse(command: DeviceCommand): CommandResponse? = synchronized(commandResponse) {
-        if (connectionStatus != ApexBluetooth.Status.CONNECTED) {
-            aapsLogger.debug(LTag.PUMPCOMM, "$command | Error - pump is disconnected")
-            return null
-        }
-
-        status.addAction(
-            ApexDriverStatus.Action.FallbackExecutingCommand,
-            rh.gs(R.string.action_fallback_executing_obj, command.toString())
-        )
-
-        commandResponse.clear()
-        apexBluetooth.send(command)
-        try {
-            aapsLogger.debug(LTag.PUMPCOMM, "$command | Waiting for response")
-            commandResponse.waitMillis(COMMAND_RESPONSE_TIMEOUT)
-        } catch (_: InterruptedException) {
-            aapsLogger.error(LTag.PUMPCOMM, "$command | Timed out")
-            commandResponse.waiting = false
-            status.removeAction(ApexDriverStatus.Action.FallbackExecutingCommand)
-            return null
-        }
-
-        if (commandResponse.response == null) {
-            aapsLogger.error(LTag.PUMPCOMM, "$command | Timed out")
-            commandResponse.waiting = false
-            status.removeAction(ApexDriverStatus.Action.FallbackExecutingCommand)
-            return null
-        }
-
-        aapsLogger.debug(LTag.PUMPCOMM, "$command | Completed")
-        status.removeAction(ApexDriverStatus.Action.FallbackExecutingCommand)
-        commandResponse.response
-    }
-
     private val cannotBeReconnected: Boolean
         get() =
             apexBluetooth.status != ApexBluetooth.Status.CONNECTED || // if pump was disconnected
-            doNotReconnect || // if some command has already requested reconnect
+            retryReconnectInFlight || // if some command has already requested reconnect
             !connectionFinished || // if driver is initializing
             pump.inProgressBolus?.lockHistory == true // if driver is listening to bolus progress
 
+    // Retry-after-reconnect orchestration. Deliberately NOT inside the actor: ensureConnected()
+    // must run on THIS caller thread (not the actor's single consumer), so onConnect()'s own
+    // handshake reads — which now also go through the actor — can be serviced while we wait for the
+    // reconnect. retryReconnectInFlight makes onConnect() skip its getStatus/getBoluses re-sync and
+    // stops spawnLoop() launching a competing reconnect, exactly as doNotReconnect did before.
     private fun getValueInternal(value: GetValue.Value, noOptimizations: Boolean = false): List<PumpObjectModel>? {
-        synchronized(commandLock) {
-            val firstTry = intGetValue(value)
-            if (firstTry != null || noOptimizations || cannotBeReconnected) return@getValueInternal firstTry
-            trace("retry.reconnect.begin", "op=getValue ${value.name}")
-            doNotReconnect = true
-            status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
-            disconnect(true)
-        }
+        val firstTry = fetchViaActor(value)
+        if (firstTry != null || noOptimizations || cannotBeReconnected) return firstTry
+        trace("retry.reconnect.begin", "op=getValue ${value.name}")
+        retryReconnectInFlight = true
+        status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
+        disconnect(true)
 
         if (!ensureConnected()) {
             trace("retry.reconnect.timeout", "op=getValue ${value.name}")
             aapsLogger.error(LTag.PUMPCOMM, "Get ${value.name} | Timed out waiting for reconnection")
             status.removeAction(ApexDriverStatus.Action.Reconnecting)
-            synchronized(commandLock) { doNotReconnect = false }
+            retryReconnectInFlight = false
             return null
         }
 
         status.removeAction(ApexDriverStatus.Action.Reconnecting)
-        synchronized(commandLock) {
-            doNotReconnect = false
-            val final = intGetValue(value)
-            return@getValueInternal final
+        retryReconnectInFlight = false
+        return fetchViaActor(value)
+    }
+
+    private fun fetchViaActor(value: GetValue.Value): List<PumpObjectModel>? {
+        status.addAction(ApexDriverStatus.Action.FallbackGettingValue, rh.gs(R.string.action_fallback_getting_obj, value.name))
+        try {
+            aapsLogger.debug(LTag.PUMPCOMM, "Get ${value.name} | Waiting for response")
+            val result = awaitActor { commandActor.fetch(value) }
+            aapsLogger.debug(LTag.PUMPCOMM, "Get ${value.name} | ${if (result == null) "Timed out" else "Completed"}")
+            return result
+        } finally {
+            status.removeAction(ApexDriverStatus.Action.FallbackGettingValue)
         }
     }
+
+    /**
+     * Bridges the synchronous public API onto the actor's suspend one.
+     *
+     * Runs in [serviceScope]'s context deliberately, NOT a bare `runBlocking {}`: a bare one is its
+     * own root job, so `onDestroy()`'s `serviceScope.cancel()` would kill the actor coroutine that
+     * owns this request's timeout while leaving the caller thread blocked on a reply that can now
+     * never arrive — a permanently stuck CommandQueue thread. As a child of [serviceScope] the
+     * cancellation reaches us instead, and callers get the same null they get from any other
+     * failure rather than an exception thrown out of a plain (non-coroutine) method.
+     */
+    private fun <T> awaitActor(block: suspend () -> T): T? =
+        try {
+            runBlocking(serviceScope.coroutineContext) { block() }
+        } catch (_: CancellationException) {
+            aapsLogger.debug(LTag.PUMPCOMM, "Actor request cancelled (service shutting down)")
+            null
+        }
 
     fun getValue(value: GetValue.Value, noOptimizations: Boolean = false): List<PumpObjectModel>? {
         freshness.onAttempt(value)
@@ -378,28 +290,35 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     }
 
     private fun executeWithResponse(command: DeviceCommand, noOptimizations: Boolean = false): CommandResponse? {
-        synchronized(commandLock) {
-            val firstTry = intExecuteWithResponse(command)
-            if (firstTry != null || noOptimizations || cannotBeReconnected) return@executeWithResponse firstTry
-            trace("retry.reconnect.begin", "op=$command")
-            doNotReconnect = true
-            status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
-            disconnect(true)
-        }
+        val firstTry = executeViaActor(command)
+        if (firstTry != null || noOptimizations || cannotBeReconnected) return firstTry
+        trace("retry.reconnect.begin", "op=$command")
+        retryReconnectInFlight = true
+        status.addAction(ApexDriverStatus.Action.Reconnecting, R.string.action_reconnecting)
+        disconnect(true)
 
         if (!ensureConnected()) {
             trace("retry.reconnect.timeout", "op=$command")
             aapsLogger.error(LTag.PUMPCOMM, "$command | Timed out waiting for reconnection")
             status.removeAction(ApexDriverStatus.Action.Reconnecting)
-            synchronized(commandLock) { doNotReconnect = false }
+            retryReconnectInFlight = false
             return null
         }
 
         status.removeAction(ApexDriverStatus.Action.Reconnecting)
-        synchronized(commandLock) {
-            doNotReconnect = false
-            val final = intExecuteWithResponse(command)
-            return@executeWithResponse final
+        retryReconnectInFlight = false
+        return executeViaActor(command)
+    }
+
+    private fun executeViaActor(command: DeviceCommand): CommandResponse? {
+        status.addAction(ApexDriverStatus.Action.FallbackExecutingCommand, rh.gs(R.string.action_fallback_executing_obj, command.toString()))
+        try {
+            aapsLogger.debug(LTag.PUMPCOMM, "$command | Waiting for response")
+            val result = awaitActor { commandActor.execute(command) }
+            aapsLogger.debug(LTag.PUMPCOMM, "$command | ${if (result == null) "Timed out" else "Completed"}")
+            return result
+        } finally {
+            status.removeAction(ApexDriverStatus.Action.FallbackExecutingCommand)
         }
     }
 
@@ -417,6 +336,22 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         super.onCreate()
         aapsLogger.debug(LTag.PUMP, "Service created")
         apexBluetooth.setCallback(this)
+
+        // Build the command actor now that @Inject fields are populated, and start its two loops
+        // (request consumer + inbound dispatcher). It consumes ApexBluetooth.incoming, so from here
+        // on the callback's onPumpCommand() is a no-op — see onPumpCommand() below.
+        commandActor = ApexCommandActor(
+            io = apexBluetooth,
+            scope = serviceScope,
+            buildGetValue = { value -> GetValue(apexDeviceInfo, value) },
+            parseObject = ::parseInboundFrame,
+            isEmptyResult = ::isEmptyBolusHistoryMarker,
+            onUnsolicited = { obj -> serviceScope.launch { processObject(obj) } },
+            onBolusProgress = ::onBolusProgress,
+            onBolusCompleted = ::onBolusCompleted,
+            isLinkUp = { connectionStatus == ApexBluetooth.Status.CONNECTED },
+        )
+        commandActor.start()
 
         // Initialize preference polling baseline (EventPreferenceChange not available in 4.0).
         lastKnownSerial = preferences.get(ApexStringKey.SerialNumber)
@@ -454,6 +389,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     override fun onDestroy() {
         aapsLogger.debug(LTag.PUMP, "Service destroyed")
         disposable.clear()
+        commandActor.stop()
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
         disconnect()
@@ -1204,34 +1140,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
     }
 
-    private fun onCommandResponse(response: CommandResponse) {
-        aapsLogger.debug(LTag.PUMPCOMM, "got command response - ${response.code.name} / ${response.dose}")
-        if (response.code == CommandResponse.Code.Unknown) {
-            // The native app has seven response codes; we know byte values for five. The missing
-            // `declined` (enum sO, doc/APEX_NATIVE_APP_ENUMS.md) would arrive here indistinguishable
-            // from corruption. Record the raw byte so field logs can identify it.
-            apexTrace.unknownProtocolValue(
-                what = "CommandResponse.Code",
-                raw = "0x${(response.command.objectData[0].toInt() and 0xFF).toString(16)}",
-                context = "payload=${response.command.objectData.toHex()}"
-            )
-        }
-        when (response.code) {
-            CommandResponse.Code.Accepted, CommandResponse.Code.Invalid -> {
-                if (!commandResponse.waiting) return
-                commandResponse.response = response
-                commandResponse.waiting = false
-                synchronized(commandResponse) {
-                    commandResponse.notifyAll()
-                }
-            }
-            CommandResponse.Code.StandardBolusProgress -> onBolusProgress(response.dose * 0.025)
-            CommandResponse.Code.ExtendedBolusProgress -> return
-            CommandResponse.Code.Completed             -> onBolusCompleted(response.dose * 0.025)
-            else                                       -> return
-        }
-    }
-
     private fun onAlarmsChanged(update: ApexPump.StatusUpdate) {
         val prev = update.previous?.alarms
         // Alarm was dismissed
@@ -1891,7 +1799,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }
 
             // Do a fast reconnect on failed commands
-            if (!doNotReconnect || pump.inProgressBolus != null) {
+            if (!retryReconnectInFlight || pump.inProgressBolus != null) {
                 if (!getStatus("BLE-onConnect")) {
                     aapsLogger.error(LTag.PUMPCOMM, "GetStatus failed for pump ${apexDeviceInfo.serialNumber}")
                     trace("handshake.fail", "step=getStatus")
@@ -1903,7 +1811,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     trace("handshake.fail", "step=getBoluses")
                     return disconnectAfterHandshakeFailure("getBoluses")
                 }
-            } else trace("handshake.skipSync", "doNotReconnect fast path")
+            } else trace("handshake.skipSync", "retryReconnectInFlight fast path")
 
             if (pump.firmwareVersion?.atleastProto(ProtocolVersion.PROTO_4_10) == true) {
                 if (!requestHeartbeat("BLE-onConnect")) {
@@ -1925,7 +1833,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
             pump.isInitialized = true
             connectionFinished = true
-            doNotReconnect = false
+            retryReconnectInFlight = false
             consecutiveHeartbeatTimeouts = 0
             apexBluetooth.markConnectSuccess()
             trace("handshake.ready", "fw=${pump.firmwareVersion}")
@@ -1997,7 +1905,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                             delay(backoff)
                         }
                         aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
-                        if (!doNotReconnect) startConnection()
+                        if (!retryReconnectInFlight) startConnection()
                     }
                     delay(100)
                 }
@@ -2029,16 +1937,9 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         pendingBasalPatternIndex = -1
         connectionFinished = false
 
-        isGetThreadRunning = false
-        synchronized(getValueResult) {
-            getValueResult.waiting = false
-            getValueResult.notifyAll()
-        }
-        synchronized(commandResponse) {
-            commandResponse.waiting = false
-            commandResponse.notifyAll()
-        }
-
+        // No waiter wake-up here any more: the actor watches ApexBluetooth.connected itself and
+        // fails whatever is in flight on a drop (see ApexCommandActor.watchDisconnect), which is
+        // what the getValueResult/commandResponse notifyAll pair used to do from this method.
 
         lastConnectedFlow.value = System.currentTimeMillis()
 
@@ -2074,18 +1975,43 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         )
     }
 
-    private var isGetThreadRunning = false
-    override fun onPumpCommand(command: PumpCommand) {
+    /**
+     * Inbound frames now reach the driver through [ApexCommandActor], which collects
+     * `ApexBluetooth.incoming` directly. This callback stays only because
+     * [app.aaps.pump.apex.interfaces.ApexBluetoothCallback] declares it; ApexBluetooth still feeds
+     * both paths, so making this a no-op is what stops every frame being handled twice.
+     */
+    override fun onPumpCommand(command: PumpCommand) = Unit
+
+    /**
+     * Parses one inbound frame into its [PumpObject] type and model, or null if it should be
+     * dropped (unknown/invalid/empty-slot). Used by the actor for both response matching and
+     * unsolicited dispatch — this is the parsing half of the old onPumpCommand().
+     */
+    private fun parseInboundFrame(command: PumpCommand): Pair<PumpObject, PumpObjectModel>? {
         if (command.id == null) {
             aapsLogger.error(LTag.PUMPCOMM, "Invalid command with crc ${command.checksum}")
-            return
+            return null
         }
 
         val type = PumpObject.findObject(command.id!!, command.objectData, aapsLogger)
         aapsLogger.debug(LTag.PUMPCOMM, "from PUMP: ${command.id!!.name}, ${type?.name}")
+        if (type == null) return null
 
-        if (type == null) return
-        if (type == PumpObject.CommandResponse) return onCommandResponse(CommandResponse(command))
+        if (type == PumpObject.CommandResponse) {
+            val response = CommandResponse(command)
+            if (response.code == CommandResponse.Code.Unknown) {
+                // The native app has seven response codes; we know byte values for five. The missing
+                // `declined` (enum sO, doc/APEX_NATIVE_APP_ENUMS.md) would arrive here indistinguishable
+                // from corruption. Record the raw byte so field logs can identify it.
+                apexTrace.unknownProtocolValue(
+                    what = "CommandResponse.Code",
+                    raw = "0x${(response.command.objectData[0].toInt() and 0xFF).toString(16)}",
+                    context = "payload=${response.command.objectData.toHex()}"
+                )
+            }
+            return type to response
+        }
 
         val obj = when (type) {
             PumpObject.Heartbeat       -> Heartbeat()
@@ -2096,23 +2022,15 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             PumpObject.TDDEntry        -> TDDEntry(command, apexDeviceInfo)
             PumpObject.BolusEntry      -> BolusEntry(command, apexDeviceInfo)
             PumpObject.FirmwareEntry   -> Version(command)
-            PumpObject.FillEntry      -> FillEntry(command, apexDeviceInfo)
-            else                       -> return
+            PumpObject.FillEntry       -> FillEntry(command, apexDeviceInfo)
+            else                       -> return null
         }
-        // Pump sends a short packet (objectData[2..3] = 0xFF) when bolus history is empty.
-        // validate() would crash accessing objectData beyond its size, so intercept here.
-        if (type == PumpObject.BolusEntry &&
-            command.objectData.size >= 4 &&
-            command.objectData[2].toInt() and 0xFF == 0xFF &&
-            command.objectData[3].toInt() and 0xFF == 0xFF) {
-            notifyAboutResponse(command, obj, type)  // notifyAboutResponse has the 0xFF check → signals empty list
-            return
-        }
+
         val validationMsg = obj.validate()
         if (validationMsg != null) {
             if (validationMsg == "empty_slot") {
                 aapsLogger.debug(LTag.PUMPCOMM, "Skipping empty ring buffer slot ($type)")
-                return
+                return null
             }
             aapsLogger.error(LTag.PUMPCOMM, "Got invalid (reason: $validationMsg) object of type $type - ${command.objectData.toHex()}")
             if (config.isEngineeringMode()) {
@@ -2122,11 +2040,24 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     level = NotificationLevel.URGENT
                 )
             }
-            return
+            return null
         }
+        return type to obj
+    }
 
-        notifyAboutResponse(command, obj, type)
-        serviceScope.launch { processObject(obj) }
+    /**
+     * The pump answers an empty bolus history with a short fake BolusEntry (objectData[2..3] =
+     * 0xFF) rather than sending nothing. It completes a pending read with an EMPTY LIST, not a
+     * timeout — and must be detected before [parseInboundFrame], whose validate() would read past
+     * the short packet's end.
+     */
+    private fun isEmptyBolusHistoryMarker(command: PumpCommand): Boolean {
+        val id = command.id ?: return false
+        val type = PumpObject.findObject(id, command.objectData, aapsLogger) ?: return false
+        return type == PumpObject.BolusEntry &&
+            command.objectData.size >= 4 &&
+            command.objectData[2].toInt() and 0xFF == 0xFF &&
+            command.objectData[3].toInt() and 0xFF == 0xFF
     }
 
     private fun processObject(obj: PumpObjectModel) {
@@ -2141,104 +2072,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         }
     }
 
-    @Synchronized
-    private fun notifyAboutResponse(command: PumpCommand, obj: PumpObjectModel, type: PumpObject) {
-        if (!getValueResult.waiting) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Got pump command but not waiting for it")
-            return
-        }
-        if (type != getValueResult.targetObject) {
-            if (type == PumpObject.BolusEntry) {
-                // Pump streams bolus history in batches with multi-second gaps between them.
-                // A stale BolusEntry arriving while we wait for something else is normal —
-                // discard it and keep waiting rather than cancelling the current request.
-                aapsLogger.debug(LTag.PUMPCOMM, "Got stale BolusEntry while waiting for ${getValueResult.targetObject?.name} - discarding")
-                return
-            }
-            if (type == PumpObject.Heartbeat) {
-                // Heartbeat is a normal unsolicited pump interrupt sent every HEARTBEAT_PERIOD_MINUTES.
-                // It must NOT cancel a pending status/bolus request — processObject() will call
-                // onHeartbeat() regardless, so just keep waiting for the expected response.
-                aapsLogger.debug(LTag.PUMPCOMM, "Got heartbeat while waiting for ${getValueResult.targetObject?.name} — keeping wait")
-                return
-            }
-            aapsLogger.debug(LTag.PUMPCOMM, "Got incorrect object type (${type.name} vs ${getValueResult.targetObject?.name})")
-            getValueResult.waiting = false
-            synchronized(getValueResult) {
-                getValueResult.notifyAll()
-            }
-            return
-        }
-
-        // Pump may send fake bolus entry if there are no boluses in history.
-        // We shouldn't handle it.
-        if (command.objectData[2].toUInt().toInt() == 0xFF && command.objectData[3].toUInt().toInt() == 0xFF) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Got fake bolus entry - skipping")
-            getValueResult.waiting = false
-            getValueResult.response = arrayListOf()
-            synchronized(getValueResult) {
-                getValueResult.notifyAll()
-            }
-            return
-        }
-
-        getValueResult.add(obj)
-        if (getValueResult.isSingleObject) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Got single value - everything is ready")
-            getValueResult.waiting = false
-            synchronized(getValueResult) {
-                getValueResult.notifyAll()
-            }
-        } else {
-            aapsLogger.debug(LTag.PUMPCOMM, "Updating last timestamp")
-            getValueLastTaskTimestamp = System.currentTimeMillis()
-            runGetThread()
-        }
-    }
-
-    @Synchronized
-    private fun runGetThread() {
-        if (isGetThreadRunning) return
-        isGetThreadRunning = true
-        aapsLogger.debug(LTag.PUMPCOMM, "Running GET thread")
-        serviceScope.launch {
-            try {
-                while (isGetThreadRunning) {
-                    val now = System.currentTimeMillis()
-                    if (now - getValueLastTaskTimestamp >= 500) {
-                        break
-                    } else {
-                        aapsLogger.debug(LTag.PUMPCOMM, "Response is not ready yet")
-                    }
-                    delay(100)
-                }
-                if (!isGetThreadRunning) {
-                    // Killed by onDisconnect() or by intGetValue()'s timeout path — both of
-                    // those already cleared `waiting` and issued their own notifyAll(), so
-                    // waking the waiter a second time here could complete an unrelated request.
-                    aapsLogger.debug(LTag.PUMPCOMM, "GET thread killed")
-                    return@launch
-                }
-                isGetThreadRunning = false
-
-                aapsLogger.debug(LTag.PUMPCOMM, "Chunked response has completed")
-                getValueResult.waiting = false
-                synchronized(getValueResult) {
-                    getValueResult.notifyAll()
-                }
-            } catch (e: CancellationException) {
-                // delay() is cancellable. Release the guard so a cancelled scope can't strand
-                // isGetThreadRunning=true, which would make every later chunked read (bolus
-                // history, TDDs, alarms, profiles, Fill) run without a finisher and time out.
-                // No notifyAll(): whoever cancelled the scope owns the shutdown.
-                isGetThreadRunning = false
-                throw e
-            }
-        }
-        // Give the worker a moment to pick the task up. launch() only *queues* the body — it
-        // does not run inline — so this is still load-bearing, exactly as it was with Thread.start().
-        SystemClock.sleep(50)
-    }
 
     //////// Binder
 

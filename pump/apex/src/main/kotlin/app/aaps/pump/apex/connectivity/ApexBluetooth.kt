@@ -65,7 +65,7 @@ class ApexBluetooth @Inject constructor(
     val apexDriverStatus: ApexDriverStatus,
     val notificationManager: NotificationManager,
     private val apexTrace: ApexTrace,
-) {
+) : ApexBluetoothIO {
     /** Phase 0 state snapshot for this layer — see [ApexTrace]. */
     private val traceState: String
         get() = "ble=${_status.name} gatt=${if (bluetoothGatt != null) "y" else "-"}" +
@@ -113,18 +113,19 @@ class ApexBluetooth @Inject constructor(
     private val readMutex = Any()
     private var lastCommand: PumpCommand? = null
 
-    // Phase 2 commit 2, the ApexBluetoothIO surface. Additive: fed alongside the existing
-    // callback?.onPumpCommand() / status paths, which stay authoritative until the actor cutover.
-    // Nothing in main consumes these yet.
+    // Phase 2 commit 2, the ApexBluetoothIO surface. As of the actor cutover this is the
+    // authoritative inbound/status path: the actor consumes `incoming`, and ApexService's callback
+    // no longer dispatches pump commands. onPumpData() still feeds both for now (the callback's
+    // onPumpCommand is a no-op after the cutover), which is harmless.
     //
     // UNLIMITED + trySend is mandatory, not a tuning choice: onPumpData() runs on the Bluetooth
     // stack's own callback thread inside synchronized(readMutex), so a suspending emit there would
     // park that thread under the monitor — a deadlock class this driver has never had (plan doc, A5).
     private val incomingChannel = Channel<PumpCommand>(Channel.UNLIMITED)
-    val incoming: Flow<PumpCommand> = incomingChannel.receiveAsFlow()
+    override val incoming: Flow<PumpCommand> = incomingChannel.receiveAsFlow()
 
     private val connectedState = MutableStateFlow(false)
-    val connected: Flow<Boolean> = connectedState.asStateFlow()
+    override val connected: Flow<Boolean> = connectedState.asStateFlow()
 
     // Single write point for the status, so connectedState can never drift out of sync with it —
     // there are 11 assignment sites and a per-site update would only need one of them missed.
@@ -193,7 +194,7 @@ class ApexBluetooth @Inject constructor(
 
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    fun send(command: DeviceCommand): Unit = runBlocking { connectionLock.withLock {
+    override suspend fun send(command: DeviceCommand) = connectionLock.withLock {
         if (checkBT())  {
             aapsLogger.error(LTag.PUMPBTCOMM, "Tried to invoke command but BT is not ready")
             return@withLock
@@ -211,12 +212,12 @@ class ApexBluetooth @Inject constructor(
             return@withLock
         }
 
-        // Stays SystemClock.sleep, not delay(), even though this is now inside a runBlocking:
-        // send() is still called synchronously from ApexService.intGetValue()/intExecuteWithResponse
-        // (both inside synchronized(commandLock)), so making it suspend for real would cascade up
-        // through getValue()/executeWithResponse() — Phase 2's actor commit, not this one (A4).
+        // Now a real delay() (Phase 2 actor cutover, A4 option 2): send() is suspend and the only
+        // caller is the actor's single consumer coroutine, so the write-pacing wait no longer
+        // blocks a synchronized ApexService thread. prevCommandMs stays owned here — tickDelay()
+        // also advances it from inbound data on the BLE callback thread.
         val delta = WRITE_DELAY_MS - SystemClock.uptimeMillis() + prevCommandMs
-        if (delta > 0) SystemClock.sleep(delta)
+        if (delta > 0) delay(delta)
         prevCommandMs = SystemClock.uptimeMillis()
 
         val data = command.serialize()
@@ -239,7 +240,7 @@ class ApexBluetooth @Inject constructor(
 
             start = end
         }
-    } }
+    }
 
     @SuppressLint("MissingPermission")
     fun connect(): Unit = runBlocking { connectionLock.withLock {

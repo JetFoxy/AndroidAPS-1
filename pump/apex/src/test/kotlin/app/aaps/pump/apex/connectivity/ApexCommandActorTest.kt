@@ -18,16 +18,20 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Drives the real [ApexCommandActor] against [FakeApexBluetoothIO], covering the six scenarios
+ * Drives the real [ApexCommandActor] against [FakeApexBluetoothIO], covering the scenarios
  * doc/APEX_CONCURRENCY_REWRITE_PLAN.md's Test strategy section requires before the actor may be
- * wired into the live bolus path, plus the priority-lane and stale-completion invariants that
- * only exist because of the actor.
+ * wired into the live bolus path, plus the priority-lane, empty-history and stale-completion
+ * invariants that only exist because of the actor.
+ *
+ * The actor is a pure serialiser: retry-after-reconnect lives in `ApexService`, so it is exercised
+ * there, not here.
  *
  * [FakeApexBluetoothIOTest] still covers the fake's own contract; this covers what consumes it.
  *
@@ -61,14 +65,14 @@ class ApexCommandActorTest : TestBase() {
     private class Harness(
         val io: FakeApexBluetoothIO = FakeApexBluetoothIO(),
         var linkUp: Boolean = true,
-        var retryAllowed: Boolean = false,
     ) {
         val unsolicited = mutableListOf<PumpObjectModel>()
-        var reconnectCalls = 0
-        var reconnectSucceeds = true
 
         /** What parseObject should return for each inbound frame, in call order. */
         val parseQueue = ArrayDeque<Pair<PumpObject, PumpObjectModel>?>()
+
+        /** Frames the actor should treat as the pump's empty-history marker. */
+        val emptyResultFrames = mutableSetOf<PumpCommand>()
     }
 
     // Runs on the test scope (not backgroundScope) so the scheduler helpers deterministically
@@ -78,12 +82,11 @@ class ApexCommandActorTest : TestBase() {
         scope = this,
         buildGetValue = { value -> GetValue(info, value) },
         parseObject = { if (h.parseQueue.isEmpty()) null else h.parseQueue.removeFirst() },
+        isEmptyResult = { it in h.emptyResultFrames },
         onUnsolicited = { h.unsolicited.add(it) },
         onBolusProgress = {},
         onBolusCompleted = {},
-        reconnectAndWait = { h.reconnectCalls++; h.reconnectSucceeds },
         isLinkUp = { h.linkUp },
-        canRetry = { h.retryAllowed },
     ).also { it.start() }
 
     private suspend fun TestScope.withActor(h: Harness, block: suspend (ApexCommandActor) -> Unit) {
@@ -183,6 +186,26 @@ class ApexCommandActorTest : TestBase() {
     }
 
     @Test
+    fun `empty history marker completes a chunked read as an empty list, not a timeout`() = runTest {
+        val h = Harness()
+        withActor(h) { actor ->
+            val result = async { actor.fetch(GetValue.Value.BolusHistory) }
+            runCurrent()
+
+            // The pump's "no entries" answer: a single frame flagged as the empty-history marker.
+            val marker = anyFrame()
+            h.emptyResultFrames.add(marker)
+            h.io.emitFromPump(marker)
+            runCurrent()
+
+            val list = result.await()
+            assertNotNull(list, "empty history must be a success, not a null timeout")
+            assertEquals(0, list?.size)
+            assertTrue(h.unsolicited.isEmpty(), "the empty marker must not be processed as a real bolus")
+        }
+    }
+
+    @Test
     fun `heartbeat mid-fetch fires its side effect without disturbing the read`() = runTest {
         val h = Harness()
         withActor(h) { actor ->
@@ -272,35 +295,37 @@ class ApexCommandActorTest : TestBase() {
     }
 
     @Test
-    fun `retry after reconnect is skipped while a priority request waits`() = runTest {
+    fun `link drop fails an in-flight command immediately, not after its timeout`() = runTest {
         val h = Harness()
-        h.retryAllowed = true
         withActor(h) { actor ->
-            val read = async { actor.fetch(GetValue.Value.TDDs) }
-            runCurrent()                       // read is now in flight
-            val cancel = async { actor.execute(CancelBolus(info), noOptimizations = true) }
-            runCurrent()                       // cancel is queued in the priority lane
-
-            advanceTimeBy(ApexCommandActor.COMPLEX_VALUE_RESPONSE_TIMEOUT * 3)
+            h.io.setConnected(true)
             runCurrent()
-            read.await(); cancel.await()
+            val result = async { actor.execute(Bolus(info, dose = 40)) }
+            runCurrent()
+            assertEquals(1, h.io.sentCommands.size)
 
-            assertEquals(0, h.reconnectCalls, "a queued priority request must suppress the slow retry dance")
+            // No virtual time passes here: if this only resolved via the 5s timeout, await() below
+            // would still be suspended and the test would hang rather than assert.
+            h.io.setConnected(false)
+            runCurrent()
+
+            assertNull(result.await())
         }
     }
 
     @Test
-    fun `retry after reconnect runs when nothing urgent is queued`() = runTest {
+    fun `link drop fails an in-flight chunked read immediately`() = runTest {
         val h = Harness()
-        h.retryAllowed = true
         withActor(h) { actor ->
-            val read = async { actor.fetch(GetValue.Value.TDDs) }
+            h.io.setConnected(true)
             runCurrent()
-            advanceTimeBy(ApexCommandActor.COMPLEX_VALUE_RESPONSE_TIMEOUT * 3)
+            val result = async { actor.fetch(GetValue.Value.TDDs) }
             runCurrent()
-            read.await()
 
-            assertEquals(1, h.reconnectCalls, "an idle queue should allow the retry-with-reconnect path")
+            h.io.setConnected(false)
+            runCurrent()
+
+            assertNull(result.await())
         }
     }
 }
