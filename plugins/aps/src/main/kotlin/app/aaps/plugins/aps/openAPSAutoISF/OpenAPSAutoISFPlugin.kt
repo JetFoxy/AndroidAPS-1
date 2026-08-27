@@ -239,6 +239,14 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     private fun getInsulinFactor(): Int = (120 - insulin.iCfg.peak).coerceAtLeast(1)
 
+    /**
+     * [Preferences.get] on a [UnitDoubleKey] returns the value in the CURRENT display units, so it has to be
+     * converted back to mg/dl before it reaches the algorithm. Reading it raw made a mmol/L user's 140 mg/dl
+     * setting arrive as 7, which pinned `sensitivityRatio` to autosensMax in the exercise/resistance branch.
+     */
+    internal fun getHalfBasalExerciseTargetMgdl(): Int =
+        profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt()
+
     override fun specialEnableCondition(): Boolean {
         return try {
             activePlugin.activePump.pumpDescription.isTempBasalCapable
@@ -359,7 +367,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             }
             autosensResult = autosensData.autosensResult
         } else autosensResult.sensResult = "autosens disabled"
-        val halfBasalExerciseTarget = preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget).toInt()
+        val halfBasalExerciseTarget = getHalfBasalExerciseTargetMgdl()
         val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, highTemptargetRaisesSensitivity, halfBasalExerciseTarget, isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
         val iobData = iobArray[0]
@@ -803,7 +811,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
         if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
             if (exerciseModeActive || resistanceModeActive) {
                 val resistanceMax = min(1.5, preferences.get(DoubleKey.AutosensMax))
-                val c = (profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt() - normalTarget).toDouble()
+                val c = (getHalfBasalExerciseTargetMgdl() - normalTarget).toDouble()
                 if (c * (c + target_bg - normalTarget) <= 0.0) {
                     sensitivityRatio = resistanceMax
                 } else {

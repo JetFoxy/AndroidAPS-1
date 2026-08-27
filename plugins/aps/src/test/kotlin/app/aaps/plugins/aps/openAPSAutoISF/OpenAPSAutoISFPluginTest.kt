@@ -58,6 +58,17 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         assertThat(openAPSAutoISFPlugin.specialShowInListCondition()).isTrue()
     }
 
+    @Test
+    fun halfBasalExerciseTargetIsConvertedToMgdl() {
+        // preferences.get(UnitDoubleKey) hands back display units. A raw read would yield 7 here, which drives
+        // sensitivityRatio to autosensMax in the exercise/resistance branch instead of the intended 140 mg/dl.
+        whenever(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).thenReturn(7.8) // mmol/L
+        assertThat(openAPSAutoISFPlugin.getHalfBasalExerciseTargetMgdl()).isEqualTo(140)
+
+        whenever(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).thenReturn(140.0) // mg/dl
+        assertThat(openAPSAutoISFPlugin.getHalfBasalExerciseTargetMgdl()).isEqualTo(140)
+    }
+
     @Suppress("KotlinConstantConditions")
     @Test
     fun withinISFLimitsTest() {
