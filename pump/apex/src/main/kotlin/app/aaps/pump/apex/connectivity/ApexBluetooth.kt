@@ -47,6 +47,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 class ApexBluetooth @Inject constructor(
@@ -131,9 +134,16 @@ class ApexBluetooth @Inject constructor(
     /** Timestamp of the last traffic in either direction; [send] paces writes off it. */
     private var prevCommandMs = SystemClock.uptimeMillis()
 
-    // Plain monitor: every use goes through synchronized(). It was a kotlinx Mutex, but lock()/
-    // withLock() were never called on it — a coroutines Mutex used purely as a JVM monitor.
-    private val connectionLock = Any()
+    // Phase 2 commit 1: real Mutex, actually withLock()ed everywhere (previously an Any() JVM
+    // monitor — see ponytail's history on this line). A Mutex is NOT reentrant like a JVM monitor
+    // was, so every acquisition site was audited for nested re-entry before this swap: none of the
+    // 8 sites call back into connectionLock while already holding it. Sites already running inside
+    // an ApexBluetooth coroutine (`scope.launch{}`) use plain withLock(); sites on a raw callback
+    // thread (GATT/scan callbacks) or a non-suspend caller (send/connect/disconnect, still called
+    // synchronously from ApexService — that cutover is Phase 2's actor commit, not this one) wrap
+    // withLock() in runBlocking{}, identical blocking-the-caller-thread behaviour to the old
+    // synchronized() block, just on the new lock type. See doc/APEX_CONCURRENCY_REWRITE_PLAN.md, A4.
+    private val connectionLock = Mutex()
     private var connectionId: Int = 0
 
     fun setCallback(callback: ApexBluetoothCallback) {
@@ -156,28 +166,28 @@ class ApexBluetooth @Inject constructor(
 
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    fun send(command: DeviceCommand) = synchronized(connectionLock) {
+    fun send(command: DeviceCommand): Unit = runBlocking { connectionLock.withLock {
         if (checkBT())  {
             aapsLogger.error(LTag.PUMPBTCOMM, "Tried to invoke command but BT is not ready")
-            return
+            return@withLock
         }
         if (status != Status.CONNECTED) {
             aapsLogger.error(LTag.PUMPBTCOMM, "Tried to invoke command but pump is disconnected")
-            return
+            return@withLock
         }
         if (writeCharacteristic == null) {
             aapsLogger.error(LTag.PUMPBTCOMM, "Tried to invoke command but the write characteristic is null")
-            return
+            return@withLock
         }
         if (bluetoothGatt == null) {
             aapsLogger.error(LTag.PUMPBTCOMM, "Tried to invoke command but GATT is null")
-            return
+            return@withLock
         }
 
-        // Phase 1b: stays SystemClock.sleep, not delay(). send() is called synchronously from
-        // ApexService.intGetValue()/intExecuteWithResponse(), both inside synchronized(commandLock),
-        // and is itself synchronized(connectionLock) — making it suspend would cascade up through
-        // getValue()/executeWithResponse(), which is Phase 2's actor rewrite, not this phase.
+        // Stays SystemClock.sleep, not delay(), even though this is now inside a runBlocking:
+        // send() is still called synchronously from ApexService.intGetValue()/intExecuteWithResponse
+        // (both inside synchronized(commandLock)), so making it suspend for real would cascade up
+        // through getValue()/executeWithResponse() — Phase 2's actor commit, not this one (A4).
         val delta = WRITE_DELAY_MS - SystemClock.uptimeMillis() + prevCommandMs
         if (delta > 0) SystemClock.sleep(delta)
         prevCommandMs = SystemClock.uptimeMillis()
@@ -202,21 +212,21 @@ class ApexBluetooth @Inject constructor(
 
             start = end
         }
-    }
+    } }
 
     @SuppressLint("MissingPermission")
-    fun connect(): Unit = synchronized (connectionLock) {
+    fun connect(): Unit = runBlocking { connectionLock.withLock {
         if (_status != Status.DISCONNECTED) {
             aapsLogger.debug(LTag.PUMPBTCOMM, "Already connecting! Ignoring repeated request")
-            return trace("connect.ignored.notDisconnected")
+            return@withLock trace("connect.ignored.notDisconnected")
         }
 
         trace("connect.request")
         aapsLogger.debug(LTag.PUMPBTCOMM, "Connect")
-        if (checkBT()) return trace("connect.abort.noPermission")
+        if (checkBT()) return@withLock trace("connect.abort.noPermission")
         _status = Status.CONNECTING
         connectionId++
-        if (preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) return reconnect()
+        if (preferences.get(ApexStringKey.BluetoothAddress).isNotEmpty()) return@withLock reconnect()
 
         // Use device-name filter (includes serial) when serial is known, so we
         // never pick up a different APEX pump nearby after a BT address reset.
@@ -225,7 +235,7 @@ class ApexBluetooth @Inject constructor(
         aapsLogger.debug(LTag.PUMPBTCOMM, "Scan started (serial=${serial.ifEmpty { "unknown" }})")
         bluetoothAdapter.bluetoothLeScanner?.startScan(filters, scanSettings, scanCallback)
         startScanTimeout()
-    }
+    } }
 
     // Mirrors setupGatt()'s connectTimeoutJob: the scan phase otherwise waits on
     // onScanResult/onScanFailed forever if the BLE stack never calls either back (a real,
@@ -240,7 +250,7 @@ class ApexBluetooth @Inject constructor(
             if (status == Status.CONNECTING && bluetoothGatt == null) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out waiting for scan result")
                 trace("scan.timeout", "after=25000ms")
-                synchronized(connectionLock) {
+                connectionLock.withLock {
                     stopScan()
                     _status = Status.DISCONNECTED
                 }
@@ -250,7 +260,7 @@ class ApexBluetooth @Inject constructor(
     }
 
     @SuppressLint("MissingPermission")
-    fun disconnect() = synchronized(connectionLock) {
+    fun disconnect(): Unit = runBlocking { connectionLock.withLock {
         aapsLogger.debug(LTag.PUMPBTCOMM, "Disconnecting")
         apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnecting)
         scanTimeoutJob?.cancel()
@@ -262,7 +272,7 @@ class ApexBluetooth @Inject constructor(
             _status = Status.DISCONNECTED
             apexDriverStatus.updateConnectionState(ApexDriverStatus.ConnectionState.Disconnected)
         }
-    }
+    } }
 
     private fun checkBT(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ActivityCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -324,7 +334,7 @@ class ApexBluetooth @Inject constructor(
             if (status == Status.CONNECTING) {
                 aapsLogger.error(LTag.PUMPBTCOMM, "Connecting | Timed out setting up GATT")
                 trace("gatt.connectTimeout", "after=25000ms")
-                synchronized(connectionLock) { closeGatt() }
+                connectionLock.withLock { closeGatt() }
                 // Android may not deliver STATE_DISCONNECTED for phantom connections (device
                 // never responded to the GATT connect request). Fire onDisconnect() directly
                 // so the reconnect loop always restarts after a timeout. If STATE_DISCONNECTED
@@ -380,10 +390,11 @@ class ApexBluetooth @Inject constructor(
         try {
             bluetoothGatt?.javaClass?.getMethod("refresh")?.invoke(bluetoothGatt)
         } catch (_: Exception) {}
-        // Phase 1b: stays SystemClock.sleep. closeGatt() is called from onConnectionStateChange's
-        // Case A on the Bluetooth stack's own callback thread, inside synchronized(connectionLock) —
-        // same monitor-across-suspension hazard Phase 1 flagged as its central risk. Converting
-        // this needs closeGatt() to become suspend, which is Phase 2 territory.
+        // Stays SystemClock.sleep. closeGatt() is called from onConnectionStateChange's Case A
+        // on the Bluetooth stack's own callback thread, inside a runBlocking { connectionLock.
+        // withLock {} } (see below) — a real delay() there would still block that thread exactly
+        // like this sleep does, so there's no payoff to converting until closeGatt() itself needs
+        // to be suspend, which is Phase 2's actor commit, not this one.
         SystemClock.sleep(300)
         bluetoothGatt?.close()
         bluetoothGatt = null
@@ -423,7 +434,7 @@ class ApexBluetooth @Inject constructor(
                     //    disconnect() ran under its own lock before this callback arrived.
                     //    _status is already DISCONNECTED; still signal the service so it restarts
                     //    the reconnect loop (without this, the 25s timeout leaves no spawnLoop).
-                    synchronized(connectionLock) {
+                    runBlocking { connectionLock.withLock {
                         trace(
                             "gatt.disconnected",
                             "status=$status case=" + when {
@@ -449,7 +460,7 @@ class ApexBluetooth @Inject constructor(
                                 scope.launch { callback?.onDisconnect() }
                             }
                         }
-                    }
+                    } }
                 }
                 BluetoothGatt.STATE_CONNECTING -> {
                     aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting")
@@ -590,9 +601,9 @@ class ApexBluetooth @Inject constructor(
                 // fails with SCAN_FAILED_ALREADY_STARTED (errorCode=1), forever.
                 scanTimeoutJob?.cancel()
                 stopScan()
-                synchronized (connectionLock) {
+                runBlocking { connectionLock.withLock {
                     _status = Status.DISCONNECTED
-                }
+                } }
                 return
             }
             if (!result.device.name.startsWith("APEX")) {
@@ -632,9 +643,9 @@ class ApexBluetooth @Inject constructor(
             // never recovering on its own (2026-08-21 field log, connId 717->1028+).
             scanTimeoutJob?.cancel()
             stopScan()
-            synchronized (connectionLock) {
+            runBlocking { connectionLock.withLock {
                 _status = Status.DISCONNECTED
-            }
+            } }
             return
         }
     }
