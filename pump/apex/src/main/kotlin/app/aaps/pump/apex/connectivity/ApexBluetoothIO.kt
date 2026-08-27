@@ -5,11 +5,13 @@ import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The narrow surface Phase 2's command actor (`ApexSession`, not written yet) is meant to
- * depend on instead of ApexBluetooth's concrete GATT callback plumbing — see the "Target shape"
- * and "Test strategy" sections of doc/APEX_CONCURRENCY_REWRITE_PLAN.md. Lives in the test
- * sourceset only: nothing in main implements this yet, it exists purely so [FakeApexBluetoothIO]
- * can stand in for a real BLE connection under `runTest` virtual time ahead of Phase 2 landing.
+ * The narrow surface [ApexCommandActor] depends on instead of [ApexBluetooth]'s concrete GATT
+ * callback plumbing — see the "Target shape" and "Test strategy" sections of
+ * doc/APEX_CONCURRENCY_REWRITE_PLAN.md.
+ *
+ * [ApexBluetooth] does not implement this yet: its `send()` is still synchronous, because its
+ * callers in `ApexService` are. Conformance lands with the actor cutover commit that absorbs
+ * them. Until then the only implementation is the test double, `FakeApexBluetoothIO`.
  */
 interface ApexBluetoothIO {
     /** Parsed frames arriving from the pump, in wire order. */
