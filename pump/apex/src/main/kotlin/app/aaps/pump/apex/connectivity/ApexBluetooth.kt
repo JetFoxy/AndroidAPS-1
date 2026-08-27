@@ -47,6 +47,11 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -107,7 +112,29 @@ class ApexBluetooth @Inject constructor(
 
     private val readMutex = Any()
     private var lastCommand: PumpCommand? = null
-    @Volatile private var _status: Status = Status.DISCONNECTED
+
+    // Phase 2 commit 2, the ApexBluetoothIO surface. Additive: fed alongside the existing
+    // callback?.onPumpCommand() / status paths, which stay authoritative until the actor cutover.
+    // Nothing in main consumes these yet.
+    //
+    // UNLIMITED + trySend is mandatory, not a tuning choice: onPumpData() runs on the Bluetooth
+    // stack's own callback thread inside synchronized(readMutex), so a suspending emit there would
+    // park that thread under the monitor — a deadlock class this driver has never had (plan doc, A5).
+    private val incomingChannel = Channel<PumpCommand>(Channel.UNLIMITED)
+    val incoming: Flow<PumpCommand> = incomingChannel.receiveAsFlow()
+
+    private val connectedState = MutableStateFlow(false)
+    val connected: Flow<Boolean> = connectedState.asStateFlow()
+
+    // Single write point for the status, so connectedState can never drift out of sync with it —
+    // there are 11 assignment sites and a per-site update would only need one of them missed.
+    @Volatile private var statusBacking: Status = Status.DISCONNECTED
+    private var _status: Status
+        get() = statusBacking
+        set(value) {
+            statusBacking = value
+            connectedState.value = value == Status.CONNECTED
+        }
 
     // Tracks consecutive onConnect() failures (e.g. Get Version timeout).
     // After 3 failures we clear the cached BT address to force a fresh scan and
@@ -365,6 +392,7 @@ class ApexBluetooth @Inject constructor(
                     }
 
                     callback?.onPumpCommand(lastCommand!!)
+                    incomingChannel.trySend(lastCommand!!)  // see the incoming/UNLIMITED note above
                     lastCommand = lastCommand!!.trailing
                 }
             }
