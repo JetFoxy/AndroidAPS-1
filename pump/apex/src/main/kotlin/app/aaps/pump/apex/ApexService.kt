@@ -1976,14 +1976,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     }
 
     /**
-     * Inbound frames now reach the driver through [ApexCommandActor], which collects
-     * `ApexBluetooth.incoming` directly. This callback stays only because
-     * [app.aaps.pump.apex.interfaces.ApexBluetoothCallback] declares it; ApexBluetooth still feeds
-     * both paths, so making this a no-op is what stops every frame being handled twice.
-     */
-    override fun onPumpCommand(command: PumpCommand) = Unit
-
-    /**
      * Parses one inbound frame into its [PumpObject] type and model, or null if it should be
      * dropped (unknown/invalid/empty-slot). Used by the actor for both response matching and
      * unsolicited dispatch — this is the parsing half of the old onPumpCommand().

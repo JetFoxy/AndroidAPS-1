@@ -113,10 +113,9 @@ class ApexBluetooth @Inject constructor(
     private val readMutex = Any()
     private var lastCommand: PumpCommand? = null
 
-    // Phase 2 commit 2, the ApexBluetoothIO surface. As of the actor cutover this is the
-    // authoritative inbound/status path: the actor consumes `incoming`, and ApexService's callback
-    // no longer dispatches pump commands. onPumpData() still feeds both for now (the callback's
-    // onPumpCommand is a no-op after the cutover), which is harmless.
+    // The ApexBluetoothIO surface: since the Phase 2 actor cutover this is the sole inbound path
+    // — ApexCommandActor collects `incoming` directly, and ApexBluetoothCallback no longer has an
+    // onPumpCommand for onPumpData() to also call.
     //
     // UNLIMITED + trySend is mandatory, not a tuning choice: onPumpData() runs on the Bluetooth
     // stack's own callback thread inside synchronized(readMutex), so a suspending emit there would
@@ -392,7 +391,6 @@ class ApexBluetooth @Inject constructor(
                         return
                     }
 
-                    callback?.onPumpCommand(lastCommand!!)
                     incomingChannel.trySend(lastCommand!!)  // see the incoming/UNLIMITED note above
                     lastCommand = lastCommand!!.trailing
                 }
