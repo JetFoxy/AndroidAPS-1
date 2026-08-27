@@ -117,78 +117,74 @@ class SPImpl @Inject constructor(
             defaultValue
         }
 
-    // Reading a key whose underlying type doesn't match (e.g. a preference key that used to be
-    // an IntKey and got repurposed as a UnitDoubleKey under the same SharedPreferences key name,
-    // as happened with half_basal_exercise_target) makes the native getter throw. The fallback
-    // getString() re-reads the same slot, so it throws too when the stored value isn't a String
-    // (it only helps for the legacy case where numbers were persisted as Strings). That second
-    // exception must be caught as well - left unguarded it escapes uncaught, which crashes any
-    // screen or loop cycle that touches the preference and makes user edits look like they never
-    // save, since every subsequent read fails the same way.
-    override fun getDouble(resourceID: Int, defaultValue: Double): Double =
+    /**
+     * Reads a numeric slot whose stored type does not match the getter that was called.
+     *
+     * This happens when a preference key gets repurposed to another Kotlin type under the *same*
+     * SharedPreferences name (`half_basal_exercise_target` was an `IntKey` and became a
+     * `UnitDoubleKey`, so the slot holds an Int on installs that ran the older build), and when a
+     * value comes back from a preferences export, where every number is persisted as a String.
+     *
+     * Every native getter throws on a type mismatch, so each candidate type needs its own guard.
+     * Returning the key's default here instead would silently discard the user's setting - the slot
+     * heals itself on the next write, but until then the stored value has to stay readable.
+     *
+     * This is only safe because such retypings kept the value's *meaning* (`half_basal_exercise_target`
+     * is mg/dl in both declarations). A key whose meaning changes must get a new name instead.
+     *
+     * @return the stored number, or null when the slot is absent or holds no parseable number.
+     */
+    private fun retypedNumber(key: String): Number? {
+        if (!sharedPreferences.contains(key)) return null
         try {
-            sharedPreferences.getFloat(context.getString(resourceID), defaultValue.toFloat()).toDouble()
-        } catch (_: Exception) {
-            try {
-                SafeParse.stringToDouble(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
+            return sharedPreferences.getFloat(key, 0f)
+        } catch (_: Exception) { // not a Float
         }
+        try {
+            return sharedPreferences.getInt(key, 0)
+        } catch (_: Exception) { // not an Int
+        }
+        try {
+            return sharedPreferences.getLong(key, 0L)
+        } catch (_: Exception) { // not a Long
+        }
+        val string = try {
+            sharedPreferences.getString(key, null)
+        } catch (_: Exception) { // not a String either - Boolean or a Set
+            null
+        }
+        // NaN marks "not parseable" so a genuinely stored 0 is not mistaken for a parse failure.
+        return SafeParse.stringToDouble(string, Double.NaN).takeUnless { it.isNaN() }
+    }
+
+    override fun getDouble(resourceID: Int, defaultValue: Double): Double =
+        getDouble(context.getString(resourceID), defaultValue)
 
     override fun getDouble(key: String, defaultValue: Double): Double =
         try {
             sharedPreferences.getFloat(key, defaultValue.toFloat()).toDouble()
         } catch (_: Exception) {
-            try {
-                SafeParse.stringToDouble(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
+            retypedNumber(key)?.toDouble() ?: defaultValue
         }
 
     override fun getInt(resourceID: Int, defaultValue: Int): Int =
-        try {
-            sharedPreferences.getInt(context.getString(resourceID), defaultValue)
-        } catch (_: Exception) {
-            try {
-                SafeParse.stringToInt(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
-        }
+        getInt(context.getString(resourceID), defaultValue)
 
     override fun getInt(key: String, defaultValue: Int): Int =
         try {
             sharedPreferences.getInt(key, defaultValue)
         } catch (_: Exception) {
-            try {
-                SafeParse.stringToInt(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
+            retypedNumber(key)?.toInt() ?: defaultValue
         }
 
     override fun getLong(resourceID: Int, defaultValue: Long): Long =
-        try {
-            sharedPreferences.getLong(context.getString(resourceID), defaultValue)
-        } catch (_: Exception) {
-            try {
-                SafeParse.stringToLong(sharedPreferences.getString(context.getString(resourceID), defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
-        }
+        getLong(context.getString(resourceID), defaultValue)
 
     override fun getLong(key: String, defaultValue: Long): Long =
         try {
             sharedPreferences.getLong(key, defaultValue)
         } catch (_: Exception) {
-            try {
-                SafeParse.stringToLong(sharedPreferences.getString(key, defaultValue.toString()), defaultValue)
-            } catch (_: Exception) {
-                defaultValue
-            }
+            retypedNumber(key)?.toLong() ?: defaultValue
         }
 
     override fun incLong(key: String) {
