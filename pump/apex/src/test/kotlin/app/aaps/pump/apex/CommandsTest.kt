@@ -251,14 +251,14 @@ class CommandsTest : TestBase() {
             0x05u, 0x05u, 0x03u, 0x01u, 0x04u, 0x09u,
             0xebu, 0x7fu
         ).toByteArray()
-        val command = SetBluetoothPassword(info, "487613")
+        val command = SetBluetoothPassword.set(info, "487613")
         assert(expected.contentEquals(command.serialize()))
     }
 
     @Test
     fun device_setBluetoothPassword_neverLogsThePin() {
         // toString() reaches the log on every send.
-        val rendered = SetBluetoothPassword(info, "487613").toString()
+        val rendered = SetBluetoothPassword.set(info, "487613").toString()
         assert(!rendered.contains("487613")) { "PIN leaked into toString(): $rendered" }
     }
 

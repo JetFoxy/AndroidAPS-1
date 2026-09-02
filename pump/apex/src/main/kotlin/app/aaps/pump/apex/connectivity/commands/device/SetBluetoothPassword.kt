@@ -17,16 +17,32 @@ import app.aaps.pump.apex.interfaces.ApexDeviceInfo
  * not a failed command, it is a silently changed pump. The value below is fixed by
  * `PROTOCOL.md`'s two captured password changes and must not be "tidied".
  */
-class SetBluetoothPassword(
+class SetBluetoothPassword private constructor(
     info: ApexDeviceInfo,
-    val newPin: String,
+    private val newPin: String?,
 ) : BaseValueCommand(info) {
+
+    companion object {
+
+        /** Set [newPin] as the pump's password. Must be [PasswordAuth.isSettablePin]. */
+        fun set(info: ApexDeviceInfo, newPin: String) = SetBluetoothPassword(info, newPin)
+
+        /**
+         * Switch the pump's authorisation off entirely — see [PasswordAuth.encodeDisablePayload].
+         * A named factory rather than a nullable argument, so no call site can disable the pump's
+         * password by accidentally passing null.
+         */
+        fun disable(info: ApexDeviceInfo) = SetBluetoothPassword(info, null)
+    }
+
     override val valueId = 0x35
     override val isWrite = true
 
     override val additionalData: ByteArray
-        get() = PasswordAuth.encodeNewPasswordPayload(newPin)
+        get() = newPin?.let { PasswordAuth.encodeNewPasswordPayload(it) }
+            ?: PasswordAuth.encodeDisablePayload()
 
     // Deliberately does not print the PIN: this string reaches the log on every send.
-    override fun toString(): String = "SetBluetoothPassword(newPin = ******)"
+    override fun toString(): String =
+        if (newPin == null) "SetBluetoothPassword(disable)" else "SetBluetoothPassword(newPin = ******)"
 }

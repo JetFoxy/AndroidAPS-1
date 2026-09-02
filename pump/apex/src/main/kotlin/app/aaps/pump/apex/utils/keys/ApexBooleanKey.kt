@@ -40,4 +40,22 @@ enum class ApexBooleanKey(
      * throw away the one piece of information only they have.
      */
     BluetoothPasswordAutoSet("apex_bt_password_autoset", false),
+
+    /**
+     * Whether the pump should require a Bluetooth password at all. The driver brings the pump into
+     * line with this on connect: switched on, an unclaimed pump gets a generated password; switched
+     * off, a pump that has one has it cleared (which also removes the `B/P` entry from the pump's
+     * own menu).
+     *
+     * This is the *only* control that writes `35/A1/35`. The password field itself never does —
+     * it says how to get in, not what the pump should be set to, so a typo there cannot change
+     * the pump.
+     */
+    UseBluetoothPassword(
+        key = "apex_use_bt_password",
+        defaultValue = true,
+        titleResId = R.string.apex_use_bt_password,
+        summaryResId = R.string.apex_use_bt_password_summary,
+        defaultedBySM = true
+    ),
 }

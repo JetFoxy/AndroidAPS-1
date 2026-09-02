@@ -24,6 +24,8 @@
     <string name="apex_serial_number">Pump serial number</string>
     <string name="apex_last_connected_serial">Last connected serial</string>
     <string name="apex_bluetooth_address">Bluetooth address</string>
+    <string name="apex_use_bt_password">Require a Bluetooth password</string>
+    <string name="apex_use_bt_password_summary">The pump asks for a six-digit password before it will talk. Switch off to clear it on the pump, which also removes the \"B/P\" line from the pump\'s own menu. AAPS sets and clears it for you — the field below is only what AAPS uses to get in.</string>
     <string name="apex_bt_password">Pump Bluetooth password</string>
     <string name="apex_bt_password_summary">Leave as 000000 unless the pump has been paired with the manufacturer\'s own app — that app sets a password of its own, which the pump then shows as \"B/P\" on its status screen. Enter those six digits here.</string>
     <string name="apex_wrong_bt_password">Wrong pump Bluetooth password — the pump refused the connection</string>

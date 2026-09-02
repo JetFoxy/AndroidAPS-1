@@ -145,6 +145,24 @@ class PasswordAuthTest : TestBase() {
     }
 
     @Test
+    fun `the disable payload spells 65536 — zero plus the offset`() {
+        // Writing 000000 does not set "000000" as a password: per the tester who RE'd the official
+        // client, it clears the pump's B/P menu entry and switches authorisation off entirely.
+        // 0 + 65536 = 65536, so the six digit-bytes are 0,6,5,5,3,6.
+        assertArrayEquals(byteArrayOf(0, 6, 5, 5, 3, 6), PasswordAuth.encodeDisablePayload())
+        assertEquals(6, PasswordAuth.encodeDisablePayload().size)
+    }
+
+    @Test
+    fun `the disable payload is not reachable through the normal encoder`() {
+        // Disabling authorisation must be a deliberate, separate call — never something a stray
+        // "000000" in the password field can trigger.
+        assertThrows(IllegalArgumentException::class.java) {
+            PasswordAuth.encodeNewPasswordPayload(PasswordAuth.DEFAULT_PIN)
+        }
+    }
+
+    @Test
     fun `generated pins are always settable and six digits`() {
         val random = java.util.Random(20260902)
         repeat(500) {

@@ -140,9 +140,24 @@ object PasswordAuth {
      */
     fun encodeNewPasswordPayload(pin: String): ByteArray {
         require(isSettablePin(pin)) { "PIN is not settable: length/range/default check failed" }
-        val encoded = pin.toInt() + PASSWORD_WRITE_OFFSET
-        return encoded.toString().padStart(PIN_LENGTH, '0').map { (it - '0').toByte() }.toByteArray()
+        return encodeRaw(pin.toInt())
     }
+
+    /**
+     * Payload that switches the pump's Bluetooth authorisation **off** — it clears the `B/P` entry
+     * from the pump's own menu and stops it demanding a password at all. Reported by the tester who
+     * reverse-engineered the official client, after users who had set a password of their own tried
+     * to return to `000000` and found authorisation gone.
+     *
+     * Kept as its own function rather than folded into [encodeNewPasswordPayload], which refuses
+     * [DEFAULT_PIN]: turning authorisation off is a deliberate act and must never be something a
+     * stray `000000` left in the password field can trigger.
+     */
+    fun encodeDisablePayload(): ByteArray = encodeRaw(0)
+
+    private fun encodeRaw(pin: Int): ByteArray =
+        (pin + PASSWORD_WRITE_OFFSET).toString().padStart(PIN_LENGTH, '0')
+            .map { (it - '0').toByte() }.toByteArray()
 
     /**
      * A fresh password in the settable range. The official client picks its value the same way —
