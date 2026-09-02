@@ -30,4 +30,14 @@ enum class ApexBooleanKey(
         summaryResId = R.string.apex_fetch_fill_history_summary,
         defaultedBySM = true
     ),
+
+    /**
+     * Set when the Bluetooth password in settings was generated and written by this driver rather
+     * than typed in by the user. Deliberately not on any settings screen — it is bookkeeping, not
+     * a choice. It is what lets a rejected password be rolled back automatically: if the pump
+     * refuses a password we set ourselves, the write must have been lost, so falling back to the
+     * default gets the next connection in. Rolling back a password the *user* typed would instead
+     * throw away the one piece of information only they have.
+     */
+    BluetoothPasswordAutoSet("apex_bt_password_autoset", false),
 }

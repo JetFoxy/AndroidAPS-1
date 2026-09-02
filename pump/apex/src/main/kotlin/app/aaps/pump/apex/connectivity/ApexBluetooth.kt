@@ -34,6 +34,7 @@ import app.aaps.pump.apex.ApexTrace
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
+import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -544,12 +545,26 @@ class ApexBluetooth @Inject constructor(
                 // official client and the user has to read that number off the pump — not that
                 // they typed something wrong.
                 val sentDefault = PasswordAuth.normalisePin(preferences.get(ApexStringKey.BluetoothPassword)) == PasswordAuth.DEFAULT_PIN
-                aapsLogger.error(LTag.PUMPBTCOMM, "Pump rejected the Bluetooth password (default sent: $sentDefault)")
-                trace("auth.rejected", "sentDefault=$sentDefault")
-                notificationManager.post(
-                    NotificationId.WRONG_PUMP_PASSWORD,
-                    if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
-                )
+                val autoSet = preferences.get(ApexBooleanKey.BluetoothPasswordAutoSet)
+                aapsLogger.error(LTag.PUMPBTCOMM, "Pump rejected the Bluetooth password (default sent: $sentDefault, auto-set: $autoSet)")
+                trace("auth.rejected", "sentDefault=$sentDefault autoSet=$autoSet")
+
+                if (autoSet && !sentDefault) {
+                    // We generated this password and wrote it ourselves, and the pump has never
+                    // heard of it — so that write did not land after all (its acknowledgement was
+                    // lost, which is why it was persisted optimistically). Drop back to the
+                    // factory default so the next connection gets in and can try again. Silent on
+                    // purpose: nothing here needs the user, and the retry is automatic.
+                    aapsLogger.warn(LTag.PUMPBTCOMM, "Password we set ourselves was refused — the write never landed; reverting to the default")
+                    trace("auth.rejected.rollback")
+                    preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
+                    preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+                } else {
+                    notificationManager.post(
+                        NotificationId.WRONG_PUMP_PASSWORD,
+                        if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
+                    )
+                }
                 disconnect()
             }
 

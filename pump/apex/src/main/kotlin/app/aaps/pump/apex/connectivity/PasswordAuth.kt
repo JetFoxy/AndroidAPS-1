@@ -99,4 +99,56 @@ object PasswordAuth {
      */
     fun protocolMayRequireAuth(pinned: FirmwareVersion): Boolean =
         pinned == FirmwareVersion.AUTO || pinned.protocolVersion == ProtocolVersion.PROTO_4_12
+
+    // ---- Setting a new password (control frame 35/A1/35) --------------------------------------
+    //
+    // The payload is six bytes, each a single decimal digit, spelling out the new password **plus
+    // 65536**. From PROTOCOL.md, confirmed on two captured changes against photographs of the
+    // pump's status screen taken right afterwards:
+    //
+    //     payload 05 05 03 01 04 09  ->  digits 553149  ->  553149 - 65536 = 487613, shown by the pump
+    //
+    // Nothing establishes what the pump does when the sum exceeds six digits, so [isSettablePin]
+    // refuses those outright rather than guessing: a wrong guess sets a password we cannot predict,
+    // and the pump would then be reachable only by reading `B/P` off its own screen.
+
+    /** The constant the pump adds. Confirmed exactly, on two separate captured changes. */
+    const val PASSWORD_WRITE_OFFSET = 65536
+
+    /** Lowest PIN worth setting — below this the pump would display leading zeroes. */
+    const val MIN_SETTABLE_PIN = 100000
+
+    /** Highest PIN whose `+ PASSWORD_WRITE_OFFSET` still fits in six digits: 934463. */
+    const val MAX_SETTABLE_PIN = 999999 - PASSWORD_WRITE_OFFSET
+
+    /**
+     * Whether [pin] is one this driver is willing to write. Excludes [DEFAULT_PIN] deliberately:
+     * the driver treats "still on the default" as its signal that a pump is unclaimed, so setting
+     * the default as a password would erase that distinction.
+     */
+    fun isSettablePin(pin: String): Boolean {
+        if (pin.length != PIN_LENGTH || !pin.all { it.isDigit() }) return false
+        val value = pin.toIntOrNull() ?: return false
+        return value in MIN_SETTABLE_PIN..MAX_SETTABLE_PIN
+    }
+
+    /**
+     * Build the six-byte payload of `35/A1/35` that sets [pin] as the pump's password.
+     *
+     * @throws IllegalArgumentException if [pin] is not [isSettablePin] — callers must check first;
+     *         writing an out-of-range value would set a password nobody can predict.
+     */
+    fun encodeNewPasswordPayload(pin: String): ByteArray {
+        require(isSettablePin(pin)) { "PIN is not settable: length/range/default check failed" }
+        val encoded = pin.toInt() + PASSWORD_WRITE_OFFSET
+        return encoded.toString().padStart(PIN_LENGTH, '0').map { (it - '0').toByte() }.toByteArray()
+    }
+
+    /**
+     * A fresh password in the settable range. The official client picks its value the same way —
+     * the user never chooses it — and the pump then shows the result as `B/P` on its own screen,
+     * which is what makes an automatically-set password recoverable rather than a lockout.
+     */
+    fun generatePin(random: java.util.Random = java.util.Random()): String =
+        (MIN_SETTABLE_PIN + random.nextInt(MAX_SETTABLE_PIN - MIN_SETTABLE_PIN + 1)).toString()
 }

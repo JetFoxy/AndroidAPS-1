@@ -38,6 +38,7 @@ import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.ApexCommandActor
 import app.aaps.pump.apex.connectivity.FirmwareVersion
+import app.aaps.pump.apex.connectivity.PasswordAuth
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
 import app.aaps.pump.apex.connectivity.commands.device.CancelBolus
@@ -45,6 +46,7 @@ import app.aaps.pump.apex.connectivity.commands.device.CancelTemporaryBasal
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.device.GetValue
 import app.aaps.pump.apex.connectivity.commands.device.RequestHeartbeat
+import app.aaps.pump.apex.connectivity.commands.device.SetBluetoothPassword
 import app.aaps.pump.apex.connectivity.commands.device.SyncDateTime
 import app.aaps.pump.apex.connectivity.commands.device.TemporaryBasal
 import app.aaps.pump.apex.connectivity.commands.device.UpdateBasalProfileRates
@@ -1739,6 +1741,66 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         disconnect(isReconnect = true, force = true)
     }
 
+    /**
+     * Give a pump that is still on the factory password one of its own, the way the official
+     * client does on its first connection: it authorises with `000000`, then writes a password it
+     * picks itself, after which the pump shows it as `B/P` on its own status screen.
+     *
+     * Runs only when the stored password is still the default — a pump that already has one, set
+     * either by us or by the official app, is left alone.
+     *
+     * **Ordering matters more than it looks, because of lost acknowledgements.** The new password
+     * is persisted *before* the write goes out: if the pump accepts it but the acknowledgement
+     * never arrives, the stored password still matches the pump and the next connection works. The
+     * opposite case — the write never landed — is handled the other way round, by
+     * `ApexBluetooth.onAuthVerdict`: a rejected password that we set ourselves is rolled back to
+     * the default automatically, so the link heals itself on the following attempt. An outright
+     * refusal from the pump is the one case we know did *not* take effect, and is rolled back here
+     * and now.
+     *
+     * Failure is never fatal to the connection: the link this runs on is already authorised
+     * ("acceptance lasts for the link"), so a pump that refuses the change simply keeps the
+     * password it had.
+     */
+    private fun claimPumpPasswordIfUnset(version: Version) {
+        if (!version.atleastProto(ProtocolVersion.PROTO_4_12)) return
+
+        val stored = preferences.get(ApexStringKey.BluetoothPassword)
+        if (PasswordAuth.normalisePin(stored) != PasswordAuth.DEFAULT_PIN) return
+
+        val newPin = PasswordAuth.generatePin()
+        aapsLogger.info(LTag.PUMPCOMM, "Pump is on the default Bluetooth password — setting one of our own")
+        trace("password.claim.start")
+
+        // Persisted first, deliberately — see the note above about lost acknowledgements.
+        preferences.put(ApexStringKey.BluetoothPassword, newPin)
+        preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, true)
+
+        val response = executeWithResponse(SetBluetoothPassword(apexDeviceInfo, newPin))
+
+        when {
+            response == null                              -> {
+                // Unknown outcome. Keep the new password: if the pump did take it, we are correct,
+                // and if it did not, the next connection is rejected and rolls itself back.
+                aapsLogger.warn(LTag.PUMPCOMM, "Password change timed out — outcome unknown, keeping the new one pending the next connection")
+                trace("password.claim.timeout")
+            }
+
+            response.code != CommandResponse.Code.Accepted -> {
+                // A definite refusal: the pump kept its old password, so ours would lock us out.
+                aapsLogger.error(LTag.PUMPCOMM, "Pump refused the password change: ${response.code.name} — rolling back")
+                trace("password.claim.refused", "code=${response.code.name}")
+                preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
+                preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+            }
+
+            else                                          -> {
+                aapsLogger.info(LTag.PUMPCOMM, "Pump Bluetooth password set — it is now shown as \"B/P\" on the pump")
+                trace("password.claim.ok")
+            }
+        }
+    }
+
     override fun onConnect() {
         try {
             trace("handshake.start")
@@ -1779,6 +1841,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
             }
 
             onVersion(version)
+
+            claimPumpPasswordIfUnset(version)
 
             if (!syncDateTime("BLE-onConnect")) {
                 // Pump may need time to wake from sleep after suspend — retry once

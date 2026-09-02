@@ -4,6 +4,7 @@ import app.aaps.shared.tests.TestBase
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -79,6 +80,87 @@ class PasswordAuthTest : TestBase() {
         assertFalse(PasswordAuth.protocolMayRequireAuth(FirmwareVersion.FW_6_25))
         assertFalse(PasswordAuth.protocolMayRequireAuth(FirmwareVersion.FW_6_27))
         assertFalse(PasswordAuth.protocolMayRequireAuth(FirmwareVersion.FW_6_28))
+    }
+
+    @Test
+    fun `password write payload is the six digits of pin plus 65536`() {
+        // PROTOCOL.md, "Changing the password": payload 05 05 03 01 04 09 -> digits 553149,
+        // and 553149 - 65536 = 487613 is what the pump then displayed. Confirmed on two captured
+        // changes, each matched against a photograph of the pump's status screen.
+        assertArrayEquals(
+            byteArrayOf(5, 5, 3, 1, 4, 9),
+            PasswordAuth.encodeNewPasswordPayload("487613")
+        )
+    }
+
+    @Test
+    fun `password write payload is always six bytes`() {
+        assertEquals(6, PasswordAuth.encodeNewPasswordPayload("100000").size)
+        assertEquals(6, PasswordAuth.encodeNewPasswordPayload(PasswordAuth.MAX_SETTABLE_PIN.toString()).size)
+    }
+
+    @Test
+    fun `every payload byte is a single decimal digit`() {
+        // The pump reads these as decimal digits, not as a packed number: any byte above 9 would
+        // be a different value than the one we intend to set, and we would not know the password.
+        listOf("100000", "487613", "550000", PasswordAuth.MAX_SETTABLE_PIN.toString()).forEach { pin ->
+            PasswordAuth.encodeNewPasswordPayload(pin).forEach { b ->
+                assertTrue(b in 0..9, "byte $b out of digit range for pin $pin")
+            }
+        }
+    }
+
+    @Test
+    fun `payload round-trips back to the pin the pump will display`() {
+        listOf("100000", "487613", "600123", PasswordAuth.MAX_SETTABLE_PIN.toString()).forEach { pin ->
+            val digits = PasswordAuth.encodeNewPasswordPayload(pin).joinToString("") { it.toString() }
+            assertEquals(pin.toInt(), digits.toInt() - 65536, "round-trip failed for $pin")
+        }
+    }
+
+    @Test
+    fun `a pin that would overflow six digits is refused rather than guessed at`() {
+        // P + 65536 must stay within six digits. Nobody has captured what the pump does past that,
+        // and a wrong guess sets a password we do not know — locking the pump out of AAPS.
+        assertFalse(PasswordAuth.isSettablePin((PasswordAuth.MAX_SETTABLE_PIN + 1).toString()))
+        assertFalse(PasswordAuth.isSettablePin("999999"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PasswordAuth.encodeNewPasswordPayload("999999")
+        }
+    }
+
+    @Test
+    fun `non-numeric or wrong-length pins are not settable`() {
+        assertFalse(PasswordAuth.isSettablePin(""))
+        assertFalse(PasswordAuth.isSettablePin("12345"))
+        assertFalse(PasswordAuth.isSettablePin("12345a"))
+        assertFalse(PasswordAuth.isSettablePin("1234567"))
+    }
+
+    @Test
+    fun `the default pin is never settable`() {
+        // Writing 000000 would be indistinguishable from "no password", and the driver uses the
+        // default as its signal that a pump is unclaimed — setting it deliberately breaks that.
+        assertFalse(PasswordAuth.isSettablePin(PasswordAuth.DEFAULT_PIN))
+    }
+
+    @Test
+    fun `generated pins are always settable and six digits`() {
+        val random = java.util.Random(20260902)
+        repeat(500) {
+            val pin = PasswordAuth.generatePin(random)
+            assertEquals(6, pin.length, "pin $pin is not six digits")
+            assertTrue(PasswordAuth.isSettablePin(pin), "generated pin $pin is not settable")
+            // Must survive the encode it was generated for.
+            PasswordAuth.encodeNewPasswordPayload(pin)
+        }
+    }
+
+    @Test
+    fun `generated pins vary`() {
+        val random = java.util.Random(20260902)
+        val seen = (1..50).map { PasswordAuth.generatePin(random) }.toSet()
+        assertTrue(seen.size > 40, "generator produced only ${seen.size} distinct pins out of 50")
     }
 
     @Test
