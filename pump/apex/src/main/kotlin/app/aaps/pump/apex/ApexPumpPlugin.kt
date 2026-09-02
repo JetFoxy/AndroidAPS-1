@@ -539,6 +539,8 @@ class ApexPumpPlugin @Inject constructor(
         titleResId = R.string.apex_plugin_name,
         items = listOf(
             ApexStringKey.SerialNumber,
+            ApexBooleanKey.UseBluetoothPassword,
+            ApexStringKey.BluetoothPassword,
             ApexStringKey.FirmwareVer,
             ApexStringKey.AlarmSignalType,
             ApexStringKey.AlarmSoundLength,

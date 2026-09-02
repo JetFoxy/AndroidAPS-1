@@ -34,6 +34,7 @@ import app.aaps.pump.apex.ApexTrace
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
+import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -82,6 +83,9 @@ class ApexBluetooth @Inject constructor(
         private val CCC_UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
 
         private const val WRITE_DELAY_MS = 1500
+
+        /** How long to wait for the pump's answer on `0xFFC2` before falling back — see [beginAuth]. */
+        private const val AUTH_ANSWER_TIMEOUT_MS = 5000L
     }
 
     private val bluetoothAdapter = context.getSystemService(BluetoothManager::class.java).adapter
@@ -107,6 +111,16 @@ class ApexBluetooth @Inject constructor(
     private var bluetoothGatt: BluetoothGatt? = null
     private var writeCharacteristic: BluetoothGattCharacteristic? = null
     private var readCharacteristic: BluetoothGattCharacteristic? = null
+    private var authWriteCharacteristic: BluetoothGattCharacteristic? = null
+    private var authNotifyCharacteristic: BluetoothGattCharacteristic? = null
+    private var authTimeoutJob: Job? = null
+
+    /**
+     * Whether this connection's password handshake has already reached a conclusion — either the
+     * pump answered, or [beginAuth]'s watchdog gave up on it. Guards against the verdict and the
+     * watchdog both subscribing to the data characteristic. Reset per connection in onMtuChanged.
+     */
+    @Volatile private var authResolved = false
 
     private var mtu: Int = 512
 
@@ -376,6 +390,8 @@ class ApexBluetooth @Inject constructor(
         aapsLogger.debug(LTag.PUMPBTCOMM, "PUMP <- ${value.toHex()}")
         tickDelay()
         when (characteristic.uuid) {
+            PasswordAuth.NOTIFY_UUID -> onAuthVerdict(value)
+
             READ_UUID -> synchronized(readMutex) {
                 // Update command or create new one
                 if (lastCommand?.isCompleteCommand() == false)
@@ -394,6 +410,168 @@ class ApexBluetooth @Inject constructor(
                     incomingChannel.trySend(lastCommand!!)  // see the incoming/UNLIMITED note above
                     lastCommand = lastCommand!!.trailing
                 }
+            }
+        }
+    }
+
+    /**
+     * The firmware the user has pinned in settings, or [FirmwareVersion.AUTO] if the stored value
+     * is not a name this build knows. `valueOf` throws on an unknown name, and this runs on the
+     * Bluetooth stack's callback thread where an escaping exception would take out the callback
+     * rather than surface anywhere useful — a preference written by a newer build and then rolled
+     * back is enough to hit it.
+     */
+    private fun pinnedFirmware(): FirmwareVersion {
+        val stored = preferences.get(ApexStringKey.FirmwareVer)
+        return FirmwareVersion.entries.find { it.name == stored } ?: FirmwareVersion.AUTO
+    }
+
+    /**
+     * Step one of the `0xFFC0` handshake: subscribe to the answer characteristic. The password
+     * itself goes out from onDescriptorWrite once this CCCD write is acknowledged — writing it
+     * before we are subscribed would race the pump's answer.
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun beginAuth(gatt: BluetoothGatt) {
+        val notify = authNotifyCharacteristic ?: return
+        aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Password service present, subscribing to auth notifications")
+        gatt.setCharacteristicNotification(notify, true)
+        val ccc = notify.getDescriptor(CCC_UUID)
+        if (ccc == null) {
+            aapsLogger.error(LTag.PUMPBTCOMM, "Auth notify characteristic has no CCC descriptor")
+            disconnect()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        } else {
+            ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            gatt.writeDescriptor(ccc)
+        }
+
+        // A pump that exposes FFC0 but never answers on it must not be left hanging until the
+        // 25-second connect watchdog kills the link and the reconnect loop starts over — that is
+        // the very failure mode this change exists to remove, and inflicting it on a pump that
+        // simply predates authorisation would be a regression. On silence, fall back to exactly
+        // the old behaviour, five seconds later. A rejection is different: it is a definite
+        // answer, and onAuthVerdict still disconnects on it.
+        //
+        // Cancel-and-replace, same idiom as connectTimeoutJob. Deliberately does not take
+        // connectionLock: the Mutex is not reentrant and enableDataNotifications does not need it.
+        authTimeoutJob?.cancel()
+        authTimeoutJob = scope.launch {
+            delay(AUTH_ANSWER_TIMEOUT_MS)
+            if (authResolved) return@launch
+            if (bluetoothGatt !== gatt) return@launch
+            authResolved = true
+            aapsLogger.warn(LTag.PUMPBTCOMM, "No password answer in ${AUTH_ANSWER_TIMEOUT_MS}ms — pump likely predates authorisation, subscribing anyway")
+            trace("auth.noAnswer", "after=${AUTH_ANSWER_TIMEOUT_MS}ms")
+            enableDataNotifications(gatt)
+        }
+    }
+
+    /**
+     * Step two: write the password. Twelve ASCII bytes, the six digits repeated — see [PasswordAuth].
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun writeAuthPassword(gatt: BluetoothGatt) {
+        val characteristic = authWriteCharacteristic ?: return
+        val payload = PasswordAuth.buildPayload(preferences.get(ApexStringKey.BluetoothPassword))
+        // Deliberately not logged as bytes: this is the user's pump password.
+        aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Writing pump password (${payload.size} bytes)")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(characteristic, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        } else {
+            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            characteristic.setValue(payload)
+            gatt.writeCharacteristic(characteristic)
+        }
+    }
+
+    /**
+     * Step four (three is the pump's answer): the original behaviour — subscribe to the data
+     * characteristic. Reached either straight from onMtuChanged when the pump exposes no password
+     * service, or from an accepted verdict.
+     */
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun enableDataNotifications(gatt: BluetoothGatt) {
+        aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Requesting data notifications")
+        gatt.setCharacteristicNotification(readCharacteristic, true)
+        val ccc = readCharacteristic!!.getDescriptor(CCC_UUID)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        } else {
+            ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            gatt.writeDescriptor(ccc)
+        }
+    }
+
+    /**
+     * The pump's answer to the password write. Acceptance is what finally permits the `0xFFE4`
+     * subscription; a rejection is a definite, actionable answer and must not be left to time out
+     * into a silent reconnect loop — that is precisely the failure the 2026-09-01 field log shows.
+     */
+    private fun onAuthVerdict(value: ByteArray) {
+        val gatt = bluetoothGatt
+        if (gatt == null) {
+            aapsLogger.debug(LTag.PUMPBTCOMM, "Auth verdict arrived with no active GATT — ignoring")
+            return
+        }
+        if (authResolved) {
+            // The watchdog already gave up and subscribed, or a verdict was already acted on.
+            // Acting twice would issue a second CCCD write on a link that is already past this.
+            aapsLogger.debug(LTag.PUMPBTCOMM, "Auth verdict arrived after the handshake was already resolved — ignoring")
+            return
+        }
+        authResolved = true
+        when (PasswordAuth.parseVerdict(value)) {
+            PasswordAuth.Verdict.ACCEPTED  -> {
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Pump password accepted")
+                trace("auth.accepted")
+                notificationManager.dismiss(NotificationId.WRONG_PUMP_PASSWORD)
+                enableDataNotifications(gatt)
+            }
+
+            PasswordAuth.Verdict.REJECTED  -> {
+                // Two very different situations reach this branch, and telling them apart is the
+                // difference between an actionable message and a dead end. A pump leaves the
+                // factory on DEFAULT_PIN; the official client authorises with that on its first
+                // connection and then writes a password of its own choosing (35/A1/35), after
+                // which the pump shows it as "B/P" on its own status screen. So a rejection while
+                // we are still sending the default means the pump has been claimed by the
+                // official client and the user has to read that number off the pump — not that
+                // they typed something wrong.
+                val sentDefault = PasswordAuth.normalisePin(preferences.get(ApexStringKey.BluetoothPassword)) == PasswordAuth.DEFAULT_PIN
+                val autoSet = preferences.get(ApexBooleanKey.BluetoothPasswordAutoSet)
+                aapsLogger.error(LTag.PUMPBTCOMM, "Pump rejected the Bluetooth password (default sent: $sentDefault, auto-set: $autoSet)")
+                trace("auth.rejected", "sentDefault=$sentDefault autoSet=$autoSet")
+
+                if (autoSet && !sentDefault) {
+                    // We generated this password and wrote it ourselves, and the pump has never
+                    // heard of it — so that write did not land after all (its acknowledgement was
+                    // lost, which is why it was persisted optimistically). Drop back to the
+                    // factory default so the next connection gets in and can try again. Silent on
+                    // purpose: nothing here needs the user, and the retry is automatic.
+                    aapsLogger.warn(LTag.PUMPBTCOMM, "Password we set ourselves was refused — the write never landed; reverting to the default")
+                    trace("auth.rejected.rollback")
+                    preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
+                    preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+                } else {
+                    notificationManager.post(
+                        NotificationId.WRONG_PUMP_PASSWORD,
+                        if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
+                    )
+                }
+                disconnect()
+            }
+
+            PasswordAuth.Verdict.MALFORMED -> {
+                aapsLogger.error(LTag.PUMPBTCOMM, "Malformed auth answer of length ${value.size}")
+                trace("auth.malformed", "len=${value.size}")
+                disconnect()
             }
         }
     }
@@ -424,6 +602,9 @@ class ApexBluetooth @Inject constructor(
         // to be suspend, which is Phase 2's actor commit, not this one.
         SystemClock.sleep(300)
         bluetoothGatt?.close()
+        authTimeoutJob?.cancel()
+        authWriteCharacteristic = null
+        authNotifyCharacteristic = null
         bluetoothGatt = null
         _status = Status.DISCONNECTED
     }
@@ -524,14 +705,23 @@ class ApexBluetooth @Inject constructor(
             this@ApexBluetooth.mtu = mtu
             aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Updated MTU=$mtu, requesting notification")
 
-            gatt!!.setCharacteristicNotification(readCharacteristic, true)
+            authWriteCharacteristic = gatt!!.getService(PasswordAuth.SERVICE_UUID)?.getCharacteristic(PasswordAuth.WRITE_UUID)
+            authNotifyCharacteristic = gatt.getService(PasswordAuth.SERVICE_UUID)?.getCharacteristic(PasswordAuth.NOTIFY_UUID)
+            authResolved = false
 
-            val ccc = readCharacteristic!!.getDescriptor(CCC_UUID)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeDescriptor(ccc, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            // Authorisation only exists in firmware 1.1.1.0 / protocol 4.12. A user who has pinned
+            // an older firmware must not have the handshake attempted at all — those pumps connect
+            // fine today. With AUTO (the default) the version cannot be known yet: Get Version
+            // needs the very notifications this handshake unlocks, so the pump's own FFC0 service
+            // is the only signal available here, and beginAuth's watchdog covers a wrong guess.
+            val pinnedFw = pinnedFirmware()
+            if (PasswordAuth.protocolMayRequireAuth(pinnedFw) &&
+                authWriteCharacteristic != null && authNotifyCharacteristic != null) {
+                beginAuth(gatt)
             } else {
-                ccc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                gatt.writeDescriptor(ccc)
+                // No password service, or a firmware that predates it: behave exactly as before.
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Skipping password handshake (fw=${pinnedFw.name}) — subscribing to data notifications directly")
+                enableDataNotifications(gatt)
             }
         }
 
@@ -568,30 +758,49 @@ class ApexBluetooth @Inject constructor(
 
         override fun onDescriptorWrite(gatt: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) {
             super.onDescriptorWrite(gatt, descriptor, status)
-            scope.launch {
-                // Acquire a partial WakeLock so Android Doze mode cannot throttle this coroutine
-                // during the 2-second FW 4.11 compatibility delay. Without it, the delay()
-                // can stretch to 50-90s on a sleeping phone, causing GetStatus timeouts and
-                // spurious zombie-connection reconnects. Doze immunity comes from the wakelock,
-                // not from which primitive does the waiting, so delay() is a like-for-like swap
-                // for the old SystemClock.sleep(2000).
-                val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AAPS:ApexBleDescriptorWrite")
-                wakeLock.acquire(10_000L)
-                try {
-                    aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
-                    gatt?.setCharacteristicNotification(readCharacteristic, true)
-                    prevCommandMs = SystemClock.uptimeMillis()
-                    delay(2000)  // Required for FW 4.11 BLE stack compatibility
-                    if (_status != Status.DISCONNECTED) {
-                        _status = Status.CONNECTED
-                        trace("gatt.ready", "notifications enabled")
-                        scope.launch { callback?.onConnect() }
-                        aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
-                    }
-                } finally {
-                    wakeLock.release()
+
+            // This callback had no staleness guard before, which was survivable while it only
+            // flipped a status flag. It now issues a characteristic write, so a callback for a
+            // superseded GATT must not reach the pump on the new link's behalf.
+            if (gatt == null || gatt != bluetoothGatt) {
+                aapsLogger.debug(LTag.PUMPBTCOMM, "Stale GATT callback (onDescriptorWrite) — ignoring")
+                return
+            }
+
+            when (descriptor?.characteristic?.uuid) {
+                PasswordAuth.NOTIFY_UUID -> {
+                    aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Auth notification status: $status")
+                    writeAuthPassword(gatt)
                 }
+
+                READ_UUID                -> scope.launch {
+                    // Acquire a partial WakeLock so Android Doze mode cannot throttle this coroutine
+                    // during the 2-second FW 4.11 compatibility delay. Without it, the delay()
+                    // can stretch to 50-90s on a sleeping phone, causing GetStatus timeouts and
+                    // spurious zombie-connection reconnects. Doze immunity comes from the wakelock,
+                    // not from which primitive does the waiting, so delay() is a like-for-like swap
+                    // for the old SystemClock.sleep(2000).
+                    val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AAPS:ApexBleDescriptorWrite")
+                    wakeLock.acquire(10_000L)
+                    try {
+                        aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
+                        gatt.setCharacteristicNotification(readCharacteristic, true)
+                        prevCommandMs = SystemClock.uptimeMillis()
+                        delay(2000)  // Required for FW 4.11 BLE stack compatibility
+                        if (_status != Status.DISCONNECTED) {
+                            _status = Status.CONNECTED
+                            trace("gatt.ready", "notifications enabled")
+                            scope.launch { callback?.onConnect() }
+                            aapsLogger.debug(LTag.PUMPBTCOMM, "Connected")
+                        }
+                    } finally {
+                        wakeLock.release()
+                    }
+                }
+
+                else                     ->
+                    aapsLogger.debug(LTag.PUMPBTCOMM, "Descriptor write for unexpected characteristic ${descriptor?.characteristic?.uuid}")
             }
         }
 

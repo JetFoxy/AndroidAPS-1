@@ -5,6 +5,7 @@ import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.StringPreferenceKey
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.FirmwareVersion
+import app.aaps.pump.apex.connectivity.PasswordAuth
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BolusDeliverySpeed
@@ -31,6 +32,13 @@ enum class ApexStringKey(
     SerialNumber("apex_serial_number", "", titleResId = R.string.apex_serial_number),
     LastConnectedSerialNumber("apex_last_connected_serial_number", "", titleResId = R.string.apex_last_connected_serial),
     BluetoothAddress("apex_bt_address", "", titleResId = R.string.apex_bluetooth_address),
+    BluetoothPassword(
+        key = "apex_bt_password",
+        defaultValue = PasswordAuth.DEFAULT_PIN,
+        titleResId = R.string.apex_bt_password,
+        summaryResId = R.string.apex_bt_password_summary,
+        isPassword = true
+    ),
     AlarmSignalType(
         key = "apex_alarm_type",
         defaultValue = AlarmType.Sound.name,

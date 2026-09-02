@@ -1,6 +1,7 @@
 package app.aaps.pump.apex
 
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
+import app.aaps.pump.apex.connectivity.commands.device.SetBluetoothPassword
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
@@ -235,6 +236,30 @@ class CommandsTest : TestBase() {
         assert(data.firmwareMinor == 25)
         assert(data.protocolMajor == 4)
         assert(data.protocolMinor == 10)
+    }
+
+    @Test
+    fun device_setBluetoothPassword() {
+        // 35/A1/35 with the payload from PROTOCOL.md's captured change: pin 487613 goes on the
+        // wire as 487613 + 65536 = 553149, one decimal digit per byte.
+        // Byte 4 is the opcode and the whole point of this test: 0x32 next door rewrites the
+        // settings block (max bolus / max basal) and 0x34 writes the active basal profile, so an
+        // off-by-one here would silently reconfigure the pump instead of setting a password.
+        val expected = ubyteArrayOf(
+            0x35u, 0x1au, 0x00u, 0xa1u, 0x35u, 0xaau,
+            0x41u, 0x50u, 0x45u, 0x58u, 0x31u, 0x32u, 0x33u, 0x34u, 0x35u, 0x36u, 0x37u, 0x38u,
+            0x05u, 0x05u, 0x03u, 0x01u, 0x04u, 0x09u,
+            0xebu, 0x7fu
+        ).toByteArray()
+        val command = SetBluetoothPassword.set(info, "487613")
+        assert(expected.contentEquals(command.serialize()))
+    }
+
+    @Test
+    fun device_setBluetoothPassword_neverLogsThePin() {
+        // toString() reaches the log on every send.
+        val rendered = SetBluetoothPassword.set(info, "487613").toString()
+        assert(!rendered.contains("487613")) { "PIN leaked into toString(): $rendered" }
     }
 
     @Test
