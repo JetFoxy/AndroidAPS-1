@@ -25,8 +25,9 @@
     <string name="apex_last_connected_serial">Last connected serial</string>
     <string name="apex_bluetooth_address">Bluetooth address</string>
     <string name="apex_bt_password">Pump Bluetooth password</string>
-    <string name="apex_bt_password_summary">Six digits the pump shows as \"B/P\" on its own screen. Leave as 000000 if the pump has no Bluetooth password set.</string>
+    <string name="apex_bt_password_summary">Leave as 000000 unless the pump has been paired with the manufacturer\'s own app — that app sets a password of its own, which the pump then shows as \"B/P\" on its status screen. Enter those six digits here.</string>
     <string name="apex_wrong_bt_password">Wrong pump Bluetooth password — the pump refused the connection</string>
+    <string name="apex_bt_password_required">This pump has a Bluetooth password set. Find the line \"B/P\" on the pump\'s own status screen and enter those six digits in the Apex settings.</string>
     <string name="apex_alarm_type">Alarm type</string>
     <string name="apex_alarm_sound_length">Alarm sound length</string>
     <string name="apex_calc_battery_type">Battery type for calculation</string>

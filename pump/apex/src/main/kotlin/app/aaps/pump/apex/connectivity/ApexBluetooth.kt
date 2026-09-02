@@ -535,9 +535,21 @@ class ApexBluetooth @Inject constructor(
             }
 
             PasswordAuth.Verdict.REJECTED  -> {
-                aapsLogger.error(LTag.PUMPBTCOMM, "Pump rejected the Bluetooth password")
-                trace("auth.rejected")
-                notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, R.string.apex_wrong_bt_password)
+                // Two very different situations reach this branch, and telling them apart is the
+                // difference between an actionable message and a dead end. A pump leaves the
+                // factory on DEFAULT_PIN; the official client authorises with that on its first
+                // connection and then writes a password of its own choosing (35/A1/35), after
+                // which the pump shows it as "B/P" on its own status screen. So a rejection while
+                // we are still sending the default means the pump has been claimed by the
+                // official client and the user has to read that number off the pump — not that
+                // they typed something wrong.
+                val sentDefault = PasswordAuth.normalisePin(preferences.get(ApexStringKey.BluetoothPassword)) == PasswordAuth.DEFAULT_PIN
+                aapsLogger.error(LTag.PUMPBTCOMM, "Pump rejected the Bluetooth password (default sent: $sentDefault)")
+                trace("auth.rejected", "sentDefault=$sentDefault")
+                notificationManager.post(
+                    NotificationId.WRONG_PUMP_PASSWORD,
+                    if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
+                )
                 disconnect()
             }
 

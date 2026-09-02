@@ -32,9 +32,25 @@ object PasswordAuth {
     val NOTIFY_UUID: UUID = UUID.fromString("0000FFC2-0000-1000-8000-00805F9B34FB")
 
     /**
-     * What the official client sends when the pump's password requirement is off — and the pump
-     * accepts it. Sending the handshake unconditionally with this default is therefore safe on a
-     * pump that never asked for a password, which is why there is no "protection enabled" toggle.
+     * The password a pump carries until something changes it, and what the official client sends
+     * on its own first connection. Sending the handshake unconditionally with this default is
+     * therefore safe on a pump nobody has claimed, which is why there is no "protection enabled"
+     * toggle.
+     *
+     * **How a pump stops being on this default** (from the tester who reverse-engineered the
+     * official client, and consistent with `PROTOCOL.md`): the official client connects with
+     * `000000`, then writes a password *of its own choosing* via the control frame `35/A1/35` —
+     * the user never picks it, which is why it looks random. From then on the pump displays it as
+     * `B/P: <six digits>` on its own status screen and demands it on every connection.
+     *
+     * So a pump that has ever been paired with the official app will reject this default, and the
+     * only place its real password exists is the pump's own screen — it is never transmitted by
+     * the pump over the air. That is what the settings field is for, and why a rejection while
+     * sending this default is reported as "read B/P off the pump" rather than "wrong password".
+     *
+     * This driver never sends `35/A1/35`. Changing the password belongs to the official client,
+     * and its opcode neighbour `0x32` rewrites the whole settings block — including the maximum
+     * bolus and the maximum basal rate.
      */
     const val DEFAULT_PIN = "000000"
 
