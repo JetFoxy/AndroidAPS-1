@@ -8,14 +8,18 @@ import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.aaps.pump.lumipod.manager.LumipodOperationalState
 
 class CmdTempBasalSet(
     var insulin: Double,
     var duration: Int,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
-    equilManager: EquilManager
-) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager) {
+    equilManager: EquilManager,
+    operationalState: LumipodOperationalState
+) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager, operationalState) {
+
+    override val wirePort: String = LumipodOperationalCodec.PORT_CONTROL
 
     var cancel: Boolean = false
 

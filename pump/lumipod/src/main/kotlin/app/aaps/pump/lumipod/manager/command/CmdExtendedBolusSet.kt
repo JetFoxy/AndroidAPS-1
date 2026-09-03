@@ -8,6 +8,7 @@ import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.aaps.pump.lumipod.manager.LumipodOperationalState
 
 class CmdExtendedBolusSet(
     var insulin: Double,
@@ -15,8 +16,11 @@ class CmdExtendedBolusSet(
     var cancel: Boolean,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
-    equilManager: EquilManager
-) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager) {
+    equilManager: EquilManager,
+    operationalState: LumipodOperationalState
+) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager, operationalState) {
+
+    override val wirePort: String = LumipodOperationalCodec.PORT_CONTROL
 
     override fun buildPayload(): ByteArray {
         val rateValue = (insulin * LumipodOperationalCodec.RATE_SCALE).toInt()

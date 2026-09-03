@@ -8,12 +8,20 @@
         <activity
             android:name=".ui.pair.LumipodPairActivity"
             android:exported="false"
+            android:screenOrientation="locked"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="app.aaps.pump.lumipod.ui.pair.LumipodPairActivity" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.fill.LumipodFillActivity"
+            android:exported="false"
+            android:screenOrientation="locked"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@style/AppTheme" />
     </application>
 
 </manifest>

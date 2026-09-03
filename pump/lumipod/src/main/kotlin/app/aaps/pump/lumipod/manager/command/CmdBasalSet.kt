@@ -11,14 +11,18 @@ import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import app.aaps.pump.lumipod.manager.LumipodSession
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.aaps.pump.lumipod.manager.LumipodOperationalState
 
 class CmdBasalSet(
     var basalSchedule: BasalSchedule,
     var profile: Profile,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
-    equilManager: EquilManager
-) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager) {
+    equilManager: EquilManager,
+    operationalState: LumipodOperationalState
+) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager, operationalState) {
+
+    override val wirePort: String = LumipodOperationalCodec.PORT_CONTROL
 
     override fun buildPayload(): ByteArray {
         val buf = ByteBuffer.allocate(2 + 48 * 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -26,7 +30,7 @@ class CmdBasalSet(
         buf.put(LumipodOperationalCodec.SUBTYPE_BASAL_PROFILE)
         val hourlyEntries = basalSchedule.getEntries()
         for (entry in hourlyEntries) {
-            val value = (entry.rate * LumipodOperationalCodec.RATE_SCALE).toInt()
+            val value = (entry.rate * LumipodOperationalCodec.RATE_SCALE / 2).toInt()
             val slot: Int = (value and 0xFFFF)
             buf.putShort(slot.toShort())
             buf.putShort(slot.toShort())

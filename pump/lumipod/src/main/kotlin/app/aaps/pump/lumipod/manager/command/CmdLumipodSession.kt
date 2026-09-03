@@ -18,7 +18,8 @@ class CmdLumipodSession(
     private val identity: ByteArray,
     aapsLogger: AAPSLogger,
     preferences: Preferences,
-    equilManager: EquilManager
+    equilManager: EquilManager,
+    private val operationalState: LumipodOperationalState
 ) : app.aaps.pump.equil.manager.command.BaseCmd(
     System.currentTimeMillis(), aapsLogger, preferences, equilManager
 ) {
@@ -37,7 +38,7 @@ class CmdLumipodSession(
     override fun getEquilResponse(): EquilResponse? {
         response = EquilResponse(createTime)
         try {
-            LumipodOperationalState.clear()
+            operationalState.clear()
             val inner = session.buildRound1Request(identity)
             val key = Utils.hexStringToBytes(LumipodPairing.STAGE1_KEY_HEX)
             val model = AESUtil.aesEncrypt(key, inner)
@@ -106,7 +107,7 @@ class CmdLumipodSession(
             LumipodSession.Stage.AWAITING_ROUND3_RESPONSE -> handleRound3Response()
             else -> {
                 aapsLogger.debug(LTag.PUMPCOMM, "CmdLumipodSession unexpected stage=${session.currentStage}")
-                LumipodOperationalState.clear()
+                operationalState.clear()
                 synchronized(this) {
                     cmdSuccess = false
                     notifyAll()
@@ -129,7 +130,13 @@ class CmdLumipodSession(
         val model = decodeModel()
         val plaintext = Utils.hexStringToBytes(AESUtil.decrypt(model, session.round2Key()))
         session.consumeRound3Response(plaintext)
-        LumipodOperationalState.activate(session)
+        operationalState.activate(session)
+        operationalState.updateRunCode(model.code ?: "0000")
+        // This exact physical BLE notification reliably gets redelivered ~150-300ms later; without
+        // recording its fingerprint, the first LumipodOperationalCmd issued right after activation
+        // catches that redelivery and tries to decrypt it with the operational key -- see
+        // LumipodOperationalState.isStaleResponse kdoc.
+        model.tag?.let { tag -> model.iv?.let { iv -> operationalState.recordResponseFingerprint(tag, iv) } }
         completed = true
         synchronized(this) {
             cmdSuccess = true

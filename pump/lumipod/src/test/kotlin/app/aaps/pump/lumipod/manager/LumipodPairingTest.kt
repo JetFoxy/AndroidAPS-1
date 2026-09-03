@@ -116,11 +116,11 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `buildValidationAck should return single byte with value 1`() {
+    fun `buildValidationAck should return port 0E ack 06 value 01`() {
         val pairing = LumipodPairing()
         pairing.buildStage1Request()
         pairing.handleValidationResponse(acceptedValidationResponse())
-        assertArrayEquals(byteArrayOf(0x01), pairing.buildValidationAck())
+        assertArrayEquals(byteArrayOf(0x0E, 0x06, 0x00, 0x01), pairing.buildValidationAck())
     }
 
     @Test
@@ -177,12 +177,13 @@ class LumipodPairingTest {
     }
 
     @Test
-    fun `buildStage3Request should return correct bytes`() {
+    fun `buildStage3Request should return an empty payload`() {
         val pairing = pairingAwaitingCredentials()
         pairing.handleCredentialsResponse(credentialsResponse())
 
         val request = pairing.buildStage3Request()
-        assertArrayEquals(byteArrayOf(0x0F, 0x09), request)
+        assertArrayEquals(byteArrayOf(), request)
+        assertEquals(0, request.size)
     }
 
     @Test
@@ -236,7 +237,7 @@ class LumipodPairingTest {
         assertTrue(accepted)
         assertEquals(LumipodPairing.Stage.AWAITING_CREDENTIALS, pairing.currentStage)
         val ack = pairing.buildValidationAck()
-        assertEquals(1, ack.size)
+        assertEquals(4, ack.size)
 
         // Credentials round trip (port 0x0E) — separate message from validation. deviceId at
         // `data+0x20` is independent-native-disassembly-confirmed; password as the first 32
@@ -254,8 +255,7 @@ class LumipodPairingTest {
 
         // Stage 3 (bond)
         val s3 = pairing.buildStage3Request()
-        assertEquals(0x0F.toByte(), s3[0]) // PORT_BOND
-        assertEquals(0x09.toByte(), s3[1]) // SUBCMD_BOND
+        assertEquals(0, s3.size) // port and command are supplied by the outer envelope
 
         assertTrue(pairing.isBonded())
     }

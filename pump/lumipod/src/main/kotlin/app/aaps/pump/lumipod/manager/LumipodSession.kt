@@ -210,6 +210,9 @@ class LumipodSession {
  *
  * All rate/dose values use [RATE_SCALE]: `stored = U × 160`.
  *
+ * Wire ports are command-specific: [PORT_MODE] for GET_MODE, [PORT_CONTROL] for delivery and
+ * pump-control commands, and [PORT_CONFIG] for time/history/configuration commands.
+ *
  * ### Subtype map (from PumpOperation.java: operation & 0xFF)
  *
  * | Subtype | SET (01) | GET (02) |
@@ -249,11 +252,17 @@ class LumipodSession {
  */
 object LumipodOperationalCodec {
 
+    const val PORT_MODE: String = "0000"
+    const val PORT_KEEPALIVE: String = "0101"
+    const val PORT_CONTROL: String = "0404"
+    const val PORT_CONFIG: String = "0505"
+
     const val CMD_SET: Byte = 0x01
     const val CMD_GET: Byte = 0x02
     const val CMD_DATA: Byte = 0x05
     const val CMD_ACK: Byte = 0x06
     const val SUBTYPE_TIME: Byte = 0x00
+    const val SUBTYPE_DEVICE_INFO: Byte = 0x01
     const val SUBTYPE_BASAL_PROFILE: Byte = 0x02
     const val SUBTYPE_BOLUS: Byte = 0x03
     const val SUBTYPE_TEMP_BASAL: Byte = 0x04
@@ -263,6 +272,16 @@ object LumipodOperationalCodec {
     const val SUBTYPE_CAPACITY: Byte = 0x09
     const val SUBTYPE_BOLUS_RATIO: Byte = 0x0a
     const val SUBTYPE_ALARM: Byte = 0x0b
+
+    /**
+     * SET_EVENT_CONFIRMED (PLAN P.7) — acknowledges the pump's own alarm latch. Byte-identical to
+     * [SUBTYPE_BASAL_PROFILE]; the two are told apart **only by wire port**:
+     * [SUBTYPE_BASAL_PROFILE] fires on [PORT_CONTROL] (`0404`) and writes a basal profile,
+     * while this subtype MUST go out on [PORT_CONFIG] (`0505`). See
+     * `app.aaps.pump.lumipod.manager.command.CmdEventConfirmSet`, whose `wirePort` and dedicated
+     * port test exist specifically to keep this command off `0404`.
+     */
+    const val SUBTYPE_EVENT_CONFIRM: Byte = 0x02
     /** Pump rates/doses are encoded as U × 160 (uint16 for basal slots, uint32 for TBR/bolus). */
     const val RATE_SCALE: Int = 160
 

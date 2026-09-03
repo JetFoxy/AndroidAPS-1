@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/lumipod_fill_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/lumipod_fill_instructions"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/lumipod_fill_prepare"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/lumipod_fill_prepare" />
+
+    <Button
+        android:id="@+id/lumipod_fill_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/lumipod_fill" />
+
+    <Button
+        android:id="@+id/lumipod_fill_confirm"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/lumipod_fill_check_drop"
+        android:visibility="gone" />
+
+</LinearLayout>

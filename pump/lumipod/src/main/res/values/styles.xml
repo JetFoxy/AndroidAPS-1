@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="pairTitle" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="GrayButton" parent="Widget.MaterialComponents.Button.OutlinedButton" />
+
+    <style name="pairTextError" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">?attr/colorError</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+</resources>

@@ -69,6 +69,10 @@ class LumipodPairing {
     var stage1Nonce: ByteArray? = null
         private set
 
+    /** 32-byte ACK key extracted from validation response bytes 0x00..0x1F. */
+    var ackKey: ByteArray? = null
+        private set
+
     /**
      * Build the 64-byte stage-1 plaintext.
      *
@@ -93,11 +97,13 @@ class LumipodPairing {
      * @param hostId placeholder input hashed into bytes 0-31; see kdoc above.
      * @return 64-byte inner packet.
      */
-    fun buildStage1Request(hostId: String = DEFAULT_HOST_ID): ByteArray {
+    fun buildStage1Request(serialNumber: String = DEFAULT_HOST_ID): ByteArray {
         check(currentStage == Stage.INIT) { "Pairing must start from INIT stage, current=$currentStage" }
         currentStage = Stage.AWAITING_VALIDATION
+        // Identity = 32 bytes of ASCII hex (MD5 of hostId), NOT SHA-256(SN).hex (64B).
+        // Key derivation = SHA-256(nibble(SN)) via computeStage1Key(), used by caller.
         val hostIdDigestHex = MessageDigest.getInstance("MD5")
-            .digest(hostId.toByteArray(Charsets.UTF_8))
+            .digest(serialNumber.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val hostIdBytes = hostIdDigestHex.toByteArray(Charsets.US_ASCII)
         val nonce = ByteArray(STAGE1_NONCE_LENGTH).also { SECURE_RANDOM.nextBytes(it) }
@@ -125,6 +131,7 @@ class LumipodPairing {
         }
         val marker = data.copyOfRange(OFFSET_DEVICE_ID, OFFSET_DEVICE_ID + PAIR_DATA_LENGTH)
         val accepted = marker.any { it != 0x00.toByte() }
+        if (accepted) ackKey = data.copyOfRange(0, PAIR_DATA_LENGTH)
         currentStage = if (accepted) Stage.AWAITING_CREDENTIALS else Stage.REJECTED
         return accepted
     }
@@ -144,7 +151,7 @@ class LumipodPairing {
         check(currentStage == Stage.AWAITING_CREDENTIALS) {
             "ACK requires AWAITING_CREDENTIALS, current=$currentStage"
         }
-        return byteArrayOf(0x01)
+        return byteArrayOf(PORT_PAIR_RESPONSE, OP_ACKNOWLEDGE, PARAM_ZERO, ACK_VALUE)
     }
 
     /**
@@ -195,14 +202,18 @@ class LumipodPairing {
     /**
      * Build the inner packet bytes for stage 3 (bond request).
      *
-     * @return 2-byte inner packet: `[port=0x0F, subcmd=0x09]`
+     * Per Frida trace (2026-08-07): `DevComm::send port=0xF op=0 param=9 len=0`
+     * — the bond request has EMPTY data. DevSM/GCM encrypts 0 plaintext bytes
+     * producing 64 bytes of GCM output (ciphertext + tag + DevSM overhead).
+     *
+     * @return empty byte array
      */
     fun buildStage3Request(): ByteArray {
         check(currentStage == Stage.AWAITING_STAGE3) {
             "Bond request requires AWAITING_STAGE3, current=$currentStage"
         }
         currentStage = Stage.BONDED
-        return byteArrayOf(PORT_BOND, SUBCMD_BOND)
+        return byteArrayOf()
     }
 
     /** Returns `true` once all stages completed successfully. */
@@ -217,6 +228,11 @@ class LumipodPairing {
         const val PORT_BOND: Byte = 0x0F
         const val SUBCMD_PAIR: Byte = 0x07
         const val SUBCMD_BOND: Byte = 0x09
+        const val PORT_COMM: Byte = 0x01
+        const val OP_EVENT: Byte = 0x00
+        const val OP_ACKNOWLEDGE: Byte = 0x06
+        const val PARAM_ZERO: Byte = 0x00
+        const val ACK_VALUE: Byte = 0x01
         const val PAIR_DATA_LENGTH: Int = 32
 
         /**
@@ -263,19 +279,32 @@ class LumipodPairing {
         private val SECURE_RANDOM = SecureRandom()
 
         /**
-         * Stage-1 AES-256-GCM key. Confirmed via a live Frida hook on `mbedtls_gcm_setkey` in
-         * the official app's `libblecomm-lib.so` during real pairing attempts (identical across
-         * 7 separate encrypted messages across two capture sessions) — this is a hardcoded
-         * constant baked into the app binary, not derived from the user's password or the pump
-         * serial. See memory `lumipod_stage1_key_recovered.md` for the capture method and raw
-         * log.
-         *
-         * Also confirmed on 2026-07-11 to be the correct key for decrypting the pump's *reply*
-         * (not just encrypting our request): a real port-0x0D validation response was
-         * successfully AES-GCM-authenticated using [stage1Nonce] as the key (tag verification
-         * would have thrown on a wrong key) — see memory
-         * `lumipod_pairing_2step_handshake_gap.md`.
+         * The stage-1 AES-256-GCM key. **NOT** a hardcoded constant — this is
+         * SHA-256(nibble-decoded serial number). Confirmed via Frida hook on
+         * `mbedtls_gcm_setkey` (2026-08-07, see BLE_AUTHORIZATION_ANALYSIS.md §14.7):
+         * SN "D0067D" → nibble bytes [0x0D,0x00,0x00,0x06,0x07,0x0D] → SHA-256 →
+         * 90f706fcdc8d4c1f343c15a96eab58462f6990d076441634b2f54f533c7f23d2.
          */
+        fun computeStage1Key(serialNumber: String): ByteArray {
+            val nibbles = serialNumber.uppercase().toCharArray().map { c ->
+                c.digitToInt(16).toByte()
+            }.toByteArray()
+            return MessageDigest.getInstance("SHA-256").digest(nibbles)
+        }
+
+        /**
+         * Identity bytes sent in stage-1 (first 32 bytes of 64B inner packet).
+         * Mirrors the official app's `TS_SetConfig(128B config)` which contains
+         * the SHA-256(SN) at offset 0x40.
+         */
+        fun computeIdentity(serialNumber: String): ByteArray {
+            val hash = computeStage1Key(serialNumber)
+            val hex = hash.joinToString("") { "%02x".format(it) }
+            return hex.toByteArray(Charsets.US_ASCII)
+        }
+
+        // Hardcoded fallback for the test device D0067D — SHA-256 of its nibble-decoded SN.
+        @Deprecated("Use computeStage1Key(serial) instead", ReplaceWith("computeStage1Key(serial)"))
         const val STAGE1_KEY_HEX: String =
             "90f706fcdc8d4c1f343c15a96eab58462f6990d076441634b2f54f533c7f23d2"
     }

@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.ui.pair.LumipodPairActivity
+import app.aaps.pump.lumipod.ui.fill.LumipodFillActivity
 import dagger.android.support.DaggerFragment
 import javax.inject.Inject
 
@@ -27,6 +28,7 @@ class LumipodFragment : DaggerFragment() {
 
     private var statusText: TextView? = null
     private var pairButton: Button? = null
+    private var fillButton: Button? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.lumipod_fragment, container, false)
@@ -35,9 +37,13 @@ class LumipodFragment : DaggerFragment() {
         super.onViewCreated(view, savedInstanceState)
         statusText = view.findViewById(R.id.lumipod_status_text)
         pairButton = view.findViewById(R.id.lumipod_pair_button)
+        fillButton = view.findViewById(R.id.lumipod_fill_button)
         pairButton?.setOnClickListener {
             aapsLogger.debug(LTag.PUMPCOMM, "Lumipod: launching pair screen")
             startActivity(Intent(context, LumipodPairActivity::class.java))
+        }
+        fillButton?.setOnClickListener {
+            startActivity(Intent(context, LumipodFillActivity::class.java))
         }
     }
 
@@ -45,8 +51,10 @@ class LumipodFragment : DaggerFragment() {
         super.onResume()
         val address = equilManager.equilState?.address
         statusText?.text = if (address.isNullOrEmpty()) {
+            fillButton?.isEnabled = false
             rh.gs(R.string.lumipod_not_paired)
         } else {
+            fillButton?.isEnabled = true
             rh.gs(R.string.lumipod_paired_status, equilManager.equilState?.serialNumber ?: "", address)
         }
     }
@@ -54,7 +62,9 @@ class LumipodFragment : DaggerFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         pairButton?.setOnClickListener(null)
+        fillButton?.setOnClickListener(null)
         statusText = null
         pairButton = null
+        fillButton = null
     }
 }
