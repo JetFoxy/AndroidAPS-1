@@ -282,6 +282,25 @@ object LumipodOperationalCodec {
      * port test exist specifically to keep this command off `0404`.
      */
     const val SUBTYPE_EVENT_CONFIRM: Byte = 0x02
+
+    /**
+     * SET_ADDRESS (PLAN R.1, 2026-09-04) — recovered from `PumpController::clearAddress()` /
+     * `PumpController::setAddress()` in `libblecomm-lib.so` (nm -D + objdump, no capture): both
+     * call the shared `BleController::send(port, op, param, data, len)` with identical
+     * `(port=0x01, op=CMD_SET, param=0x03)` and a 6-byte payload — `setAddress()` fills it with
+     * the pod's serial (`ByteUtils::snToBytes`), `clearAddress()` zeroes it. Byte-identical to
+     * [SUBTYPE_BOLUS]; the two are told apart **only by wire port** — this one MUST go out on
+     * [PORT_KEEPALIVE] (`0101`), never [PORT_CONTROL] (`0404`), same convention as
+     * [SUBTYPE_EVENT_CONFIRM]/[SUBTYPE_BASAL_PROFILE] above.
+     *
+     * `clearAddress()`'s response is what the official app's `PumpModel.onMessagePump` (case
+     * `operation == 5`) recognises as "pump unbind succeeded" — confirmed live 2026-09-04: a
+     * captured "Отменить контроль помпы" tap sent exactly one such round before the pump's ACK
+     * triggered that path. `BleController::unpair()` (a distinct, unrelated native symbol) is a
+     * dead stub (`return 0xffff` unconditionally, no wire traffic at all) — the unpair *this*
+     * driver's `CmdLumipodUnPair` used to target before this was recovered.
+     */
+    const val SUBTYPE_ADDRESS: Byte = 0x03
     /** Pump rates/doses are encoded as U × 160 (uint16 for basal slots, uint32 for TBR/bolus). */
     const val RATE_SCALE: Int = 160
 
