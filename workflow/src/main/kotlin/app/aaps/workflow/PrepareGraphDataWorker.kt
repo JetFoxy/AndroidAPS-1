@@ -145,7 +145,15 @@ class PrepareGraphDataWorker @AssistedInject constructor(
         if (isStopped) return Result.failure(workDataOf("Error" to "stopped"))
 
         // ===== Phases 4 & 5: IOB/COB autosens + graph data prep (was IobCobOref* + PrepareIobAutosens) =====
-        if (activePlugin.activeSensitivity.isOref1) runIobCobOref1(data) else runIobCobOref(data)
+        // True once this run no longer owns the chain: it was stopped, or a newer generation took the
+        // slot. Asked again right before the result is published, see publishAds().
+        val superseded = {
+            isStopped || workflowChainData.prepareFor(
+                inputData.getString(WorkflowChainData.JOB_KEY),
+                inputData.getLong(WorkflowChainData.GEN_KEY, -1L)
+            ) == null
+        }
+        if (activePlugin.activeSensitivity.isOref1) runIobCobOref1(data, superseded) else runIobCobOref(data, superseded)
         if (isStopped) return Result.failure(workDataOf("Error" to "stopped"))
         prepareIobAutosensGraphData(data)
         if (isStopped) return Result.failure(workDataOf("Error" to "stopped"))
@@ -252,7 +260,7 @@ class PrepareGraphDataWorker @AssistedInject constructor(
 
     // ---------- Phase 4: IOB/COB oref1 (was IobCobOref1Worker) ----------
 
-    private suspend fun runIobCobOref1(data: PrepareGraphData) {
+    private suspend fun runIobCobOref1(data: PrepareGraphData, superseded: () -> Boolean) {
         val start = dateUtil.now()
         try {
             aapsLogger.debug(LTag.AUTOSENS, "AUTOSENSDATA thread started: ${data.reason}")
@@ -462,11 +470,7 @@ class PrepareGraphDataWorker @AssistedInject constructor(
                 autosensData.autosensResult = sensitivity
                 aapsLogger.debug(LTag.AUTOSENS) { autosensData.toString() }
             }
-            data.iobCobCalculator.ads = ads
-            Thread {
-                SystemClock.sleep(1000)
-                rxBus.send(EventAutosensCalculationFinished(data.triggeredByNewBG))
-            }.start()
+            publishAds(data, ads, superseded)
         } finally {
             data.signals.emitProgress(CalculationWorkflow.ProgressData.IOB_COB_OREF, 100)
             aapsLogger.debug(LTag.AUTOSENS) { "AUTOSENSDATA thread ended: ${data.reason}" }
@@ -476,7 +480,7 @@ class PrepareGraphDataWorker @AssistedInject constructor(
 
     // ---------- Phase 4: IOB/COB oref (was IobCobOrefWorker) ----------
 
-    private suspend fun runIobCobOref(data: PrepareGraphData) {
+    private suspend fun runIobCobOref(data: PrepareGraphData, superseded: () -> Boolean) {
         val start = dateUtil.now()
         try {
             aapsLogger.debug(LTag.AUTOSENS) { "AUTOSENSDATA thread started: ${data.reason}" }
@@ -646,16 +650,38 @@ class PrepareGraphDataWorker @AssistedInject constructor(
                 autosensData.autosensResult = sensitivity
                 aapsLogger.debug(LTag.AUTOSENS, autosensData.toString())
             }
-            data.iobCobCalculator.ads = ads
-            Thread {
-                SystemClock.sleep(1000)
-                rxBus.send(EventAutosensCalculationFinished(data.triggeredByNewBG))
-            }.start()
+            publishAds(data, ads, superseded)
         } finally {
             data.signals.emitProgress(CalculationWorkflow.ProgressData.IOB_COB_OREF, 100)
             aapsLogger.debug(LTag.AUTOSENS) { "AUTOSENSDATA thread ended: ${data.reason}" }
             profiler.log(LTag.AUTOSENS, "IobCobThread", start)
         }
+    }
+
+    /**
+     * Puts the locally computed store back into the live calculator, but only while this run still
+     * owns the chain.
+     *
+     * The run works on a clone taken at the start of the phase. `stopCalculation()` returns as soon as
+     * WorkManager marks the work as no longer RUNNING, which happens before the running coroutine sees
+     * its own stop flag - the next check sits at the top of the bucket loop, up to one bucket away.
+     * The caller then invalidates the live store and starts a new chain while this run is still alive.
+     * Without the check below this run would write its clone, taken before that invalidation, over the
+     * state the new chain has already prepared: a lost update (issue #5066).
+     *
+     * The check makes the window small but cannot close it completely, because the caller invalidates
+     * the store before it registers the new generation.
+     *
+     * [EventAutosensCalculationFinished] is sent either way. It only asks its listeners to refresh, and
+     * the graph data in `data.cache` was written by this run whether or not the store was published.
+     */
+    private fun publishAds(data: PrepareGraphData, ads: AutosensDataStore, superseded: () -> Boolean) {
+        if (superseded()) aapsLogger.debug(LTag.AUTOSENS) { "Skipping ads publish (superseded): ${data.reason}" }
+        else data.iobCobCalculator.ads = ads
+        Thread {
+            SystemClock.sleep(1000)
+            rxBus.send(EventAutosensCalculationFinished(data.triggeredByNewBG))
+        }.start()
     }
 
     // ---------- Phase 5: IOB/autosens graph data (was PrepareIobAutosensGraphDataWorker) ----------

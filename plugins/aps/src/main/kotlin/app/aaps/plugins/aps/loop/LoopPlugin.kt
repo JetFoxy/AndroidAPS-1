@@ -150,7 +150,9 @@ class LoopPlugin @Inject constructor(
 ), Loop, PluginConstraints {
 
     private val disposable = CompositeDisposable()
-    override var lastBgTriggeredRun: Long = 0
+    // Volatile: this is now the only gate against a second automatic loop run for the same BG. It is
+    // written by the calculation worker thread and read by the next one, which may be a different one.
+    @Volatile override var lastBgTriggeredRun: Long = 0
     private var carbsSuggestionsSuspendedUntil: Long = 0
     private var prevCarbsreq = 0
     override var lastRun: LastRun? = null
