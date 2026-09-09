@@ -122,6 +122,18 @@ class ApexBluetooth @Inject constructor(
      */
     @Volatile private var authResolved = false
 
+    /**
+     * Set when [onAuthVerdict] sees [PasswordAuth.Verdict.REJECTED], cleared once the following
+     * data-notification subscription resolves. A rejected FFC0 verdict is not, by itself, proof
+     * the pump's data channel is actually gated by it — a 2026-09-09 field capture (a generic BLE
+     * client doing no FFC0 handshake at all) showed the data-notify CCCD subscribing and streaming
+     * real command responses on a pump that had just rejected this exact handshake. So a rejection
+     * no longer disconnects outright; it proceeds to [enableDataNotifications] exactly like the
+     * no-answer fallback, and the string resource here is only shown to the user if that
+     * subscription is *itself* refused — see the `onDescriptorWrite` handling for `READ_UUID`.
+     */
+    @Volatile private var pendingPasswordRejectionMessage: Int? = null
+
     private var mtu: Int = 512
 
     private val readMutex = Any()
@@ -510,9 +522,10 @@ class ApexBluetooth @Inject constructor(
     }
 
     /**
-     * The pump's answer to the password write. Acceptance is what finally permits the `0xFFE4`
-     * subscription; a rejection is a definite, actionable answer and must not be left to time out
-     * into a silent reconnect loop — that is precisely the failure the 2026-09-01 field log shows.
+     * The pump's answer to the password write. Acceptance proceeds straight to the `0xFFE4`
+     * subscription; a rejection does too — it is not, on its own, proof that subscription will
+     * fail (see [pendingPasswordRejectionMessage]'s doc for the 2026-09-09 field evidence). Only a
+     * subsequent refusal of the `0xFFE4` CCCD write itself is treated as confirmed protection.
      */
     private fun onAuthVerdict(value: ByteArray) {
         val gatt = bluetoothGatt
@@ -559,13 +572,15 @@ class ApexBluetooth @Inject constructor(
                     trace("auth.rejected.rollback")
                     preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
                     preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
-                } else {
-                    notificationManager.post(
-                        NotificationId.WRONG_PUMP_PASSWORD,
-                        if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
-                    )
                 }
-                disconnect()
+
+                // Do not disconnect on this alone — see pendingPasswordRejectionMessage's doc.
+                // Proceed exactly like the no-answer fallback; onDescriptorWrite's status check on
+                // the data-notify CCCD write is what actually confirms whether this pump gates its
+                // data channel on FFC0 at all.
+                pendingPasswordRejectionMessage =
+                    if (sentDefault) R.string.apex_bt_password_required else R.string.apex_wrong_bt_password
+                enableDataNotifications(gatt)
             }
 
             PasswordAuth.Verdict.MALFORMED -> {
@@ -605,6 +620,7 @@ class ApexBluetooth @Inject constructor(
         authTimeoutJob?.cancel()
         authWriteCharacteristic = null
         authNotifyCharacteristic = null
+        pendingPasswordRejectionMessage = null
         bluetoothGatt = null
         _status = Status.DISCONNECTED
     }
@@ -785,6 +801,35 @@ class ApexBluetooth @Inject constructor(
                     wakeLock.acquire(10_000L)
                     try {
                         aapsLogger.debug(LTag.PUMPBTCOMM, "Connecting | Notification status: $status")
+                        val rejectionMessage = pendingPasswordRejectionMessage
+                        pendingPasswordRejectionMessage = null
+
+                        if (status != BluetoothGatt.GATT_SUCCESS) {
+                            // If we got here after a rejected FFC0 verdict, this is the actual
+                            // confirmation this pump does gate its data channel on it — the
+                            // 2026-09-09 field capture proved a rejected verdict alone isn't enough
+                            // (see pendingPasswordRejectionMessage's doc). Otherwise it's an
+                            // ordinary CCCD failure, unrelated to the password.
+                            if (rejectionMessage != null) {
+                                aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused after a rejected password (status=$status) — pump genuinely enforces it")
+                                trace("auth.rejected.confirmed", "status=$status")
+                                notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, rejectionMessage)
+                            } else {
+                                aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused (status=$status)")
+                            }
+                            disconnect()
+                            return@launch
+                        }
+
+                        if (rejectionMessage != null) {
+                            // The data channel subscribed fine despite the rejected verdict — this
+                            // pump doesn't actually gate on FFC0. Clear any stale notice from an
+                            // earlier cycle rather than leave it hanging around as a false alarm.
+                            aapsLogger.debug(LTag.PUMPBTCOMM, "Data notifications enabled despite a rejected FFC0 verdict — this pump does not gate on it")
+                            trace("auth.rejected.harmless")
+                            notificationManager.dismiss(NotificationId.WRONG_PUMP_PASSWORD)
+                        }
+
                         gatt.setCharacteristicNotification(readCharacteristic, true)
                         prevCommandMs = SystemClock.uptimeMillis()
                         delay(2000)  // Required for FW 4.11 BLE stack compatibility
