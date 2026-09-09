@@ -507,7 +507,15 @@ class LumipodPumpPlugin @Inject constructor(
     override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setNewBasalProfile")
         val mode = equilManager.equilState?.runMode
-        if (mode === RunMode.RUN || mode === RunMode.SUSPEND) {
+        // runMode is null until something sets it, and the only thing that ever does is the
+        // fill wizard's one-time CmdModelSet(RUN) at initial pod setup (LumipodFillFragment) --
+        // CmdRunningModeGet's reply is a confirmed dead end (see the PLAN M.4 note in
+        // getPumpStatus()) and never supplies a real value. Re-pairing an already-running pod
+        // (app reinstall, forceRecover, phone swap) correctly skips the fill wizard, so runMode
+        // is stuck at null forever with no other path to recover it -- treating that as "pump
+        // confirmed not running" permanently blocked every basal-profile push after any such
+        // re-pair. Unknown must be permissive here, same call isSuspended() already makes.
+        if (mode == null || mode === RunMode.RUN || mode === RunMode.SUSPEND) {
             val basalSchedule = BasalSchedule.mapProfileToBasalSchedule(profile)
             val maxBasal = max(preferences.get(DoubleKey.ApsMaxBasal), profile.getMaxDailyBasal())
             val settingResult = updateBasalAndBolusLimits(constraintsChecker.getMaxBolusAllowed().value(), maxBasal)
@@ -574,7 +582,11 @@ class LumipodPumpPlugin @Inject constructor(
             return pumpEnactResultProvider.get().success(false)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_error_set_temp_basal_failed_validation, BASAL_STEP_DURATION.standardMinutes))
         }
-        if (equilManager.equilState?.runMode !== RunMode.RUN) {
+        // See setNewBasalProfile() above: runMode is null until the fill wizard's one-time
+        // CmdModelSet(RUN), which a re-pair of an already-running pod never runs -- null means
+        // "never learned", not "confirmed stopped", so it must not be refused here either.
+        val runMode = equilManager.equilState?.runMode
+        if (runMode != null && runMode !== RunMode.RUN) {
             return pumpEnactResultProvider.get().enacted(false).success(false)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
         }
@@ -669,7 +681,10 @@ class LumipodPumpPlugin @Inject constructor(
             return pumpEnactResultProvider.get().success(false).enacted(false)
                 .bolusDelivered(0.0).comment("Invalid input")
         }
-        if (equilManager.equilState?.runMode !== RunMode.RUN) {
+        // See setNewBasalProfile() above: runMode == null means "never learned" (fill wizard
+        // never ran, e.g. re-pairing an already-running pod), not "confirmed stopped".
+        val runMode = equilManager.equilState?.runMode
+        if (runMode != null && runMode !== RunMode.RUN) {
             return pumpEnactResultProvider.get().enacted(false).success(false)
                 .bolusDelivered(0.0).comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
         }
@@ -691,6 +706,23 @@ class LumipodPumpPlugin @Inject constructor(
         val rateUPerMin = LumipodIntKey.clampedBolusRateTenths(preferences) / 10.0
         val result = executeViaOwner(CmdLargeBasalSet(detailedBolusInfo.insulin, aapsLogger, preferences, equilManager, lumipodOperationalState, rateUPerMin))
         result.bolusDelivered = if (result.success) detailedBolusInfo.insulin else 0.0
+        if (!result.success) {
+            // 2026-09-09 field finding: the pump enforces its own ~9-10s "no traffic on this link"
+            // disconnect timer, independent of our software timeOut, and it can fire on ANY
+            // connection cycle -- including one whose last write was this bolus. When that happens,
+            // EquilBLE.onConnectionStateChanged(false) fails this command via a plain BLE
+            // disconnect, not a protocol-level rejection: the payload may have fully reached the
+            // pump before the link died, so `success=false` here does NOT mean "0 U delivered", it
+            // means "we don't know". Reporting a bare failure with no comment (the previous
+            // behaviour) left the operator with no reason not to just retry -- which is exactly how
+            // a real double dose happens if the first attempt actually went through. Every other
+            // early-return above this point (insulin==0, wrong run mode, insufficient reservoir) is
+            // a *clean* rejection where the pump was never asked to do anything, and keeps its own
+            // specific comment instead.
+            result.comment("Lumipod: bolus outcome UNKNOWN -- pump link dropped before confirming delivery. " +
+                "Insulin may have been partially or fully delivered. Check the pump display/history " +
+                "before bolusing again -- do not assume this attempt delivered nothing.")
+        }
         if (result.success) {
             activeBolus = ActiveBolus(
                 requested = detailedBolusInfo.insulin,
