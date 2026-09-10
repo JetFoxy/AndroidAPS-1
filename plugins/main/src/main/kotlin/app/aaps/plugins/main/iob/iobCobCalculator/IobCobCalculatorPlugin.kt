@@ -34,6 +34,7 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventAppInitialized
 import app.aaps.core.interfaces.rx.events.EventCalibrationChanged
 import app.aaps.core.interfaces.rx.events.EventConfigBuilderChange
@@ -138,13 +139,16 @@ class IobCobCalculatorPlugin @Inject constructor(
                 },
                 fabricPrivacy::logException
             )
+        // The collectors below all use collectResilient. A plain onEach cancels its collection for good
+        // when the body throws, and the plugin then stops reacting to database changes. For the
+        // GlucoseValue collector that means no more BG triggered loop runs (issue #5066).
         // EffectiveProfileSwitch changes
         persistenceLayer.observeChanges(EPS::class.java)
-            .onEach { epsList ->
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { epsList ->
                 epsList.minOfOrNull { it.timestamp }?.let { timestamp ->
                     newHistoryData(timestamp, bgDataReload = false, triggeredByNewBG = false)
                 }
-            }.launchIn(newScope)
+            }
         // Preference changes
         merge(
             preferences.observe(IntKey.AutosensPeriod).drop(1).map {},
@@ -155,35 +159,40 @@ class IobCobCalculatorPlugin @Inject constructor(
             preferences.observe(DoubleKey.AbsorptionCutOff).drop(1).map {},
             preferences.observe(DoubleKey.AutosensMax).drop(1).map {},
             preferences.observe(DoubleKey.AutosensMin).drop(1).map {},
-        ).onEach { resetDataAndRunCalculation("onPreferenceChange") }.launchIn(newScope)
+        ).collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { resetDataAndRunCalculation("onPreferenceChange") }
         // GlucoseValue changes → reload BG data + trigger loop
         persistenceLayer.observeChanges(GV::class.java)
-            .onEach { gvList ->
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { gvList ->
                 gvList.minOfOrNull { it.timestamp }?.let { timestamp ->
                     scheduleHistoryDataChange(timestamp, reloadBgData = true, triggeredByNewBG = true)
                 }
-            }.launchIn(newScope)
+            }
         // Treatment changes → invalidate caches
         persistenceLayer.observeChanges(CA::class.java)
-            .onEach { list -> list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) } }
-            .launchIn(newScope)
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { list ->
+                list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) }
+            }
         persistenceLayer.observeChanges(BS::class.java)
-            .onEach { list -> list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) } }
-            .launchIn(newScope)
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { list ->
+                list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) }
+            }
         persistenceLayer.observeChanges(BCR::class.java)
-            .onEach { list -> list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) } }
-            .launchIn(newScope)
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { list ->
+                list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) }
+            }
         persistenceLayer.observeChanges(TB::class.java)
-            .onEach { list -> list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) } }
-            .launchIn(newScope)
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { list ->
+                list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) }
+            }
         persistenceLayer.observeChanges(EB::class.java)
-            .onEach { list -> list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) } }
-            .launchIn(newScope)
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) { list ->
+                list.minOfOrNull { it.timestamp }?.let { scheduleHistoryDataChange(it, reloadBgData = false) }
+            }
         // Units change
         preferences.observe(StringKey.GeneralUnits).drop(1)
-            .onEach {
+            .collectResilient(newScope, aapsLogger, LTag.AUTOSENS) {
                 scheduleHistoryDataChange(0, reloadBgData = true)
-            }.launchIn(newScope)
+            }
         disposable += rxBus
             .toObservable(EventAppInitialized::class.java)
             .observeOn(aapsSchedulers.io)
@@ -212,6 +221,13 @@ class IobCobCalculatorPlugin @Inject constructor(
         disposable.clear()
         historyWorker?.shutdown()
         historyWorker = null
+        // scheduledData has to go too. A shutdown during the debounce delay leaves it set, and the guard
+        // in scheduleHistoryDataChange would then take the "newer timestamp" branch for every later
+        // change and never schedule anything again.
+        synchronized(this) {
+            scheduledHistoryPost = null
+            scheduledData = null
+        }
         super.onStop()
     }
 
@@ -463,18 +479,44 @@ class IobCobCalculatorPlugin @Inject constructor(
             val mergedReload = reloadBgData || (scheduledData?.reloadBgData ?: false)
             val mergedTriggeredByNewBG = triggeredByNewBG || (scheduledData?.triggeredByNewBG ?: false)
             val data = ScheduledHistoryData(oldDataTimestamp, mergedReload, mergedTriggeredByNewBG)
-            scheduledData = data
-            scheduledHistoryPost = historyWorker?.schedule(
+            val post = historyWorker?.schedule(
                 {
                     synchronized(this) {
-                        aapsLogger.debug(LTag.AUTOSENS, "Running newHistoryData")
-                        runBlocking { persistenceLayer.clearCachedTddData(MidnightTime.calc(data.oldDataTimestamp)) }
-                        newHistoryData(data.oldDataTimestamp, data.reloadBgData, data.triggeredByNewBG)
-                        scheduledData = null
-                        scheduledHistoryPost = null
+                        try {
+                            aapsLogger.debug(LTag.AUTOSENS, "Running newHistoryData")
+                            runBlocking { persistenceLayer.clearCachedTddData(MidnightTime.calc(data.oldDataTimestamp)) }
+                            newHistoryData(data.oldDataTimestamp, data.reloadBgData, data.triggeredByNewBG)
+                        } catch (e: Exception) {
+                            // The invalidation did not finish, so the caches can still hold values built
+                            // from the old data. Throw them away instead of letting the loop dose from a
+                            // half invalidated cache. Nothing is started here: the next glucose value
+                            // rebuilds everything through the normal path.
+                            aapsLogger.error(LTag.AUTOSENS, "newHistoryData failed, dropping all cached data", e)
+                            clearCache()
+                            ads.reset()
+                        } finally {
+                            // Clear only what this run owns. A newer request can take the lock between
+                            // our delay running out and us getting it, and it has published its own
+                            // scheduledData and job by then. Every scheduled body reaches this line, so the
+                            // owner always clears its own state and the guard above can never stay stuck
+                            // on an entry with no job behind it (issue #5066).
+                            if (scheduledData === data) {
+                                scheduledData = null
+                                scheduledHistoryPost = null
+                            }
+                        }
                     }
                 }, 5L, TimeUnit.SECONDS
             )
+            // Publish only when something is really scheduled. With a stopped plugin historyWorker is
+            // null, and a scheduledData with no runner behind it would wedge the guard above in the
+            // same way.
+            if (post == null) {
+                aapsLogger.error(LTag.AUTOSENS, "Plugin is stopped, history data change dropped")
+            } else {
+                scheduledData = data
+                scheduledHistoryPost = post
+            }
         } else {
             // asked reload is newer -> adjust params only
             scheduledData?.let {
