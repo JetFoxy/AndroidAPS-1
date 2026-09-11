@@ -19,7 +19,7 @@ class TriggerCycleDayTest : TriggerTestBase() {
         periodCalendarPlugin = mock(extraInterfaces = arrayOf(PeriodCalendar::class))
         periodCalendar = periodCalendarPlugin as PeriodCalendar
         whenever(periodCalendarPlugin.isEnabled()).thenReturn(true)
-        whenever(activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class.java)).thenReturn(arrayListOf(periodCalendarPlugin))
+        whenever(activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class)).thenReturn(arrayListOf(periodCalendarPlugin))
     }
 
     @Test

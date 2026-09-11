@@ -230,7 +230,7 @@ fun TriggerIobTHEditor(t: TriggerIobTH, onChange: () -> Unit, tick: Int = 0) {
             onValueChange = { t.iobTHpercent.value = it.toInt(); onChange() },
             valueRange = 10.0..100.0,
             step = 5.0,
-            unitLabelResId = KeysR.string.units_percent,
+            unitLabel = CoreUiStrings.units_percent,
             compact = true
         )
     }

@@ -8,11 +8,12 @@ import app.aaps.plugins.periodcalendar.model.CyclePhase
 import app.aaps.plugins.periodcalendar.model.CycleStartRecord
 import kotlinx.serialization.json.Json
 import java.util.Calendar
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlin.math.roundToInt
 
-@Singleton
+@SingleIn(AppScope::class)
 class CycleCounterService
     @Inject
     constructor(

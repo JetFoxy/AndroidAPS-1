@@ -58,7 +58,7 @@ class TriggerCyclePhase(deps: TriggerDeps) : Trigger(deps) {
     }
 
     private fun periodCalendarPlugin(): PeriodCalendar? {
-        val plugin = activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class.java).firstOrNull() ?: return null
+        val plugin = activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class).firstOrNull() ?: return null
         if (plugin !is PluginBase || !plugin.isEnabled()) return null
         return plugin as? PeriodCalendar
     }

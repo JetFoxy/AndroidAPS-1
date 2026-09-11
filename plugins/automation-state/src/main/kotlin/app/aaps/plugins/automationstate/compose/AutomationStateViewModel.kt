@@ -2,19 +2,23 @@ package app.aaps.plugins.automationstate.compose
 
 import androidx.lifecycle.ViewModel
 import app.aaps.plugins.automationstate.services.AutomationStateService
-import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import javax.inject.Inject
 
 data class AutomationStateUiState(
     val states: List<Pair<String, String>> = emptyList(),
     val stateValues: Map<String, List<String>> = emptyMap()
 )
 
-@HiltViewModel
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+@ViewModelKey
 class AutomationStateViewModel @Inject constructor(
     private val automationStateService: AutomationStateService
 ) : ViewModel() {

@@ -7,6 +7,7 @@ import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.plugins.automationstate.compose.AutomationStateComposeContent
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -28,9 +29,9 @@ class AutomationStatePlugin @Inject constructor(
     PluginDescription()
         .mainType(PluginType.GENERAL)
         .composeContent { AutomationStateComposeContent() }
-        .pluginName(R.string.automation_states)
-        .shortName(R.string.automation_states_short)
-        .description(R.string.description_automation_states)
+        .pluginName(TextRef.AndroidRes(R.string.automation_states))
+        .shortName(TextRef.AndroidRes(R.string.automation_states_short))
+        .description(TextRef.AndroidRes(R.string.description_automation_states))
         .enableByDefault(true),
     ownPreferences = emptyList(),
     aapsLogger, rh, preferences

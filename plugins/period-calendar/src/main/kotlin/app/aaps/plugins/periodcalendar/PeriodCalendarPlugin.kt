@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.periodcalendar.PeriodCalendar
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.plugins.periodcalendar.compose.PeriodCalendarComposeContent
 import app.aaps.plugins.periodcalendar.services.CycleCounterService
 import dev.zacsweers.metro.AppScope
@@ -33,9 +34,9 @@ class PeriodCalendarPlugin
                 .mainType(PluginType.GENERAL)
                 .composeContent { PeriodCalendarComposeContent() }
                 .icon(IcPeriodCalendar)
-                .pluginName(R.string.period_calendar)
-                .shortName(R.string.period_calendar_short)
-                .description(R.string.description_period_calendar)
+                .pluginName(TextRef.AndroidRes(R.string.period_calendar))
+                .shortName(TextRef.AndroidRes(R.string.period_calendar_short))
+                .description(TextRef.AndroidRes(R.string.description_period_calendar))
                 .enableByDefault(true),
             aapsLogger,
             rh,

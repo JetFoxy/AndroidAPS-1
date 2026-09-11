@@ -45,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import app.aaps.core.ui.compose.metroViewModel
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.automationstate.R
@@ -58,7 +58,7 @@ class AutomationStateComposeContent : ComposablePluginContent {
         onNavigateBack: () -> Unit,
         onSettings: (() -> Unit)?
     ) {
-        val viewModel: AutomationStateViewModel = hiltViewModel()
+        val viewModel: AutomationStateViewModel = metroViewModel()
         val uiState by viewModel.uiState.collectAsState()
 
         var showAddStateDialog by remember { mutableStateOf(false) }

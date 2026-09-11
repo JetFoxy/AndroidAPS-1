@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.metro)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.hilt)
     alias(libs.plugins.compose.compiler)
     id("android-module-dependencies")
     id("test-module-dependencies")
@@ -22,10 +22,6 @@ dependencies {
     implementation(project(":plugins:automation"))
 
     implementation("androidx.compose.foundation:foundation")
-    implementation(libs.androidx.hilt.navigation.compose)
-
-    ksp(libs.com.google.dagger.hilt.compiler)
-    implementation(libs.com.google.dagger.hilt.android)
 
     testImplementation(project(":shared:tests"))
     testImplementation(project(":shared:impl"))
