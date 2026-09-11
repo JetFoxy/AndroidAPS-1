@@ -9,16 +9,16 @@ import app.aaps.database.entities.TABLE_AUTOISF_VALUES
 internal interface AutoIsfValuesDao : TraceableDao<AutoIsfValues> {
 
     @Query("SELECT * FROM $TABLE_AUTOISF_VALUES WHERE id = :id")
-    override fun findById(id: Long): AutoIsfValues?
+    override suspend fun findById(id: Long): AutoIsfValues?
 
     @Query("DELETE FROM $TABLE_AUTOISF_VALUES")
-    override fun deleteAllEntries()
+    override suspend fun deleteAllEntries()
 
     @Query("DELETE FROM $TABLE_AUTOISF_VALUES WHERE timestamp < :than")
-    override fun deleteOlderThan(than: Long): Int
+    override suspend fun deleteOlderThan(than: Long): Int
 
     @Query("DELETE FROM $TABLE_AUTOISF_VALUES WHERE referenceId IS NOT NULL")
-    override fun deleteTrackedChanges(): Int
+    override suspend fun deleteTrackedChanges(): Int
 
     @Query("SELECT * FROM $TABLE_AUTOISF_VALUES WHERE timestamp >= :timestamp ORDER BY timestamp")
     suspend fun getFromTime(timestamp: Long): List<AutoIsfValues>

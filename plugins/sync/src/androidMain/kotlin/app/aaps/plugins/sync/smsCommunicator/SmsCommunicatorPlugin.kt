@@ -331,7 +331,7 @@ class SmsCommunicatorPlugin @Inject constructor(
 
                 "AAPSCLIENT" ->
                     if (divided.size == 2) processNSCLIENT(divided, receivedSms)
-                    else sendSMS(Sms(receivedSms.phoneNumber, rh.gs(R.string.wrong_format)))
+                    else sendSMS(Sms(receivedSms.phoneNumber, rh.gs(SyncStrings.wrong_format)))
 
                 "PUMP"     ->
                     if (!remoteCommandsAllowed && divided.size > 1) sendSMS(Sms(receivedSms.phoneNumber, rh.gs(SyncStrings.smscommunicator_remote_command_not_allowed)))
@@ -577,7 +577,7 @@ class SmsCommunicatorPlugin @Inject constructor(
             sendSMS(Sms(receivedSms.phoneNumber, "AAPSCLIENT RESTART SENT"))
             receivedSms.processed = true
         } else
-            sendSMS(Sms(receivedSms.phoneNumber, rh.gs(R.string.wrong_format)))
+            sendSMS(Sms(receivedSms.phoneNumber, rh.gs(SyncStrings.wrong_format)))
     }
 
     private fun processHELP(divided: Array<String>, receivedSms: Sms) {
