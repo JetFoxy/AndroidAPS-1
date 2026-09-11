@@ -380,7 +380,6 @@ class CommandQueueImplementation @Inject constructor(
         performing = null
         queueLock.withLock {
             for (i in queue.indices) {
-                queue[i].cancel(app.aaps.core.ui.R.string.connectiontimedout)
                 // Connection-timeout drop: the pump was never reached, so the command was not
                 // executed. Report failure (success = false) so a waiting bolus caller is not told
                 // a dose was delivered. (Supersession via removeAll keeps the default success = true.)

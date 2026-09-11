@@ -5,8 +5,8 @@ import android.os.Binder
 import android.os.IBinder
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventBTChange
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.apexcn.connectivity.ApexCnBluetooth
@@ -15,16 +15,18 @@ import app.aaps.pump.apexcn.connectivity.commands.device.*
 import app.aaps.pump.apexcn.connectivity.commands.pump.*
 import app.aaps.pump.apexcn.events.EventApexCnPumpDataChanged
 import app.aaps.pump.apexcn.interfaces.ApexCnBluetoothCallback
-import dagger.android.DaggerService
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
+import app.aaps.core.objects.workflow.MetroService
+import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import java.util.Timer
-import javax.inject.Inject
 import kotlin.concurrent.schedule
 
-class ApexCnService : DaggerService(), ApexCnBluetoothCallback {
+class ApexCnService : MetroService(), ApexCnBluetoothCallback {
 	@Inject lateinit var aapsLogger: AAPSLogger
-	@Inject lateinit var aapsSchedulers: AapsSchedulers
 	@Inject lateinit var preferences: Preferences
 	@Inject lateinit var rxBus: RxBus
 	@Inject lateinit var apexCnBluetooth: ApexCnBluetooth
@@ -35,7 +37,7 @@ class ApexCnService : DaggerService(), ApexCnBluetoothCallback {
 	}
 
 	private val binder = LocalBinder()
-	private val disposable = CompositeDisposable()
+	private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 	private var heartbeatTimer: Timer? = null
 	private var manualDisconnect = false
 	private var connectionFinished = false
@@ -51,23 +53,23 @@ class ApexCnService : DaggerService(), ApexCnBluetoothCallback {
 		aapsLogger.debug(LTag.PUMP, "ApexCnService created")
 		apexCnBluetooth.setCallback(this)
 
-		disposable += rxBus
-			.toObservable(EventBTChange::class.java)
-			.observeOn(aapsSchedulers.io)
-			.subscribe({ event ->
+		// UNDISPATCHED because RxBus has no replay, so a scheduled collector could miss an event
+		// sent before it starts.
+		rxBus.toFlow(EventBTChange::class)
+			.collectResilient(serviceScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { event ->
 				if (event.state == EventBTChange.Change.DISCONNECT) {
 					aapsLogger.debug(LTag.PUMP, "System BT disconnect detected")
 					apexCnBluetooth.disconnect()
 					onDisconnect()
 				}
-			}, { aapsLogger.error(LTag.PUMP, "Error in BT change handler", it) })
+			}
 	}
 
 	override fun onDestroy() {
 		aapsLogger.debug(LTag.PUMP, "ApexCnService destroyed")
 		stopHeartbeat()
 		apexCnBluetooth.disconnect()
-		disposable.clear()
+		serviceScope.cancel()
 		super.onDestroy()
 	}
 

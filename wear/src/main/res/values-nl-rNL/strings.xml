@@ -312,20 +312,7 @@
     <string name="confirm">Bevestigen</string>
     <string name="request">Aanvraag</string>
     <string name="constraint_applied">Beperking toegepast!</string>
-    <string name="wizard_total_insulin">Totaal Insuline</string>
-    <string name="wizard_calculation">Berekening</string>
-    <string name="wizard_settings_format">Kh/I:%1$s | ISF %2$s</string>
-    <string name="wizard_result_bg">BG</string>
-    <string name="wizard_result_bg_tt">BG (TT: %1$s)</string>
-    <string name="wizard_result_trend">15 min trend</string>
-    <string name="wizard_result_iob">IOB</string>
-    <string name="wizard_result_new_iob">Nieuwe IOB: %1$s E</string>
-    <string name="wizard_result_cob">COB (%1$.1f g)</string>
-    <string name="wizard_result_carbs">Koolhydraten (%1$d g)</string>
-    <string name="wizard_result_subtotal">Subtotaal</string>
     <string name="wizard_result_correction">Correctie</string>
-    <string name="wizard_result_total">Totaal</string>
-    <string name="wizard_insulin_format">%1$s E</string>
     <string name="wizard_result_correction_percentage">%1$d%%</string>
     <string name="wizard_carbs_with_time" comment="%1$d=grams, %2$s=signed minute offset e.g. +20 or -5. Example: 30 g (+20 min)">%1$d g (%2$s min)</string>
     <string name="wizard_result_ecarbs" comment="%1$d=grams, %2$d=duration hours, %3$d=delay minutes. Example: 16 g / 2 h (+90 min)">%1$d g /%2$d u(+%3$d min)</string>

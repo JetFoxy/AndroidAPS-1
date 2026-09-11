@@ -18,8 +18,8 @@ import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventInitializationChanged
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
 import app.aaps.core.interfaces.rx.events.EventQueueChanged
@@ -39,10 +39,11 @@ import app.aaps.pump.apex.connectivity.commands.device.GetValue
 import app.aaps.pump.apex.ApexPump
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,16 +55,16 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
+import dev.zacsweers.metro.Inject
 import app.aaps.core.ui.R as CoreUiR
 
-@HiltViewModel
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+@ViewModelKey
 @Stable
 class ApexOverviewViewModel @Inject constructor(
     private val aapsLogger: AAPSLogger,
     private val rh: ResourceHelper,
     rxBus: RxBus,
-    aapsSchedulers: AapsSchedulers,
     private val commandQueue: CommandQueue,
     private val dateUtil: DateUtil,
     private val apexPump: ApexPump,
@@ -73,27 +74,25 @@ class ApexOverviewViewModel @Inject constructor(
     private val ch: ConcentrationHelper,
     private val uel: UserEntryLogger,
     private val preferences: Preferences,
-    @ApplicationContext private val context: Context
+    private val context: Context
 ) : ViewModel() {
-
-    private val disposable = CompositeDisposable()
 
     private val rxTrigger = MutableStateFlow(0L)
 
-    private val communicationStatus = PumpCommunicationStatus(rxBus, commandQueue, context, viewModelScope)
+    private val communicationStatus = PumpCommunicationStatus(rxBus, commandQueue, rh, viewModelScope)
 
     init {
-        for (clazz in listOf(
-            EventInitializationChanged::class.java,
-            EventPumpStatusChanged::class.java,
-            EventApexPumpDataChanged::class.java,
-            EventQueueChanged::class.java,
-        )) {
-            disposable += rxBus
-                .toObservable(clazz)
-                .observeOn(aapsSchedulers.io)
-                .subscribe({ rxTrigger.value = System.currentTimeMillis() }, { aapsLogger.error(LTag.PUMP, "Error", it) })
-        }
+        // viewModelScope dies with the view model like the CompositeDisposable did. UNDISPATCHED
+        // because RxBus has no replay, so a scheduled collector could miss an event sent before it
+        // starts.
+        rxBus.toFlow(EventInitializationChanged::class)
+            .collectResilient(viewModelScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { rxTrigger.value = System.currentTimeMillis() }
+        rxBus.toFlow(EventPumpStatusChanged::class)
+            .collectResilient(viewModelScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { rxTrigger.value = System.currentTimeMillis() }
+        rxBus.toFlow(EventApexPumpDataChanged::class)
+            .collectResilient(viewModelScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { rxTrigger.value = System.currentTimeMillis() }
+        rxBus.toFlow(EventQueueChanged::class)
+            .collectResilient(viewModelScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { rxTrigger.value = System.currentTimeMillis() }
 
         tickerFlow(15_000L)
             .onEach { rxTrigger.value = System.currentTimeMillis() }
@@ -114,11 +113,6 @@ class ApexOverviewViewModel @Inject constructor(
         .map { buildUiState() }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), buildUiState())
-
-    override fun onCleared() {
-        super.onCleared()
-        disposable.clear()
-    }
 
     fun onRefreshClick() {
         viewModelScope.launch {

@@ -2,12 +2,13 @@ package app.aaps.pump.lumipod.keys
 
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.IntentPreferenceKey
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.pump.lumipod.R
 
 enum class LumipodIntentKey(
     override val key: String,
-    override val titleResId: Int = 0,
-    override val summaryResId: Int? = null,
+    override val title: TextRef = TextRef.AndroidRes(0),
+    override val summary: TextRef? = null,
     override val defaultedBySM: Boolean = false,
     override val showInApsMode: Boolean = true,
     override val showInNsClientMode: Boolean = true,
@@ -25,7 +26,7 @@ enum class LumipodIntentKey(
      */
     ClearPumpAlarm(
         key = "lumipod_clear_pump_alarm",
-        titleResId = R.string.lumipod_clear_pump_alarm,
-        summaryResId = R.string.lumipod_clear_pump_alarm_summary
+        title = TextRef.AndroidRes(R.string.lumipod_clear_pump_alarm),
+        summary = TextRef.AndroidRes(R.string.lumipod_clear_pump_alarm_summary)
     )
 }

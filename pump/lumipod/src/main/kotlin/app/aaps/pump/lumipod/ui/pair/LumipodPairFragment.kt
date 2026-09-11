@@ -50,12 +50,13 @@ import app.aaps.pump.lumipod.manager.LumipodOperationalState
 import app.aaps.pump.lumipod.manager.command.CmdLumipodSession
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import dagger.android.support.DaggerFragment
+import androidx.fragment.app.Fragment
+import app.aaps.core.interfaces.di.injectMetroMembers
+import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 import java.util.regex.Pattern
-import javax.inject.Inject
 
-class LumipodPairFragment : DaggerFragment() {
+class LumipodPairFragment : Fragment() {
 
     @Inject lateinit var rh: ResourceHelper
     @Inject lateinit var aapsLogger: AAPSLogger
@@ -64,6 +65,11 @@ class LumipodPairFragment : DaggerFragment() {
     @Inject lateinit var commandQueue: CommandQueue
     @Inject lateinit var equilManager: EquilManager
     @Inject lateinit var lumipodOperationalState: LumipodOperationalState
+
+    override fun onAttach(context: Context) {
+        context.injectMetroMembers(this)
+        super.onAttach(context)
+    }
 
     private val bluetoothAdapter: BluetoothAdapter? get() = (context?.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter
     private var settings: ScanSettings? = null

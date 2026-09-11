@@ -5,7 +5,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 
-object PhoneMovementDetector : SensorEventListener {
+actual object PhoneMovementDetector : SensorEventListener {
 
     private var lastUpdateTimestamp: Long = 0
     private const val movementThreshold: Double = 1.05
@@ -25,7 +25,7 @@ object PhoneMovementDetector : SensorEventListener {
         }
     }
 
-    fun phoneMoved() : Boolean {
+    actual fun phoneMoved() : Boolean {
         return (lastUpdateTimestamp + 15 * 60000) > System.currentTimeMillis()
     }
 

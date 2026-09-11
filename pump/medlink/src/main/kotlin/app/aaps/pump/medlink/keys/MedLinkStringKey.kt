@@ -2,12 +2,13 @@ package app.aaps.pump.medlink.keys
 
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.StringPreferenceKey
+import app.aaps.core.keys.interfaces.TextRef
 
 enum class MedLinkStringKey(
     override val key: String,
     override val defaultValue: String,
-    override val titleResId: Int = 0,
-    override val summaryResId: Int? = null,
+    override val title: TextRef = TextRef.AndroidRes(0),
+    override val summary: TextRef? = null,
     override val defaultedBySM: Boolean = false,
     override val showInApsMode: Boolean = true,
     override val showInNsClientMode: Boolean = true,

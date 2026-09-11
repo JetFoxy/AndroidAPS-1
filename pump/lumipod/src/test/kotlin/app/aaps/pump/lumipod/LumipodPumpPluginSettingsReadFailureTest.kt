@@ -84,8 +84,8 @@ class LumipodPumpPluginSettingsReadFailureTest : TestBaseWithProfile() {
         // null in both cases -- see CmdSettingGet.parseOperationalResponse).
         whenever(equilManager.executeCmd(any())).thenAnswer { invocation ->
             val cmd = invocation.getArgument<BaseCmd>(0)
-            if (cmd is CmdSettingGet) pumpEnactResultProvider.get().success(false).enacted(false).comment("simulated read failure")
-            else pumpEnactResultProvider.get().success(true).enacted(true)
+            if (cmd is CmdSettingGet) pumpEnactResultProvider().success(false).enacted(false).comment("simulated read failure")
+            else pumpEnactResultProvider().success(true).enacted(true)
         }
 
         val result = plugin.setNewBasalProfile(ProfileSealed.PP(validProfile.value, validProfile.activePlugin))
@@ -113,17 +113,17 @@ class LumipodPumpPluginSettingsReadFailureTest : TestBaseWithProfile() {
                     cmd.parseOperationalResponse(
                         ByteArray(4) + byteArrayOf(LumipodOperationalCodec.CMD_DATA, LumipodOperationalCodec.SUBTYPE_SETTING) + settingsBlob
                     )
-                    pumpEnactResultProvider.get().success(true).enacted(true)
+                    pumpEnactResultProvider().success(true).enacted(true)
                 }
 
                 is CmdSettingSet -> {
                     // buildPayload() is [CMD_SET, SUBTYPE_SETTING] + the 20-byte settings blob this
                     // command actually sends -- the real "01 05" wire write this test inspects.
                     capturedWrittenSettings = cmd.buildPayload().copyOfRange(2, 2 + CmdSettingSet.SETTINGS_SIZE)
-                    pumpEnactResultProvider.get().success(true).enacted(true)
+                    pumpEnactResultProvider().success(true).enacted(true)
                 }
 
-                else             -> pumpEnactResultProvider.get().success(true).enacted(true)
+                else             -> pumpEnactResultProvider().success(true).enacted(true)
             }
         }
 

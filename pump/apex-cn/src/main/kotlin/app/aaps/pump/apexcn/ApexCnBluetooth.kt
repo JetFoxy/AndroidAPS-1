@@ -1,5 +1,5 @@
 package app.aaps.pump.apexcn
 
-import javax.inject.Inject
+import dev.zacsweers.metro.Inject
 
 class ApexCnBluetooth @Inject constructor()

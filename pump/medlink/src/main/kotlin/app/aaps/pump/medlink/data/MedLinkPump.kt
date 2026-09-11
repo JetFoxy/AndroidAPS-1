@@ -4,8 +4,9 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.pump.PumpInsulin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
 /**
  * Holds current state of the Medtronic 554/754 pump as reported by the Med-Link dongle.
@@ -17,7 +18,7 @@ import javax.inject.Singleton
  *   0x98 → TBR status (percent, rate, remaining minutes)
  *   0x92 → basal profile (up to 16 segments)
  */
-@Singleton
+@SingleIn(AppScope::class)
 class MedLinkPump @Inject constructor() {
 
     val pumpType = PumpType.MEDLINK_MEDTRONIC_554_754_VEO

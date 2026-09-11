@@ -1,8 +1,9 @@
 package app.aaps.pump.lumipod.manager
 
 import app.aaps.pump.equil.manager.EquilCmdModel
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
 /**
  * Injected, singleton-scoped holder for the active [LumipodSession] (and the encryption key
@@ -43,7 +44,7 @@ import javax.inject.Singleton
  * a separate read of [runCode]) is still not atomic *as a whole* — only each individual call into
  * this object is — same as before this pass; O.1b does not change that.
  */
-@Singleton
+@SingleIn(AppScope::class)
 class LumipodOperationalState @Inject constructor() {
 
     private var backingSession: LumipodSession? = null

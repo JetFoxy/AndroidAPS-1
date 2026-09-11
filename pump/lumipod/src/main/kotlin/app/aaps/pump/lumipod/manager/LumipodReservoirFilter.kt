@@ -3,8 +3,9 @@ package app.aaps.pump.lumipod.manager
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.pump.lumipod.keys.LumipodIntKey
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
 /**
  * Plausibility filter sitting between `EquilManager.decodeData`'s BLE-advertisement reservoir
@@ -57,7 +58,7 @@ import javax.inject.Singleton
  * is a `@Singleton` shared with the equil driver, and this filter has no reason to change what that
  * module writes -- it only decides what `pump/lumipod` reads back out.
  */
-@Singleton
+@SingleIn(AppScope::class)
 class LumipodReservoirFilter @Inject constructor(private val aapsLogger: AAPSLogger) {
 
     @Volatile private var lastAccepted: Int? = null

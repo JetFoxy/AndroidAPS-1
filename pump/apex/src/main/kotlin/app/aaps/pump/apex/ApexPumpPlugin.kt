@@ -32,7 +32,6 @@ import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.pump.defs.fillFor
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.events.EventAppExit
@@ -61,17 +60,20 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metro.IntKey as MetroIntKey
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
-import org.json.JSONException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import app.aaps.core.interfaces.rx.collectResilient
+import app.aaps.core.keys.interfaces.TextRef
 
-import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -85,12 +87,11 @@ import kotlin.math.roundToLong
 @SingleIn(AppScope::class)
 class ApexPumpPlugin @Inject constructor(
     aapsLogger: AAPSLogger,
-    rh: ResourceHelper,
+    override val rh: ResourceHelper,
     preferences: Preferences,
     commandQueue: CommandQueue,
     val context: Context,
     val rxBus: RxBus,
-    val aapsSchedulers: AapsSchedulers,
     val fabricPrivacy: FabricPrivacy,
     private val pumpEnactResultProvider: () -> PumpEnactResult,
     val dateUtil: DateUtil,
@@ -103,16 +104,15 @@ class ApexPumpPlugin @Inject constructor(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
         .composeContent { _ -> ApexComposeContent() }
-        .pluginName(R.string.apex_plugin_name)
-        .shortName(R.string.apex_plugin_shortname)
-        .description(R.string.apex_plugin_description),
+        .pluginName(TextRef.AndroidRes(R.string.apex_plugin_name))
+        .shortName(TextRef.AndroidRes(R.string.apex_plugin_shortname))
+        .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
     ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
     aapsLogger, rh, preferences, commandQueue
 ), Pump, PluginConstraints {
 
-    private val disposable = CompositeDisposable()
+    private val eventJobs = mutableListOf<Job>()
     private var lastProfileCheckMs = 0L
-
     private var service: ApexService? = null
     private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceDisconnected(name: ComponentName) {
@@ -135,21 +135,22 @@ class ApexPumpPlugin @Inject constructor(
         updatePumpDescription()
         aapsLogger.debug(LTag.PUMP, "Starting APEX plugin")
         context.bindService(Intent(context, ApexService::class.java), connection, Context.BIND_AUTO_CREATE)
-        disposable += rxBus
-            .toObservable(EventAppExit::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ context.unbindService(connection) }, fabricPrivacy::logException)
-        disposable += rxBus
-            .toObservable(EventApexPumpDataChanged::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ checkProfileAfterHeartbeat() }, fabricPrivacy::logException)
+        eventJobs += rxBus.toFlow(EventAppExit::class)
+            .collectResilient(appScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) {
+                context.unbindService(connection)
+            }
+        eventJobs += rxBus.toFlow(EventApexPumpDataChanged::class)
+            .collectResilient(appScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) {
+                checkProfileAfterHeartbeat()
+            }
     }
 
     override suspend fun onStop() {
         aapsLogger.debug(LTag.PUMP, "Stopping APEX plugin")
         service?.disconnect()
         context.unbindService(connection)
-        disposable.clear()
+        eventJobs.forEach { it.cancel() }
+        eventJobs.clear()
         super.onStop()
     }
 
@@ -228,29 +229,25 @@ class ApexPumpPlugin @Inject constructor(
         service?.stopConnectionLoop()
     }
 
-    override fun updateExtendedJsonStatus(extendedStatus: JSONObject) {
+    override fun extendedStatus(): JsonObject = buildJsonObject {
         val now = System.currentTimeMillis()
-        if (!isInitialized() || !isConnected()) return
+        if (!isInitialized() || !isConnected()) return@buildJsonObject
 
         val date = pump.dateTime
-        if (date.millis + 60 * 60 * 1000L < System.currentTimeMillis()) return
-        val status = pump.status ?: return
+        if (date.millis + 60 * 60 * 1000L < now) return@buildJsonObject
+        val status = pump.status ?: return@buildJsonObject
 
-        try {
-            val lastBolus = pump.lastBolus
-            if (lastBolus != null) {
-                extendedStatus.put("lastBolus", dateUtil.dateAndTimeString(lastBolus.dateTime.millis))
-                extendedStatus.put("lastBolusAmount", lastBolus.standardPerformed * 0.025)
-            }
-            if (status.tbr != null) {
-                extendedStatus.put("TempBasalAbsoluteRate", status.tbr.rate ?: (baseBasalRate.cU * status.tbr.percentage!! / 100.0))
-                extendedStatus.put("TempBasalStart", dateUtil.dateAndTimeString(now - status.tbr.elapsedMinutes * 1000))
-                extendedStatus.put("TempBasalRemaining", status.tbr.elapsedMinutes - status.tbr.durationMinutes)
-            }
-            extendedStatus.put("BaseBasalRate", baseBasalRate)
-        } catch (e: JSONException) {
-            aapsLogger.error(LTag.PUMP, "Unhandled exception: $e")
+        val lastBolus = pump.lastBolus
+        if (lastBolus != null) {
+            put("lastBolus", dateUtil.dateAndTimeString(lastBolus.dateTime.millis))
+            put("lastBolusAmount", lastBolus.standardPerformed * 0.025)
         }
+        if (status.tbr != null) {
+            put("TempBasalAbsoluteRate", status.tbr.rate ?: (baseBasalRate.cU * status.tbr.percentage!! / 100.0))
+            put("TempBasalStart", dateUtil.dateAndTimeString(now - status.tbr.elapsedMinutes * 1000))
+            put("TempBasalRemaining", status.tbr.elapsedMinutes - status.tbr.durationMinutes)
+        }
+        put("BaseBasalRate", baseBasalRate.cU)
     }
 
     override fun pumpSpecificShortStatus(veryShort: Boolean): String {

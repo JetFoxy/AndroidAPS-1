@@ -4,6 +4,7 @@ import app.aaps.core.keys.PreferenceType
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
 import app.aaps.core.keys.interfaces.IntPreferenceKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.pump.lumipod.R
 
 enum class LumipodIntKey(
@@ -11,9 +12,9 @@ enum class LumipodIntKey(
     override val defaultValue: Int,
     override val min: Int = Int.MIN_VALUE,
     override val max: Int = Int.MAX_VALUE,
-    override val titleResId: Int = 0,
+    override val title: TextRef = TextRef.AndroidRes(0),
     override val preferenceType: PreferenceType = PreferenceType.TEXT_FIELD,
-    override val entries: Map<Int, Int> = emptyMap(),
+    override val entries: Map<Int, TextRef> = emptyMap(),
     override val calculatedDefaultValue: Boolean = false,
     override val engineeringModeOnly: Boolean = false,
     override val defaultedBySM: Boolean = false,
@@ -56,12 +57,12 @@ enum class LumipodIntKey(
         defaultValue = 30,
         min = 15,
         max = 150,
-        titleResId = R.string.lumipod_settings_bolus_speed,
+        title = TextRef.AndroidRes(R.string.lumipod_settings_bolus_speed),
         preferenceType = PreferenceType.LIST,
         entries = mapOf(
-            15 to R.string.lumipod_bolus_speed_1_5,
-            30 to R.string.lumipod_bolus_speed_3,
-            150 to R.string.lumipod_bolus_speed_15
+            15 to TextRef.AndroidRes(R.string.lumipod_bolus_speed_1_5),
+            30 to TextRef.AndroidRes(R.string.lumipod_bolus_speed_3),
+            150 to TextRef.AndroidRes(R.string.lumipod_bolus_speed_15)
         )
     ),
 
@@ -76,7 +77,7 @@ enum class LumipodIntKey(
         defaultValue = 10,
         min = 0,
         max = 50,
-        titleResId = R.string.lumipod_settings_low_insulin_threshold
+        title = TextRef.AndroidRes(R.string.lumipod_settings_low_insulin_threshold)
     );
 
     companion object {

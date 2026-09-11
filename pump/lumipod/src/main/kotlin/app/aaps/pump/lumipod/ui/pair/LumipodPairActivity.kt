@@ -4,11 +4,11 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.ui.compose.MetroAppCompatActivity
 import app.aaps.pump.lumipod.R
-import dagger.android.support.DaggerAppCompatActivity
-import javax.inject.Inject
+import dev.zacsweers.metro.Inject
 
-class LumipodPairActivity : DaggerAppCompatActivity() {
+class LumipodPairActivity : MetroAppCompatActivity() {
 
     @Inject lateinit var rh: ResourceHelper
 

@@ -10,6 +10,7 @@ import app.aaps.core.data.pump.defs.TimeChangeType
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -32,9 +33,12 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.withClick
 import app.aaps.core.ui.compose.icons.IcPluginEquil
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.pump.equil.EquilConst
 import app.aaps.pump.equil.data.RunMode
 import app.aaps.pump.equil.database.EquilTempBasalRecord
@@ -85,9 +89,12 @@ import kotlinx.coroutines.launch
 import org.joda.time.DateTime
 import org.joda.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.inject.Inject
-import javax.inject.Provider
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.IntKey as MetroIntKey
+import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
 import kotlin.math.max
 
 /**
@@ -98,10 +105,14 @@ import kotlin.math.max
  * [app.aaps.pump.lumipod.manager.command.CmdLumipodSession], not a separate pairing
  * handshake. Delivery/history commands run afterward using the session key it establishes.
  */
-@Singleton
+// Pump plugin registration — @IntKey range 1000-1200
+@ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
+@PumpDriver
+@MetroIntKey(1170)
+@SingleIn(AppScope::class)
 class LumipodPumpPlugin @Inject constructor(
     aapsLogger: AAPSLogger,
-    rh: ResourceHelper,
+    override val rh: ResourceHelper,
     preferences: Preferences,
     commandQueue: CommandQueue,
     private val rxBus: RxBus,
@@ -111,7 +122,7 @@ class LumipodPumpPlugin @Inject constructor(
     private val lumipodCommandOwner: LumipodCommandOwner,
     private val lumipodOperationalState: LumipodOperationalState,
     private val reservoirFilter: LumipodReservoirFilter,
-    private val pumpEnactResultProvider: Provider<PumpEnactResult>,
+    private val pumpEnactResultProvider: () -> PumpEnactResult,
     private val constraintsChecker: ConstraintsChecker,
     private val dateUtil: DateUtil,
     private val notificationManager: NotificationManager
@@ -119,14 +130,12 @@ class LumipodPumpPlugin @Inject constructor(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
         .icon(IcPluginEquil)
-        .pluginName(R.string.lumipod_name)
-        .shortName(R.string.lumipod_name_short)
-        .description(R.string.lumipod_pump_description),
-    ownPreferences = listOf(
-        EquilBooleanKey::class.java, EquilBooleanPreferenceKey::class.java,
-        EquilStringKey::class.java, LumipodStringKey::class.java,
-        LumipodIntKey::class.java, LumipodIntentKey::class.java
-    ),
+        .pluginName(TextRef.AndroidRes(R.string.lumipod_name))
+        .shortName(TextRef.AndroidRes(R.string.lumipod_name_short))
+        .description(TextRef.AndroidRes(R.string.lumipod_pump_description)),
+    ownPreferences = EquilBooleanKey.entries + EquilBooleanPreferenceKey.entries +
+        EquilStringKey.entries + LumipodStringKey.entries +
+        LumipodIntKey.entries + LumipodIntentKey.entries,
     aapsLogger, rh, preferences, commandQueue
 ), Pump {
 
@@ -196,7 +205,7 @@ class LumipodPumpPlugin @Inject constructor(
         val newScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         scope = newScope
 
-        rxBus.toFlow(EventEquilDataChanged::class.java)
+        rxBus.toFlow(EventEquilDataChanged::class)
             .collectResilient(newScope, aapsLogger, LTag.PUMP) {
                 // PLAN O.3.2: this fires on every EquilManager.decodeData -- i.e. once per BLE
                 // advertisement, before anything else in this plugin reads currentInsulin -- so it
@@ -215,7 +224,7 @@ class LumipodPumpPlugin @Inject constructor(
                 }
                 playAlarm()
             }
-        rxBus.toFlow(EventEquilAlarm::class.java)
+        rxBus.toFlow(EventEquilAlarm::class)
             .collectResilient(newScope, aapsLogger, LTag.PUMP) { eventEquilAlarm ->
                 // doc/LUMIPOD_ALARM_TABLE_AUDIT_PLAN_2026-09-03.md: some (port, type, level) triples
                 // in equil's shared alarm table don't mean the same thing on Lumipod hardware. This
@@ -227,7 +236,7 @@ class LumipodPumpPlugin @Inject constructor(
                     commandQueue.performing()?.let {
                         if (it.commandType == Command.CommandType.BOLUS) {
                             notificationManager.dismiss(NotificationId.EQUIL_ALARM)
-                            notificationManager.post(NotificationId.EQUIL_ALARM, eventEquilAlarm.tips, soundRes = app.aaps.core.ui.R.raw.alarm)
+                            notificationManager.post(NotificationId.EQUIL_ALARM, eventEquilAlarm.tips, sound = AlarmSound.ALARM)
                             stopBolusDelivering()
                         }
                     }
@@ -315,7 +324,7 @@ class LumipodPumpPlugin @Inject constructor(
     private fun executeViaOwner(command: BaseCmd): PumpEnactResult =
         try {
             lumipodCommandOwner.runBlocking(
-                pumpEnactResultProvider.get().success(false).enacted(false).comment("Lumipod command owner unavailable")
+                pumpEnactResultProvider().success(false).enacted(false).comment("Lumipod command owner unavailable")
             ) { equilManager.executeCmd(command) }
         } catch (e: LumipodCommandOwnerTimeoutException) {
             // This command may still be running on the owner's worker and may still reach the pump
@@ -323,7 +332,7 @@ class LumipodPumpPlugin @Inject constructor(
             // success/enacted stay false because we cannot claim success either; the comment is the
             // only place PumpEnactResult lets us say this is UNKNOWN rather than "did not happen".
             aapsLogger.error(LTag.PUMPCOMM, "Lumipod executeViaOwner: ${e.message} -- outcome UNKNOWN, do not resend blindly")
-            pumpEnactResultProvider.get().success(false).enacted(false)
+            pumpEnactResultProvider().success(false).enacted(false)
                 .comment("Lumipod: command outcome UNKNOWN (pump link stalled) -- may still reach the pump, do not resend blindly")
         }
 
@@ -525,7 +534,7 @@ class LumipodPumpPlugin @Inject constructor(
             if (result.success) equilManager.setBasalSchedule(basalSchedule)
             return result
         }
-        return pumpEnactResultProvider.get().enacted(false).success(false)
+        return pumpEnactResultProvider().enacted(false).success(false)
             .comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
     }
 
@@ -540,7 +549,7 @@ class LumipodPumpPlugin @Inject constructor(
         val settings = getCommand.settings
         if (!getResult.success || settings == null) {
             aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateBasalAndBolusLimits: settings read failed, refusing blind write")
-            return pumpEnactResultProvider.get().success(false).enacted(false)
+            return pumpEnactResultProvider().success(false).enacted(false)
                 .comment("Lumipod: settings read failed, refusing blind basal/bolus-limit write")
         }
         val updated = CmdSettingSet.withBasalAndBolusLimits(settings, maxBolus, maxBasal)
@@ -579,7 +588,7 @@ class LumipodPumpPlugin @Inject constructor(
     ): PumpEnactResult {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setTempBasalAbsolute $absoluteRate $durationInMinutes")
         if (durationInMinutes <= 0 || durationInMinutes % BASAL_STEP_DURATION.standardMinutes != 0L) {
-            return pumpEnactResultProvider.get().success(false)
+            return pumpEnactResultProvider().success(false)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_error_set_temp_basal_failed_validation, BASAL_STEP_DURATION.standardMinutes))
         }
         // See setNewBasalProfile() above: runMode is null until the fill wizard's one-time
@@ -587,7 +596,7 @@ class LumipodPumpPlugin @Inject constructor(
         // "never learned", not "confirmed stopped", so it must not be refused here either.
         val runMode = equilManager.equilState?.runMode
         if (runMode != null && runMode !== RunMode.RUN) {
-            return pumpEnactResultProvider.get().enacted(false).success(false)
+            return pumpEnactResultProvider().enacted(false).success(false)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
         }
         var result = getTempBasalPump()
@@ -617,16 +626,16 @@ class LumipodPumpPlugin @Inject constructor(
         percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: TemporaryBasalType
     ): PumpEnactResult {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setTempBasalPercent $percent $durationInMinutes")
-        return pumpEnactResultProvider.get().success(false).enacted(false)
+        return pumpEnactResultProvider().success(false).enacted(false)
             .comment("Percent temp basal not supported")
     }
 
     override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult =
-        pumpEnactResultProvider.get().enacted(false).success(false)
+        pumpEnactResultProvider().enacted(false).success(false)
             .comment(rh.gs(R.string.lumipod_extended_bolus_not_supported))
 
     override suspend fun cancelExtendedBolus(): PumpEnactResult =
-        pumpEnactResultProvider.get().enacted(false).success(false)
+        pumpEnactResultProvider().enacted(false).success(false)
             .comment(rh.gs(R.string.lumipod_extended_bolus_not_supported))
 
     override suspend fun loadTDDs(): PumpEnactResult = notImplemented("loadTDDs")
@@ -678,14 +687,14 @@ class LumipodPumpPlugin @Inject constructor(
 
     private suspend fun deliverBolus(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
         if (detailedBolusInfo.insulin == 0.0) {
-            return pumpEnactResultProvider.get().success(false).enacted(false)
+            return pumpEnactResultProvider().success(false).enacted(false)
                 .bolusDelivered(0.0).comment("Invalid input")
         }
         // See setNewBasalProfile() above: runMode == null means "never learned" (fill wizard
         // never ran, e.g. re-pairing an already-running pod), not "confirmed stopped".
         val runMode = equilManager.equilState?.runMode
         if (runMode != null && runMode !== RunMode.RUN) {
-            return pumpEnactResultProvider.get().enacted(false).success(false)
+            return pumpEnactResultProvider().enacted(false).success(false)
                 .bolusDelivered(0.0).comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
         }
         // PLAN O.3.2: gate on the filtered reading. This is the dosing check the plan calls out by
@@ -696,7 +705,7 @@ class LumipodPumpPlugin @Inject constructor(
         // session has ever arrived, which is no worse than the driver's pre-filter behaviour.
         val lastInsulin = reservoirFilter.currentValue ?: 0
         if (detailedBolusInfo.insulin > lastInsulin) {
-            return pumpEnactResultProvider.get().success(false).enacted(false).bolusDelivered(0.0)
+            return pumpEnactResultProvider().success(false).enacted(false).bolusDelivered(0.0)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_not_enough_insulin))
         }
         // PLAN M.3: the stored preference is U/min x 10 (an IntPreferenceKey can't hold a fraction).
@@ -752,7 +761,7 @@ class LumipodPumpPlugin @Inject constructor(
 
     private fun notImplemented(method: String): PumpEnactResult {
         aapsLogger.error(LTag.PUMPCOMM, "Lumipod $method: not implemented in phase 5")
-        return pumpEnactResultProvider.get().success(false).enacted(false)
+        return pumpEnactResultProvider().success(false).enacted(false)
             .comment(rh.gs(R.string.lumipod_delivery_not_implemented))
     }
 
@@ -775,7 +784,7 @@ class LumipodPumpPlugin @Inject constructor(
                 notificationManager.post(
                     NotificationId.EQUIL_LOW_BATTERY,
                     rh.gs(app.aaps.pump.equil.R.string.equil_low_battery) + battery + "%",
-                    soundRes = app.aaps.core.ui.R.raw.alarm
+                    sound = AlarmSound.ALARM
                 )
                 preferences.put(EquilBooleanKey.AlarmBattery10, true)
             } else if (battery < 5) {
@@ -783,7 +792,7 @@ class LumipodPumpPlugin @Inject constructor(
                     NotificationId.EQUIL_LOW_BATTERY,
                     rh.gs(app.aaps.pump.equil.R.string.equil_low_battery) + battery + "%",
                     NotificationLevel.IMPORTANT,
-                    soundRes = app.aaps.core.ui.R.raw.alarm
+                    sound = AlarmSound.ALARM
                 )
             }
         }
@@ -834,7 +843,7 @@ class LumipodPumpPlugin @Inject constructor(
                         notificationManager.post(
                             NotificationId.EQUIL_ALARM_INSULIN,
                             rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin) + insulin + "U",
-                            soundRes = app.aaps.core.ui.R.raw.alarm
+                            sound = AlarmSound.ALARM
                         )
                         preferences.put(EquilBooleanKey.AlarmInsulin10, true)
                     }
@@ -846,7 +855,7 @@ class LumipodPumpPlugin @Inject constructor(
                         NotificationId.EQUIL_ALARM_INSULIN,
                         rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin) + insulin + "U",
                         NotificationLevel.URGENT,
-                        soundRes = app.aaps.core.ui.R.raw.alarm
+                        sound = AlarmSound.ALARM
                     )
                 }
             }

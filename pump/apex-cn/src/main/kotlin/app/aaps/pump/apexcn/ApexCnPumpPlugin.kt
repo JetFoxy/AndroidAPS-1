@@ -24,46 +24,58 @@ import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventAppExit
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.pump.apexcn.utils.keys.ApexCnStringKey
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
-import javax.inject.Inject
-import javax.inject.Provider
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.IntKey as MetroIntKey
+import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
+import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.plugin.PluginBase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.interfaces.pump.PumpProfile
 
+// Pump plugin registration — @IntKey range 1000-1200
+@ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
+@PumpDriver
+@MetroIntKey(1150)
+@SingleIn(AppScope::class)
 class ApexCnPumpPlugin @Inject constructor(
 	aapsLogger: AAPSLogger,
-	rh: ResourceHelper,
+	override val rh: ResourceHelper,
 	preferences: Preferences,
 	commandQueue: CommandQueue,
 	val context: Context,
 	val rxBus: RxBus,
-	val aapsSchedulers: AapsSchedulers,
-	val fabricPrivacy: FabricPrivacy,
 	val dateUtil: DateUtil,
 	val config: Config,
 	val profileFunction: ProfileFunction,
-	private val pumpEnactResultProvider: Provider<PumpEnactResult>
+	private val pumpEnactResultProvider: () -> PumpEnactResult
 ) : PumpPluginBase(
 	pluginDescription = PluginDescription()
 		.mainType(PluginType.PUMP)
-		.pluginName(R.string.apex_cn_plugin_name)
-		.shortName(R.string.apex_cn_plugin_shortname)
-		.description(R.string.apex_cn_plugin_description),
-	ownPreferences = listOf(ApexCnStringKey::class.java),
+		.pluginName(TextRef.AndroidRes(R.string.apex_cn_plugin_name))
+		.shortName(TextRef.AndroidRes(R.string.apex_cn_plugin_shortname))
+		.description(TextRef.AndroidRes(R.string.apex_cn_plugin_description)),
+	ownPreferences = ApexCnStringKey.entries,
 	aapsLogger, rh, preferences, commandQueue
 ), Pump, PluginConstraints {
 
-	private val disposable = CompositeDisposable()
+	private var scope: CoroutineScope? = null
 	private var service: ApexCnService? = null
 	private val pump = ApexCnPump()
 
@@ -88,10 +100,12 @@ class ApexCnPumpPlugin @Inject constructor(
 		context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
 		context.startService(intent)
 
-		disposable += rxBus
-			.toObservable(EventAppExit::class.java)
-			.observeOn(aapsSchedulers.io)
-			.subscribe({ disconnect("App exit") }, fabricPrivacy::logException)
+		// UNDISPATCHED because RxBus has no replay, so a scheduled collector could miss an event
+		// sent before it starts.
+		val newScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+		scope = newScope
+		rxBus.toFlow(EventAppExit::class)
+			.collectResilient(newScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { disconnect("App exit") }
 	}
 
 	override suspend fun onStop() {
@@ -102,7 +116,8 @@ class ApexCnPumpPlugin @Inject constructor(
 			aapsLogger.debug(LTag.PUMP, "Error unbinding service: ${e.message}")
 		}
 		service = null
-		disposable.clear()
+		scope?.cancel()
+		scope = null
 		super.onStop()
 	}
 
@@ -127,7 +142,7 @@ class ApexCnPumpPlugin @Inject constructor(
 	}
 
 	override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
-		val result = pumpEnactResultProvider.get()
+		val result = pumpEnactResultProvider()
 		aapsLogger.debug(LTag.PUMP, "Bolus: ${detailedBolusInfo.insulin} units")
 		service?.bolus(detailedBolusInfo.insulin, detailedBolusInfo.timestamp)
 		return result.success(true)
@@ -138,18 +153,18 @@ class ApexCnPumpPlugin @Inject constructor(
 	}
 
 	override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
-		val result = pumpEnactResultProvider.get()
+		val result = pumpEnactResultProvider()
 		aapsLogger.debug(LTag.PUMP, "Set temp basal: $absoluteRate units/h for $durationInMinutes min")
 		service?.setTempBasal(absoluteRate, durationInMinutes)
 		return result.success(true)
 	}
 
 	override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 
 	override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 
 	override fun manufacturer() = pump.manufacturer
@@ -159,7 +174,7 @@ class ApexCnPumpPlugin @Inject constructor(
 	override fun serialNumber() = pump.serialNumber
 
 	override suspend fun loadTDDs(): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 
 	override fun canHandleDST() = false
@@ -194,7 +209,7 @@ class ApexCnPumpPlugin @Inject constructor(
 	override fun isConnected() = service != null
 
 	override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 
 	override fun isThisProfileSet(profile: PumpProfile): Boolean {
@@ -202,10 +217,10 @@ class ApexCnPumpPlugin @Inject constructor(
 	}
 
 	override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 
 	override suspend fun cancelExtendedBolus(): PumpEnactResult {
-		return pumpEnactResultProvider.get().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment("Not implemented")
 	}
 }

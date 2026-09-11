@@ -1,9 +1,10 @@
 package app.aaps.pump.apexcn
 
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
-@Singleton
+@SingleIn(AppScope::class)
 class ApexCnDriverStatus @Inject constructor() {
 
 	enum class ConnectionState {

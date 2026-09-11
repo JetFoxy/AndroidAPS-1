@@ -23,46 +23,56 @@ import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventAppExit
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.pump.medlink.data.MedLinkPump
 import app.aaps.pump.medlink.keys.MedLinkStringKey
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
-import javax.inject.Inject
-import javax.inject.Provider
-import javax.inject.Singleton
+import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.plugin.PluginBase
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.IntKey as MetroIntKey
+import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 
-@Singleton
+// Pump plugin registration — @IntKey range 1000-1200
+@ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
+@PumpDriver
+@MetroIntKey(1160)
+@SingleIn(AppScope::class)
 class MedLinkPumpPlugin @Inject constructor(
     aapsLogger: AAPSLogger,
-    rh: ResourceHelper,
+    override val rh: ResourceHelper,
     preferences: Preferences,
     commandQueue: CommandQueue,
     private val context: Context,
     private val rxBus: RxBus,
-    private val aapsSchedulers: AapsSchedulers,
-    private val fabricPrivacy: FabricPrivacy,
     private val pumpSync: PumpSync,
     private val dateUtil: DateUtil,
     private val pump: MedLinkPump,
-    private val pumpEnactResultProvider: Provider<PumpEnactResult>,
+    private val pumpEnactResultProvider: () -> PumpEnactResult,
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
-        .pluginName(R.string.medlink_plugin_name)
-        .shortName(R.string.medlink_plugin_shortname)
-        .description(R.string.medlink_plugin_description),
-    ownPreferences = listOf(MedLinkStringKey::class.java),
+        .pluginName(TextRef.AndroidRes(R.string.medlink_plugin_name))
+        .shortName(TextRef.AndroidRes(R.string.medlink_plugin_shortname))
+        .description(TextRef.AndroidRes(R.string.medlink_plugin_description)),
+    ownPreferences = MedLinkStringKey.entries,
     aapsLogger, rh, preferences, commandQueue
 ), Pump {
 
-    private val disposable = CompositeDisposable()
+    private var scope: CoroutineScope? = null
     private var service: MedLinkService? = null
 
     private val serviceConnection = object : ServiceConnection {
@@ -79,14 +89,18 @@ class MedLinkPumpPlugin @Inject constructor(
     override suspend fun onStart() {
         super.onStart()
         context.bindService(Intent(context, MedLinkService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
-        disposable += rxBus.toObservable(EventAppExit::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ context.unbindService(serviceConnection) }, fabricPrivacy::logException)
+        // UNDISPATCHED because RxBus has no replay, so a scheduled collector could miss an event
+        // sent before it starts.
+        val newScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        scope = newScope
+        rxBus.toFlow(EventAppExit::class)
+            .collectResilient(newScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { context.unbindService(serviceConnection) }
     }
 
     override suspend fun onStop() {
         context.unbindService(serviceConnection)
-        disposable.clear()
+        scope?.cancel()
+        scope = null
         super.onStop()
     }
 
@@ -130,7 +144,7 @@ class MedLinkPumpPlugin @Inject constructor(
     }
 
     override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult =
-        pumpEnactResultProvider.get().apply {
+        pumpEnactResultProvider().apply {
             success = false
             enacted = false
             comment = "Not supported — set basal profile directly on pump"
@@ -139,7 +153,7 @@ class MedLinkPumpPlugin @Inject constructor(
     override fun isThisProfileSet(profile: PumpProfile) = true
 
     override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
-        val result = pumpEnactResultProvider.get()
+        val result = pumpEnactResultProvider()
         if (!isConnected()) return result.apply { success = false; comment = "Not connected" }
         val units = detailedBolusInfo.insulin
         if (units <= 0) return result.apply { success = false; comment = "Invalid bolus amount" }
@@ -180,7 +194,7 @@ class MedLinkPumpPlugin @Inject constructor(
         percent: Int, durationInMinutes: Int,
         enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType
     ): PumpEnactResult {
-        val result = pumpEnactResultProvider.get()
+        val result = pumpEnactResultProvider()
         if (!isConnected()) return result.apply { success = false; comment = "Not connected" }
 
         // Virtual TBR: tracked in AAPS, not in pump hardware
@@ -217,15 +231,15 @@ class MedLinkPumpPlugin @Inject constructor(
             pumpType = model(),
             pumpSerial = serialNumber()
         )
-        return pumpEnactResultProvider.get().apply { success = true; enacted = true; isTempCancel = true }
+        return pumpEnactResultProvider().apply { success = true; enacted = true; isTempCancel = true }
     }
 
     override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult =
-        pumpEnactResultProvider.get().apply { success = false; enacted = false; comment = "Extended bolus not supported" }
+        pumpEnactResultProvider().apply { success = false; enacted = false; comment = "Extended bolus not supported" }
 
     override suspend fun cancelExtendedBolus(): PumpEnactResult =
-        pumpEnactResultProvider.get().apply { success = true; enacted = false }
+        pumpEnactResultProvider().apply { success = true; enacted = false }
 
     override suspend fun loadTDDs(): PumpEnactResult =
-        pumpEnactResultProvider.get().apply { success = false; comment = "Not supported" }
+        pumpEnactResultProvider().apply { success = false; comment = "Not supported" }
 }

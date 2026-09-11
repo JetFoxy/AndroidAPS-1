@@ -1,12 +1,13 @@
 package app.aaps.pump.apexcn.utils.keys
 
 import app.aaps.core.keys.interfaces.StringPreferenceKey
+import app.aaps.core.keys.interfaces.TextRef
 
 enum class ApexCnStringKey(
 	override val key: String,
 	override val defaultValue: String,
-	override val titleResId: Int = 0,
-	override val summaryResId: Int? = null,
+	override val title: TextRef = TextRef.AndroidRes(0),
+	override val summary: TextRef? = null,
 	override val defaultedBySM: Boolean = false,
 	override val showInApsMode: Boolean = true,
 	override val showInNsClientMode: Boolean = true,

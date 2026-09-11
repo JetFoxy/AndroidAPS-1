@@ -7,10 +7,10 @@ import android.view.ViewGroup
 import android.view.ViewStub
 import android.widget.Button
 import android.widget.TextView
+import androidx.fragment.app.Fragment
 import app.aaps.pump.lumipod.R
-import dagger.android.support.DaggerFragment
 
-abstract class LumipodWizardBaseFragment : DaggerFragment() {
+abstract class LumipodWizardBaseFragment : Fragment() {
 
     protected abstract val contentLayoutId: Int
 

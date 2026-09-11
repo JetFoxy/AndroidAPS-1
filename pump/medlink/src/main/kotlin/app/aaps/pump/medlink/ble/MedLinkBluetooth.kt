@@ -22,10 +22,9 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.pump.medlink.protocol.MedLinkCommandType
 import app.aaps.pump.medlink.protocol.MedLinkPumpMessage
-import dagger.android.HasAndroidInjector
+import dev.zacsweers.metro.Inject
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingDeque
-import javax.inject.Inject
 
 /**
  * BLE GATT layer for Med-Link dongle communication.
@@ -39,7 +38,6 @@ import javax.inject.Inject
  */
 @SuppressLint("MissingPermission")
 class MedLinkBluetooth @Inject constructor(
-    private val injector: HasAndroidInjector,
     private val aapsLogger: AAPSLogger,
     private val context: Context,
 ) {

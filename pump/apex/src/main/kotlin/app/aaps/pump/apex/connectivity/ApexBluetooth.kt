@@ -28,6 +28,7 @@ import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.ApexDriverStatus
 import app.aaps.pump.apex.ApexTrace
@@ -38,8 +39,9 @@ import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import java.util.UUID
 import java.util.concurrent.Executors
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -57,7 +59,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-@Singleton
+@SingleIn(AppScope::class)
 class ApexBluetooth @Inject constructor(
     val aapsLogger: AAPSLogger,
     val preferences: Preferences,
@@ -813,7 +815,7 @@ class ApexBluetooth @Inject constructor(
                             if (rejectionMessage != null) {
                                 aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused after a rejected password (status=$status) — pump genuinely enforces it")
                                 trace("auth.rejected.confirmed", "status=$status")
-                                notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, rejectionMessage)
+                                notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, TextRef.AndroidRes(rejectionMessage))
                             } else {
                                 aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused (status=$status)")
                             }

@@ -8,8 +8,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
 /**
  * The single serialising owner of the Lumipod pump link (PLAN O.2,
@@ -88,7 +89,7 @@ import javax.inject.Singleton
  * elsewhere. That is a decision for whoever owns that shared contract, not something to guess at
  * here.
  */
-@Singleton
+@SingleIn(AppScope::class)
 class LumipodCommandOwner @Inject constructor(private val aapsLogger: AAPSLogger) {
 
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->

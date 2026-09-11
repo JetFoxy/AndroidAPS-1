@@ -1,5 +1,6 @@
 package app.aaps.pump.lumipod.ui.fill
 
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -8,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import app.aaps.core.interfaces.di.injectMetroMembers
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.logging.LTag
@@ -32,8 +34,7 @@ import app.aaps.pump.lumipod.manager.LumipodOperationalState
 import app.aaps.pump.lumipod.manager.command.CmdModelSet
 import app.aaps.pump.lumipod.manager.command.CmdPrimingSet
 import app.aaps.pump.lumipod.manager.command.CmdTimeSet
-import javax.inject.Inject
-import javax.inject.Provider
+import dev.zacsweers.metro.Inject
 
 class LumipodFillFragment : LumipodWizardBaseFragment() {
 
@@ -47,7 +48,12 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
     @Inject lateinit var preferences: Preferences
     @Inject lateinit var equilHistoryRecordDao: EquilHistoryRecordDao
     @Inject lateinit var aapsSchedulers: AapsSchedulers
-    @Inject lateinit var pumpEnactResultProvider: Provider<PumpEnactResult>
+    @Inject lateinit var pumpEnactResultProvider: () -> PumpEnactResult
+
+    override fun onAttach(context: Context) {
+        context.injectMetroMembers(this)
+        super.onAttach(context)
+    }
 
     private var status: TextView? = null
     private var fillButton: Button? = null
@@ -106,7 +112,7 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
             override fun execute(command: BaseCmd): PumpEnactResult =
                 try {
                     lumipodCommandOwner.runBlocking(
-                        pumpEnactResultProvider.get().success(false).enacted(false).comment("Lumipod command owner unavailable")
+                        pumpEnactResultProvider().success(false).enacted(false).comment("Lumipod command owner unavailable")
                     ) { equilManager.executeCmd(command) }
                 } catch (e: LumipodCommandOwnerTimeoutException) {
                     // Rewind/fill commands actuate the pump -- the command may still be running on
@@ -114,7 +120,7 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
                     // "bounded wait"). Do not report a plain failure: that is exactly the shape that
                     // caused pump/apex's lost-ACK double dose if a caller resends on the back of it.
                     aapsLogger.error(LTag.PUMPCOMM, "Lumipod fill execute: ${e.message} -- outcome UNKNOWN, do not resend blindly")
-                    pumpEnactResultProvider.get().success(false).enacted(false)
+                    pumpEnactResultProvider().success(false).enacted(false)
                         .comment("Lumipod: command outcome UNKNOWN (pump link stalled) -- may still reach the pump, do not resend blindly")
                 }
         }, onState = { state ->

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="error_mustbe4hexadidits">Должно быть 4 из этих символов: ABCDEF0123456789</string>
+    <string name="error_mustbe4hexadidits">Должно быть 4 символа из ABCDEF0123456789</string>
     <!--    General-->
-    <string name="count_selected">Выбрано: %1$d</string>
+    <string name="count_selected">%1$d выбрано</string>
     <string name="refresh">Обновить</string>
     <string name="profile_set_ok">базальный профиль помпы обновлен</string>
     <string name="invalid_input">введенные данные неверны</string>
@@ -32,7 +32,7 @@
     <string name="configbuilder_bgsource">Источник СК</string>
     <string name="configbuilder_smoothing">Сглаживание</string>
     <string name="configbuilder_pump">Помпа</string>
-    <string name="configbuilder_aps">система ИПЖ</string>
+    <string name="configbuilder_aps">Система ИПЖ</string>
     <string name="configbuilder_loop">Замкнутый цикл</string>
     <string name="configbuilder_general">Общее</string>
     <string name="protection">Защита</string>
@@ -69,7 +69,7 @@
     <string name="dia_label">DIA (время действия инсулина)</string>
     <string name="ic_label">Углеводный коэффициент IC (ГУ/ед. инс)</string>
     <string name="isf_label">ISF (чувствительность к инсулину)</string>
-    <string name="basal_label">Базал</string>
+    <string name="basal_label">базал</string>
     <string name="target_label">Целевое значение ГК:</string>
     <string name="dia_long_label">Продолжительность действия инсулина</string>
     <string name="ic_long_label">Углеводный коэффициент IC (ГУ/ед. инс.)</string>
@@ -103,8 +103,8 @@
     <string name="notes_label">Заметки</string>
     <string name="wrong_pump_data">Данные поступают с другой помпы. Измените драйвер помпы, чтобы сбросить ее состояние.</string>
     <string name="bg_label">ГК</string>
-    <string name="calibration">Калибровка</string>
-    <string name="cgm">Мониторинг ГК</string>
+    <string name="calibration">калибровка</string>
+    <string name="cgm">Непрерывный мониторинг ГК</string>
     <string name="treatmentdeliveryerror">Возможная ошибка подачи болюса. Проверьте количество реально поданного инсулина и углеводов</string>
     <string name="duration_label">Длительность действия</string>
     <string name="pump_running">Помпа работает</string>
@@ -191,7 +191,7 @@
     <string name="detailed_14_days">Подробно 14 дней</string>
     <string name="day_tir">Время в целевом диапазоне днем</string>
     <string name="night_tir">Время в целевом диапазоне ночью</string>
-    <string name="hba1c">HbA1c: </string>
+    <string name="hba1c">HbA1c:</string>
     <string name="std_deviation">СтандОткл: %1$s</string>
     <!--    ProfileSwitch-->
     <!--    Temptarget-->
@@ -283,7 +283,7 @@
     <string name="waitingforpumpresult">Ожидание результата</string>
     <!--    CarbsReq-->
     <string name="carbsreq">Необходимо дополнительно %1$d г углеводов в течение %2$d минут</string>
-    <string name="basalrate">Базал</string>
+    <string name="basalrate">базал</string>
     <!--    Ntp-->
     <string name="timedetection">Определение времени</string>
     <!-- User Entry -->
@@ -390,8 +390,8 @@
     <string name="valueoutofrange">»%1$s« за пределами жестких ограничений</string>
     <!-- Profile validation -->
     <string name="missing_profile_name">Отсутствует название профиля</string>
-    <string name="error_in_ic_values">Ошибка в значении углеводного коэффициента IC</string>
-    <string name="error_in_isf_values">Ошибка в значении фактора чувствительности к инсулину ISF</string>
+    <string name="error_in_ic_values">Ошибка в значении IC</string>
+    <string name="error_in_isf_values">Ошибка в значении ISF</string>
     <string name="error_in_basal_values">Ошибка в величине базала</string>
     <string name="error_in_target_values">Ошибка в целевых значениях</string>
     <string name="profile_name_contains_dot">В некоторых наименованиях профиля содержатся точки.\nЭто не поддерживается NS.\nПрофиль не выгружен в NS.</string>
@@ -426,7 +426,7 @@
     <string name="algorithm_long">Autosens в алгоритме: %.0f%%</string>
     <!-- Autotune -->
     <string name="autotune">Автонастройка</string>
-    <string name="autotune_tune_days">Дней для анализа:</string>
+    <string name="autotune_tune_days">Настроено дней:</string>
     <string name="autotune_select_profile">Выберите профиль для изменения</string>
     <!-- Alerts -->
     <string name="urgent_alarm">Сигнал тревоги</string>
@@ -469,7 +469,7 @@
     <string name="reservoir_label">Резервуар</string>
     <string name="last_connection_label">прошлое соединение</string>
     <string name="last_bolus_label">предыдущий болюс</string>
-    <string name="base_basal_rate_label">Базовая величина базала</string>
+    <string name="base_basal_rate_label">базовая величина базала</string>
     <string name="extended_bolus_label">Пролонгированный болюс</string>
     <string name="serial_number">Серийный номер</string>
     <string name="disconnected">Разъединено</string>
@@ -477,7 +477,7 @@
     <string name="pump_history">Журнал помпы</string>
     <string name="pump_driver_change" comment="26 characters max for translation">Замена драйвера помпы.</string>
     <string name="device_changed" comment="26 characters max for translation">Устройство изменено</string>
-    <string name="bolus_ok" comment="26 characters max for translation">Болюс ОК</string>
+    <string name="bolus_ok" comment="26 characters max for translation">болюс ОК</string>
     <string name="temp_basal_delivery_error">Ошибка подачи врем базала</string>
     <string name="ebstopsloop">Функция Пролонгированный Болюс остановит режим замкнутого цикла на время действия пролонгированного болюса. Подтверждаете выбор?</string>
     <string name="pump_busy">помпа занята</string>
@@ -509,7 +509,7 @@
     <string name="export_failed">Сбой</string>
     <string name="export_alert">ВНИМАНИЕ</string>
     <!-- Export dialog strings -->
-    <string name="export_to">Экспортировать настройки в</string>
+    <string name="export_to">экспортировать настройки в</string>
     <string name="password_preferences_encrypt_prompt">Будет предложено ввести главный пароль, который будет использоваться для шифрования экспортированных параметров.</string>
     <string name="preferences_export_canceled">Экспорт отменен! Настройки НЕ экспортированы!</string>
     <!-- <unattended_export result messages> -->
@@ -560,7 +560,7 @@
     <string name="sensor_label">Сенсор</string>
     <string name="insulin_label">Инсулин</string>
     <string name="pb_label">Батарея помпы</string>
-    <string name="cannula">Катетер помпы</string>
+    <string name="cannula">Катетер</string>
     <string name="patch_pump">Разовая помпа</string>
     <!-- Site Rotation -->
     <!-- About -->
@@ -621,7 +621,7 @@
     <string name="resettodefaults">Восстановить значения по умолчанию</string>
     <!--    Maintenance-->
     <string name="maintenance">Обслуживание</string>
-    <string name="description_maintenance">Предоставляет возможности для обслуживания (например. отправку логов, удаление логов).</string>
+    <string name="description_maintenance">Предоставляет несколько функций обслуживания (например, отправка и удаление логов).</string>
     <string name="log_files">Файлы журналов</string>
     <string name="delete_logs">Удалить записи журнала</string>
     <string name="aaps_directory">Папка AAPS</string>
@@ -629,7 +629,7 @@
     <!-- Import settings screen -->
     <string name="reset_aps_results">Сбросить результаты APS</string>
     <string name="database_cleanup">Очистка базы данных</string>
-    <string name="nav_resetdb">Обнулить базы</string>
+    <string name="nav_resetdb">обнулить базы</string>
     <!--    BLE Scan Step (shared pump pairing) -->
     <!-- Graph configuration -->
     <!-- Graph series short names (used as graph labels, keep very short) -->
@@ -736,18 +736,12 @@
     <!-- Navigation items -->
     <string name="nav_configuration">Конфигуратор</string>
     <string name="nav_configuration_desc">Настройка конфигурации (CGM, помпа, ...) и включение функций</string>
-    <string name="nav_setupwizard">Мастер установки</string>
     <string name="nav_setupwizard_desc">Пошаговая настройка AAPS</string>
-    <string name="nav_profile_helper">Помощник профиля</string>
     <string name="nav_profile_helper_desc">Создание профиля на основе веса или TDD</string>
-    <string name="maintenance">Обслуживание</string>
     <string name="device_maintenance">Обслуживание устройства</string>
-    <string name="description_maintenance">Предоставляет несколько функций обслуживания (например, отправка и удаление логов).</string>
     <string name="config_builder">Конфигуратор</string>
     <string name="maintenance_settings">Параметры обслуживания</string>
     <string name="aaps">AAPS</string>
-    <string name="aaps_directory">Папка AAPS</string>
-    <string name="above">Выше целевых</string>
     <string name="abs_insulin_shortname">АИНС</string>
     <string name="activation">Активация</string>
     <string name="activity_shortname">ДЕЙ</string>
@@ -755,106 +749,40 @@
     <string name="back">Сзади</string>
     <string name="basal_short">БАЗАЛ</string>
     <string name="basal_shortname">БАЗАЛ</string>
-    <string name="below">Ниже целевых</string>
     <string name="bgi_shortname">-BGI</string>
     <string name="bolusspeed">Скорость подачи болюса</string>
-    <string name="cannula">Катетер</string>
     <string name="carb_time_now">Сейчас</string>
     <string name="careportal_waking_up">Пробуждение</string>
-    <string name="category">Категория</string>
-    <string name="cgm">Непрерывный мониторинг ГК</string>
     <string name="chip_email">Электронная почта</string>
     <string name="clear_cloud_action">Очистить настройки</string>
-    <string name="clear_cloud_settings">Очистить настройки облака</string>
-    <string name="clear_cloud_settings_message">Это переключит на локальное хранилище и очистит авторизацию. Продолжить?</string>
-    <string name="cloud_auth_success">Аутентификация в облаке прошла успешно</string>
-    <string name="cloud_connection_failed">Не удалось подключиться к облачному хранилищу</string>
-    <string name="cloud_directory">Облачная директория</string>
-    <string name="cloud_reauthorize_message">Не удалось подключиться к облачному хранилищу. Хотите повторно авторизоваться?</string>
-    <string name="cloud_token_expired_or_invalid">Срок действия авторизации в облачном хранилище истек или неверен. Повторите авторизацию.</string>
-    <string name="configbuilder_aps">Система ИПЖ</string>
-    <string name="configbuilder_bgsource">Источник СК</string>
-    <string name="configbuilder_general">Общее</string>
-    <string name="configbuilder_loop">Замкнутый цикл</string>
-    <string name="configbuilder_nightscoutversion_label">версия Nightscout:</string>
-    <string name="configbuilder_pump">Помпа</string>
     <string name="configbuilder_sensitivity">Определение чувствительности</string>
-    <string name="configbuilder_smoothing">Сглаживание</string>
     <string name="copy_existing_values">Копировать настройки NS (если есть)?</string>
-    <string name="count_selected">%1$d выбрано</string>
-    <string name="data_choices">Отбор данных</string>
-    <string name="database_cleanup">Очистка базы данных</string>
-    <string name="day_tir">Время в целевом диапазоне днем</string>
     <string name="delete">Удалить</string>
-    <string name="delete_logs">Удалить записи журнала</string>
-    <string name="detailed_14_days">Подробно 14 дней</string>
     <string name="deviation_shortname">ОТКЛ</string>
     <string name="devslope_shortname">ЛИНОТКЛН</string>
     <string name="discard">Завершить пользование</string>
-    <string name="ebstopsloop">Функция Пролонгированный Болюс остановит режим замкнутого цикла на время действия пролонгированного болюса. Подтверждаете выбор?</string>
-    <string name="edit_site">Редактировать</string>
-    <string name="engineering_mode_enabled">Режим отладки включен</string>
-    <string name="error_in_basal_values">Ошибка в величине базала</string>
-    <string name="error_in_ic_values">Ошибка в значении IC</string>
-    <string name="error_in_isf_values">Ошибка в значении ISF</string>
-    <string name="error_in_target_values">Ошибка в целевых значениях</string>
-    <string name="errors">Ошибки</string>
-    <string name="export_to">экспортировать настройки в</string>
-    <string name="extended_bolus_button">Пролонгированный болюс</string>
     <string name="finish">Завершить</string>
     <string name="firmware">Прошивка</string>
     <string name="format_insulin_units_signed">%1$+.2f ед</string>
-    <string name="hba1c">HbA1c:</string>
     <string name="heartRate_shortname">ЧСС</string>
     <string name="hide_invalidated">Скрыть недействительные</string>
-    <string name="high">Высокий</string>
     <string name="history">Журнал</string>
-    <string name="ic_dynamic_label_warning">Алгоритм может обеспечить динамический расчет углеводного коэффициента IC. Значения ниже можно использовать только в качестве запасного варианта в случае отсутствия данных или только в качестве эталонного значения</string>
     <string name="import_btn">Импортировать</string>
     <string name="import_master_password">Главный пароль</string>
     <string name="import_restart_title">настройки импортированы</string>
-    <string name="import_setting">Импортировать настройки</string>
     <string name="import_wrong_password">Неверный пароль</string>
-    <string name="in_range">В целевом диапазоне</string>
-    <string name="insulin_label">Инсулин</string>
-    <string name="invalid_profile_not_accepted">Неверный профиль %1$s не принят из NS</string>
-    <string name="isf_dynamic_label_warning">Алгоритм может обеспечить динамический расчет ISF. Значения ниже можно использовать только в качестве запасного варианта в случае отсутствия данных или только в качестве эталонного значения</string>
     <string name="label_carbs_g">Углеводы (г)</string>
     <string name="localalertsettings_title">Локальные оповещения</string>
     <string name="localprofile">Профиль</string>
-    <string name="log_files">Файлы журналов</string>
-    <string name="low">Низкий</string>
-    <string name="missing_profile_name">Отсутствует название профиля</string>
     <string name="nav_about">о приложении</string>
-    <string name="nav_exit">Выход</string>
-    <string name="nav_history_browser">Просмотр журнала</string>
     <string name="nav_logsettings">Настройки журнала</string>
-    <string name="nav_resetdb">обнулить базы</string>
-    <string name="next">Далее</string>
-    <string name="night_tir">Время в целевом диапазоне ночью</string>
-    <string name="not_available_full">Недоступно</string>
-    <string name="open_navigation">Показать панель навигации</string>
-    <string name="openaps">OpenAPS</string>
-    <string name="openaps_short">OAPS</string>
-    <string name="password_preferences_encrypt_prompt">Будет предложено ввести главный пароль, который будет использоваться для шифрования экспортированных параметров.</string>
-    <string name="patch_pump">Разовая помпа</string>
-    <string name="pb_label">Батарея помпы</string>
     <string name="peak_label">Пик</string>
     <string name="predictions_shortname">ОЖИД</string>
-    <string name="preferences_export_canceled">Экспорт отменен! Настройки НЕ экспортированы!</string>
-    <string name="profile_name">Название профиля:</string>
-    <string name="profile_name_contains_dot">В некоторых наименованиях профиля содержатся точки.\nЭто не поддерживается NS.\nПрофиль не выгружен в NS.</string>
-    <string name="protection">Защита</string>
     <string name="pump_pair">Выполнить сопряжение</string>
-    <string name="reauthorize">Повторить аутентификацию</string>
     <string name="remove">Удалить</string>
     <string name="remove_items">Удалить элементы</string>
     <string name="remove_label">Удалить</string>
     <string name="reorder">Повторный заказ</string>
-    <string name="reset_aps_results">Сбросить результаты APS</string>
-    <string name="reset_aps_results_confirm">Вы действительно хотите сбросить хранящиеся результаты APS?</string>
-    <string name="reset_db_confirm">Вы действительно хотите обнулить базы данных?</string>
-    <string name="resettodefaults">Восстановить значения по умолчанию</string>
     <string name="retry">Повторить попытку</string>
     <string name="running">Выполняется</string>
     <string name="search">Поиск</string>
@@ -862,45 +790,28 @@
     <string name="select_location">Нажмите ниже, чтобы выбрать место установки</string>
     <string name="select_storage_type">Выберите тип хранилища</string>
     <string name="sensitivity_shortname">ЧУВСТ%</string>
-    <string name="sensor_label">Сенсор</string>
-    <string name="set">Задать</string>
-    <string name="show_hide_records">Скрыть записи цикла</string>
     <string name="show_invalidated">Показать недействительные</string>
     <string name="simple_mode">Простой режим</string>
     <string name="skip">Пропустить</string>
     <string name="sort_items">Сортировать элементы</string>
-    <string name="start_pump">Запустить помпу</string>
-    <string name="statistics">Статистика</string>
     <string name="status">Состояние</string>
-    <string name="std_deviation">СтандОткл: %1$s</string>
     <string name="steps_shortname">ШАГИ</string>
     <string name="stop_pressed">НАЖАТ СТОП</string>
-    <string name="stop_pump">Остановить помпу</string>
-    <string name="subcategory">Подкатегория</string>
     <string name="switch_to_edit">Редактировать</string>
     <string name="target_high_label">Высокий</string>
     <string name="target_low_label">Низкий</string>
-    <string name="target_short">ЦЕЛЬ</string>
     <string name="tdd_short">TDD</string>
     <string name="temp_basal">TBR</string>
     <string name="tempbasal_button">TBR</string>
-    <string name="unattended_settings_export">Автоматический экспорт настроек</string>
-    <string name="units_colon">Единицы:</string>
     <string name="unknown">Неизвестно</string>
-    <string name="uploader">Загрузчик</string>
-    <string name="uploader_short">ЗАГРУЗ</string>
-    <string name="user_entry">Запись пользователя</string>
     <string name="variable_sensitivity_shortname">ПЕРЧУВСТ</string>
-    <string name="veryHigh">Очень высокий</string>
     <string name="veryLow">Очень низкий</string>
     <string name="warning">Внимание</string>
     <string name="wizard_bg_label">ГК</string>
-    <string name="wizard_calculation">Расчет</string>
     <string name="wizard_carb_time">Время приема углеводов</string>
     <string name="wizard_subtotal">Подытог</string>
     <string name="wizard_total">Всего</string>
     <string name="error_field_must_not_be_empty">Поле не должно быть пустым</string>
-    <string name="error_mustbe4hexadidits">Должно быть 4 символа из ABCDEF0123456789</string>
     <string name="more_options">Ещё параметры</string>
     <string name="no_history_records">Записи не найдены</string>
     <string name="invalid_number">Неверное число</string>
@@ -1005,7 +916,6 @@
     <string name="wizard_no_insulin_required">Инсулин не требуется</string>
     <string name="wizard_trend_detail">15мин тренд (%1$s %2$s)</string>
     <string name="max_daily_units">Макс. суточная доза</string>
-    <string name="initializing">Инициализация…</string>
     <string name="overview_reservoir_concentration_value_over">Более %1$s осталось</string>
     <string name="dismiss">Закрыть</string>
     <string name="master_password_missing">Главный пароль не установлен!\n\nСначала установите главный пароль, затем повторите попытку</string>

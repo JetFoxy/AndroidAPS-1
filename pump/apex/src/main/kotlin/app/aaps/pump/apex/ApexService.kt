@@ -14,6 +14,7 @@ import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.notifications.NotificationLevel
@@ -30,8 +31,8 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventBTChange
 import app.aaps.core.interfaces.rx.events.EventProfileChangeRequested
 import app.aaps.core.interfaces.ui.UiInteraction
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.aaps.core.utils.notifyAll
 import app.aaps.core.utils.toHex
@@ -74,11 +75,11 @@ import app.aaps.pump.apex.interfaces.ApexDeviceInfo
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
-import dagger.android.DaggerService
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
+import app.aaps.core.objects.workflow.MetroService
+import app.aaps.core.interfaces.rx.collectResilient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -89,14 +90,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.joda.time.DateTime
 import java.util.concurrent.Executors
-import javax.inject.Inject
+import dev.zacsweers.metro.Inject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * @author Roman Rikhter (teledurak@gmail.com)
  */
-class ApexService: DaggerService(), ApexBluetoothCallback {
+class ApexService : MetroService(), ApexBluetoothCallback {
     @Inject lateinit var aapsLogger: AAPSLogger
     @Inject lateinit var aapsSchedulers: AapsSchedulers
     @Inject lateinit var preferences: Preferences
@@ -108,7 +109,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
     @Inject lateinit var rh: ResourceHelper
     @Inject lateinit var commandQueue: CommandQueue
     @Inject lateinit var pumpSync: PumpSync
-    @Inject lateinit var fabricPrivacy: FabricPrivacy
     @Inject lateinit var pump: ApexPump
     @Inject lateinit var config: Config
     @Inject lateinit var status: ApexDriverStatus
@@ -133,8 +133,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         val FIRST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_9
         val LAST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_12
     }
-
-    private val disposable = CompositeDisposable()
 
     // Dedicated pool, deliberately NOT Dispatchers.IO. This scope runs blocking pump I/O and hosts
     // the command actor's two loops: a single getValue() can park its thread for ~110s worst case
@@ -369,10 +367,8 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         lastKnownCalculateBattery = preferences.get(ApexBooleanKey.CalculateBatteryPercentage)
 
         // Handle system-level BT disconnect broadcasts that may not fire GATT callback
-        disposable += rxBus
-            .toObservable(EventBTChange::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ event ->
+        rxBus.toFlow(EventBTChange::class)
+            .collectResilient(serviceScope, aapsLogger, LTag.PUMPCOMM, start = CoroutineStart.UNDISPATCHED) { event ->
                 if (event.state == EventBTChange.Change.DISCONNECT &&
                     preferences.get(ApexStringKey.BluetoothAddress) == event.deviceAddress &&
                     apexBluetooth.status != ApexBluetooth.Status.DISCONNECTED
@@ -381,7 +377,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                     apexBluetooth.disconnect()
                     onDisconnect()
                 }
-            }, fabricPrivacy::logException)
+            }
 
         pump.serialNumber = apexDeviceInfo.serialNumber
 
@@ -390,7 +386,6 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
 
     override fun onDestroy() {
         aapsLogger.debug(LTag.PUMP, "Service destroyed")
-        disposable.clear()
         commandActor.stop()
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
@@ -1123,7 +1118,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
                 it.cancelled = true
                 bolusProgressData.updateProgress(
                     percent = bolusProgressData.state.value?.percent ?: 0,
-                    status = rh.gs(R.string.status_bolus_cancelled),
+                    status = TextRef.AndroidRes(R.string.status_bolus_cancelled),
                 )
             }
 
@@ -2075,7 +2070,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         uiInteraction.runAlarm(
             rh.gs(R.string.bolus_error_pump_special_mode),
             rh.gs(R.string.pump_special_mode),
-            app.aaps.core.ui.R.raw.boluserror
+            AlarmSound.BOLUS_ERROR
         )
     }
 
@@ -2083,7 +2078,7 @@ class ApexService: DaggerService(), ApexBluetoothCallback {
         uiInteraction.runAlarm(
             rh.gs(R.string.bolus_error_pending_confirmation, requestedDose),
             rh.gs(R.string.pump_pending_confirmation),
-            app.aaps.core.ui.R.raw.boluserror
+            AlarmSound.BOLUS_ERROR
         )
     }
 

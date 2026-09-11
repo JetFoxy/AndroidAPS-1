@@ -4,10 +4,11 @@ import app.aaps.pump.apex.connectivity.commands.device.GetValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
-@Singleton
+@SingleIn(AppScope::class)
 class ApexDataFreshness @Inject constructor(
     private val apexTrace: ApexTrace,
 ) {

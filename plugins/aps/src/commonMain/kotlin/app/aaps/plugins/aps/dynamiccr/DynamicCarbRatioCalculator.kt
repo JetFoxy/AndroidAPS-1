@@ -1,13 +1,14 @@
 package app.aaps.plugins.aps.dynamiccr
 
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
-@Singleton
+@SingleIn(AppScope::class)
 class DynamicCarbRatioCalculator @Inject constructor() {
 
     enum class Formula {

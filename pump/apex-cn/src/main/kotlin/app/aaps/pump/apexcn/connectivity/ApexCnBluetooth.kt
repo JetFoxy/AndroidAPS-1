@@ -13,7 +13,7 @@ import app.aaps.pump.apexcn.interfaces.ApexCnBluetoothCallback
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.apexcn.utils.keys.ApexCnStringKey
 import java.util.UUID
-import javax.inject.Inject
+import dev.zacsweers.metro.Inject
 
 class ApexCnBluetooth @Inject constructor(
 	private val context: Context,

@@ -3,8 +3,9 @@ package app.aaps.pump.apex
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import java.util.concurrent.atomic.AtomicLong
-import javax.inject.Inject
-import javax.inject.Singleton
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 
 /**
  * Phase 0 instrumentation for the concurrency rewrite (see doc/APEX_CONCURRENCY_REWRITE_PLAN.md).
@@ -28,7 +29,7 @@ import javax.inject.Singleton
  * the raw flag tuple is deliberately dumb so the census is not pre-filtered by today's guess.
  * Routed through AAPSLogger/PUMPCOMM because users already know how to export that.
  */
-@Singleton
+@SingleIn(AppScope::class)
 class ApexTrace @Inject constructor(
     private val aapsLogger: AAPSLogger,
 ) {

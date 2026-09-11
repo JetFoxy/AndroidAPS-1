@@ -11,10 +11,9 @@ import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventBTChange
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.medlink.ble.MedLinkBluetooth
 import app.aaps.pump.medlink.data.MedLinkPump
@@ -22,28 +21,29 @@ import app.aaps.pump.medlink.data.MedLinkResponseParser
 import app.aaps.pump.medlink.keys.MedLinkStringKey
 import app.aaps.pump.medlink.protocol.MedLinkCommandType
 import app.aaps.pump.medlink.protocol.MedLinkPumpMessage
-import dagger.android.DaggerService
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
+import app.aaps.core.objects.workflow.MetroService
+import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import java.util.Timer
 import java.util.TimerTask
-import javax.inject.Inject
 import kotlin.concurrent.schedule
 
-class MedLinkService : DaggerService() {
+class MedLinkService : MetroService() {
 
     @Inject lateinit var aapsLogger: AAPSLogger
     @Inject lateinit var rxBus: RxBus
     @Inject lateinit var preferences: Preferences
     @Inject lateinit var rh: ResourceHelper
-    @Inject lateinit var fabricPrivacy: FabricPrivacy
-    @Inject lateinit var aapsSchedulers: AapsSchedulers
     @Inject lateinit var pumpSync: PumpSync
     @Inject lateinit var notificationManager: NotificationManager
     @Inject lateinit var medLinkBluetooth: MedLinkBluetooth
     @Inject lateinit var pump: MedLinkPump
 
-    private val disposable = CompositeDisposable()
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var heartbeatTimer: Timer? = null
     private var reconnectTimer: Timer? = null
 
@@ -67,7 +67,7 @@ class MedLinkService : DaggerService() {
         aapsLogger.info(LTag.PUMP, "MedLinkService onDestroy")
         heartbeatTimer?.cancel()
         reconnectTimer?.cancel()
-        disposable.clear()
+        serviceScope.cancel()
         medLinkBluetooth.disconnect()
         super.onDestroy()
     }
@@ -91,14 +91,15 @@ class MedLinkService : DaggerService() {
     }
 
     private fun subscribeToEvents() {
-        disposable += rxBus.toObservable(EventBTChange::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ event ->
+        // UNDISPATCHED because RxBus has no replay, so a scheduled collector could miss an event
+        // sent before it starts.
+        rxBus.toFlow(EventBTChange::class)
+            .collectResilient(serviceScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) { event ->
                 if (event.state == EventBTChange.Change.DISCONNECT) {
                     aapsLogger.warn(LTag.PUMP, "BT system disconnect detected")
                     medLinkBluetooth.disconnect()
                 }
-            }, fabricPrivacy::logException)
+            }
     }
 
     // --- Connection lifecycle ---
