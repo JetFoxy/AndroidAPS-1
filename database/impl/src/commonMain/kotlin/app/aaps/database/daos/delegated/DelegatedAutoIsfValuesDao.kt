@@ -9,12 +9,12 @@ internal class DelegatedAutoIsfValuesDao(
     private val dao: AutoIsfValuesDao
 ) : DelegatedDao(changes), AutoIsfValuesDao by dao {
 
-    override fun insertNewEntry(entry: AutoIsfValues): Long {
+    override suspend fun insertNewEntry(entry: AutoIsfValues): Long {
         changes.add(entry)
         return dao.insertNewEntry(entry)
     }
 
-    override fun updateExistingEntry(entry: AutoIsfValues): Long {
+    override suspend fun updateExistingEntry(entry: AutoIsfValues): Long {
         changes.add(entry)
         return dao.updateExistingEntry(entry)
     }

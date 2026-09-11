@@ -91,7 +91,7 @@ internal abstract class AppDatabase : RoomDatabase(), AppDatabaseDaos {
 
     abstract override val apsResultDao: APSResultDao
 
-    abstract val autoIsfValuesDao: AutoIsfValuesDao
+    abstract override val autoIsfValuesDao: AutoIsfValuesDao
 
     abstract override val versionChangeDao: VersionChangeDao
 
