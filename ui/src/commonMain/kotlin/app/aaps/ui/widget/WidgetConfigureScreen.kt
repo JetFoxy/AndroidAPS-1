@@ -143,7 +143,7 @@ fun WidgetConfigureScreen(
                     Checkbox(checked = showStatus, onCheckedChange = null)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = stringResource(R.string.configure_statuslights),
+                        text = stringResource(UiStrings.configure_statuslights),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

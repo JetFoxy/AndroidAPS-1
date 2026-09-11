@@ -42,7 +42,6 @@ import app.aaps.ui.R
 import app.aaps.ui.UiStrings
 import app.aaps.ui.widget.directionToDrawableRes
 import dev.zacsweers.metro.Inject
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class WidgetStateLoader @Inject constructor(
@@ -227,7 +226,7 @@ class WidgetStateLoader @Inject constructor(
         val insulinAgeText = ageText(insulinEvent)
         val insulinAgeColor = ageColor(insulinEvent, IntKey.OverviewIageWarning, IntKey.OverviewIageCritical)
 
-        val insulinUnit = rh.gs(app.aaps.core.ui.R.string.insulin_unit_shortname)
+        val insulinUnit = rh.gs(CoreUiStrings.insulin_unit_shortname)
         // AAPSCLIENT: local activePump is a VirtualPump with a stale hardcoded reservoir.
         // The followed pump's real reservoir arrives via NS device status (already in display units).
         val reservoirLevel = if (config.AAPSCLIENT) {
@@ -303,16 +302,14 @@ class WidgetStateLoader @Inject constructor(
     private fun ageText(therapyEvent: TE?): String {
         if (therapyEvent == null) return "-"
         val diff = dateUtil.computeDiff(therapyEvent.timestamp, dateUtil.now())
-        val days = diff[TimeUnit.DAYS] ?: 0
-        val hours = diff[TimeUnit.HOURS] ?: 0
-        return "$days" + rh.gs(app.aaps.core.interfaces.R.string.shortday) + "$hours" + rh.gs(app.aaps.core.interfaces.R.string.shorthour)
+        return "${diff.days}" + rh.gs(InterfacesStrings.shortday) + "${diff.hours}" + rh.gs(InterfacesStrings.shorthour)
     }
 
     private fun ageColor(therapyEvent: TE?, warnKey: IntPreferenceKey, urgentKey: IntPreferenceKey): Int {
         if (therapyEvent == null) return WidgetTextMuted
         val warn = preferences.get(warnKey)
         val urgent = preferences.get(urgentKey)
-        val ageHours = dateUtil.computeDiff(therapyEvent.timestamp, dateUtil.now())[TimeUnit.HOURS]?.toInt() ?: return WidgetTextMuted
+        val ageHours = dateUtil.computeDiff(therapyEvent.timestamp, dateUtil.now()).hours.toInt()
         return when {
             ageHours >= urgent -> DarkGeneralColors.statusCritical.toArgb()
             ageHours >= warn   -> DarkGeneralColors.statusWarning.toArgb()

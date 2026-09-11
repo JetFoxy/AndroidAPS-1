@@ -387,12 +387,12 @@ fun QuickWizardEditor(
         // Start Temp Target on execute (all modes)
         HorizontalDivider()
         Text(
-            text = stringResource(R.string.start_temp_target_on_execute),
+            text = stringResource(UiStrings.start_temp_target_on_execute),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
         )
         SwitchRow(
-            label = stringResource(R.string.start_temp_target),
+            label = stringResource(UiStrings.start_temp_target),
             checked = ttEnable,
             onCheckedChange = onTtEnableChange
         )
@@ -411,21 +411,21 @@ fun QuickWizardEditor(
                 if (ttReason == TT.Reason.CUSTOM) {
                     val isMmol = glucoseUnit == GlucoseUnit.MMOL
                     NumberInputRow(
-                        labelResId = CoreR.string.temporary_target,
+                        labelRef = CoreUiStrings.temporary_target,
                         value = ttTarget,
                         onValueChange = onTtTargetChange,
                         valueRange = if (isMmol) 3.3..11.1 else 60.0..200.0,
                         step = if (isMmol) 0.1 else 1.0,
-                        unitLabelResId = if (isMmol) KeysR.string.units_mmol else KeysR.string.units_mgdl,
+                        unitLabel = if (isMmol) CoreUiStrings.units_mmol else CoreUiStrings.units_mgdl,
                         modifier = Modifier.fillMaxWidth()
                     )
                     NumberInputRow(
-                        labelResId = CoreR.string.duration,
+                        labelRef = CoreUiStrings.duration,
                         value = (ttDuration / 60000.0),
                         onValueChange = { onTtDurationChange((it * 60000.0).toLong()) },
                         valueRange = 5.0..1440.0,
                         step = 5.0,
-                        unitLabelResId = KeysR.string.units_min,
+                        unitLabel = CoreUiStrings.units_min,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -603,7 +603,7 @@ private fun TTReasonDropdown(
             value = selectedReason.text,
             onValueChange = {},
             readOnly = true,
-            label = { Text(stringResource(CoreR.string.reason)) },
+            label = { Text(stringResource(CoreUiStrings.reason)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
