@@ -183,7 +183,7 @@
     <string name="alarm_screen_error">Screen error</string>
     <string name="alarm_pressure_abnormal">Pressure abnormal</string>
     <string name="alarm_connection_anomaly">Connection anomaly</string>
-    <string name="alarm_label">Alarm</string>
+    <string name="alarm_label">Alarm: %1$s</string>
     <string name="notification_pump_is_suspended">Pump suspended</string>
     <string name="notification_pump_unsupported">Pump unsupported</string>
     <string name="pump_is_locked">Pump is locked</string>
