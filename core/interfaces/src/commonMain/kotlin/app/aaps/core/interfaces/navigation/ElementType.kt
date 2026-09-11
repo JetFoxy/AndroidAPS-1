@@ -5,13 +5,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.ElementVisibility
 
 /**
- * Unified visual identity for UI elements.
- * Each value carries icon, label, description, and color — accessed via extension functions
- * in ElementTypeStyle.kt.
- *
- * @param category Logical grouping for configuration screens and bottom sheets
- * @param searchable Whether this element appears in global search results
- * @param protection Protection level required for navigation
+ * Element types for navigation.
  * @param visibility Runtime condition gating where this element may surface (e.g. in search)
  */
 enum class ElementType(

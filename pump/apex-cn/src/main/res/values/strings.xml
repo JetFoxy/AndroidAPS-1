@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="apex_cn_plugin_name">Apex (CN)</string>
+	<string name="apex_cn_plugin_shortname">Apex CN</string>
+	<string name="apex_cn_plugin_description">Chinese version of Apex pump support</string>
+</resources>

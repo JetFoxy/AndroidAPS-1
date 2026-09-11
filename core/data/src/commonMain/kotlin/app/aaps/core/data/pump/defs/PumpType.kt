@@ -477,6 +477,54 @@ enum class PumpType(
         pumpCapability = PumpCapability.DiaconnCapabilities,
         source = Source.EQuil,
         useHardwareLink = true,
+    ),
+    APEX_TRUCARE_III(
+        description = "APEX TruCare III",
+        manufacturer = ManufacturerType.Apex,
+        model = "TruCare III",
+        extendedBolusSettings = DoseSettings(0.025, 15, 24 * 60, 0.025),
+        tbrSettings = DoseSettings(0.025, 15, 24 * 60, 0.0),
+        pumpTempBasalType = PumpTempBasalType.Absolute,
+        bolusSize = 0.025,
+        baseBasalMinValue = 0.025,
+        baseBasalStep = 0.025,
+        baseBasalSpecialSteps = DoseStepSize.Apex,
+        specialBolusSize = DoseStepSize.Apex,
+        pumpCapability = PumpCapability.ApexCapabilities,
+        source = Source.ApexTruCareIII,
+        useHardwareLink = true,
+    ),
+    APEX_CN(
+        description = "APEX (CN)",
+        manufacturer = ManufacturerType.Apex,
+        model = "APEX CN",
+        extendedBolusSettings = DoseSettings(0.01, 15, 24 * 60, 0.01),
+        tbrSettings = DoseSettings(0.01, 15, 24 * 60, 0.0),
+        pumpTempBasalType = PumpTempBasalType.Absolute,
+        bolusSize = 0.01,
+        baseBasalMinValue = 0.01,
+        baseBasalStep = 0.01,
+        baseBasalSpecialSteps = DoseStepSize.Apex,
+        specialBolusSize = DoseStepSize.Apex,
+        pumpCapability = PumpCapability.ApexCapabilities,
+        source = Source.ApexCN,
+        useHardwareLink = true,
+    ),
+
+    MEDLINK_MEDTRONIC_554_754_VEO(
+        description = "MedLink Medtronic 554/754 (Veo)",
+        manufacturer = ManufacturerType.Medtronic,
+        model = "554/754 Veo",
+        bolusSize = 0.025,
+        extendedBolusSettings = DoseSettings(0.025, 30, 8 * 60, 0.025),
+        tbrSettings = DoseSettings(10.0, 30, 8 * 60, 0.0),
+        pumpTempBasalType = PumpTempBasalType.Percent,
+        baseBasalMinValue = 0.025,
+        baseBasalStep = 0.025,
+        baseBasalMaxValue = 35.0,
+        pumpCapability = PumpCapability.OmnipodCapabilities,
+        source = Source.MedLinkMedtronic,
+        useHardwareLink = true,
     );
 
     fun manufacturer() = parent?.manufacturer ?: manufacturer ?: throw IllegalStateException()
@@ -514,7 +562,10 @@ enum class PumpType(
         MDI,
         VirtualPump,
         Unknown,
-        EQuil
+        EQuil,
+        ApexTruCareIII,
+        ApexCN,
+        MedLinkMedtronic
     }
 
     companion object {

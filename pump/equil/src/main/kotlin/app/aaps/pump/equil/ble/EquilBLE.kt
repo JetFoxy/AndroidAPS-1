@@ -18,10 +18,8 @@ import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.EquilResponse
 import app.aaps.pump.equil.manager.Utils
 import app.aaps.pump.equil.manager.command.BaseCmd
-import app.aaps.pump.equil.manager.command.CmdDevicesOldGet
 import app.aaps.pump.equil.manager.command.CmdHistoryGet
 import app.aaps.pump.equil.manager.command.CmdInsulinGet
-import app.aaps.pump.equil.manager.command.CmdPair
 import app.aaps.pump.equil.manager.command.CmdRunningModeGet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +40,10 @@ class EquilBLE @Inject constructor(
     private var equilManager: EquilManager? = null
     var isConnected = false
     var connecting = false
+
     private var connectInitiated = false
     private var connectRunnable: Runnable? = null
+
     var macAddress: String? = null
     private var bleHandler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -159,6 +159,7 @@ class EquilBLE @Inject constructor(
     fun disconnect() {
         isConnected = false
         connecting = false
+
         connectInitiated = false
         // Cancel any pending delayed connect so a stale runnable can't re-open a GATT after teardown.
         connectRunnable?.let { handler.removeCallbacks(it) }
@@ -195,6 +196,7 @@ class EquilBLE @Inject constructor(
     }
 
     private fun connectEquil(address: String) {
+
         // Guard against the scan emitting the same device multiple times (and other re-entrant
         // calls): only one connect attempt per session, reset on disconnect(). Prevents stacking
         // overlapping GATT clients. See also the close-before-connect guard in EquilBleTransportImpl.
@@ -206,6 +208,7 @@ class EquilBLE @Inject constructor(
         }
         connectRunnable = runnable
         handler.postDelayed(runnable, 500)
+
     }
 
     private var baseCmd: BaseCmd? = null
@@ -237,11 +240,7 @@ class EquilBLE @Inject constructor(
     fun writeCmd(baseCmd: BaseCmd) {
         aapsLogger.debug(LTag.PUMPCOMM, "writeCmd {}", baseCmd)
         this.baseCmd = baseCmd
-        val mac: String = when (baseCmd) {
-            is CmdPair -> baseCmd.address
-            is CmdDevicesOldGet -> baseCmd.address
-            else -> equilManager?.equilState?.address ?: error("Unknown MAC address")
-        }
+        val mac: String = baseCmd.pairAddress ?: equilManager?.equilState?.address ?: error("Unknown MAC address")
         autoScan = baseCmd is CmdRunningModeGet || baseCmd is CmdInsulinGet
         if (isConnected) {
             synchronized(notifyLock) {
@@ -257,6 +256,7 @@ class EquilBLE @Inject constructor(
         if (isConnected && baseCmd.isPairStep()) {
             synchronized(notifyLock) { dispatchCmd() }
         } else if (isConnected) {
+
             val prevCmd = preCmd
             if (prevCmd != null) {
                 baseCmd.runCode = prevCmd.runCode

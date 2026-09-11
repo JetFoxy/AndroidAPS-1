@@ -6,10 +6,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import app.aaps.core.ui.compose.StatusLevel
 
-/**
- * UI state for the shared pump overview screen.
- * Each pump ViewModel produces this state by mapping pump-specific data.
- */
 @Immutable
 data class PumpOverviewUiState(
     val statusBanner: StatusBanner? = null,
@@ -19,23 +15,19 @@ data class PumpOverviewUiState(
     val queueStatus: AnnotatedString? = null
 )
 
-/**
- * Connection/status banner shown at the top of the pump overview.
- */
 @Immutable
 data class StatusBanner(
     val text: String,
     val level: StatusLevel = StatusLevel.UNSPECIFIED
 )
 
-/**
- * Interface for PumpInfo objects (Row, Group)
- */
 interface PumpInfoInterface
 
-/**
- * A single label:value row in the pump info section.
- */
+interface PumpInfoComposable : PumpInfoInterface {
+    fun composableContent(): @Composable () -> Unit
+    fun hasDividerOnEnd(): Boolean = false
+}
+
 @Immutable
 data class PumpInfoRow(
     val label: String,
@@ -44,34 +36,18 @@ data class PumpInfoRow(
     val visible: Boolean = true
 ) : PumpInfoInterface
 
-/**
- * Group for PumpInfoRow. Group items are displayed together, with divider only at end of group (instead of each item)
- */
 data class PumpInfoGroup(
     var list: MutableList<PumpInfoRow> = mutableListOf()
 ) : PumpInfoInterface
 
 /**
- * PumpInfoRow with custom compose content.
- */
-interface PumpInfoComposable : PumpInfoInterface {
-
-    fun composableContent(): @Composable () -> Unit
-    fun hasDividerOnEnd(): Boolean = false
-}
-
-/**
  * Action category for separating primary operational actions from device management actions.
  */
 enum class ActionCategory {
-
     PRIMARY,
     MANAGEMENT
 }
 
-/**
- * An action button in the pump overview (refresh, history, pair, etc.).
- */
 @Immutable
 data class PumpAction(
     val label: String,

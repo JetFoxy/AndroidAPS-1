@@ -2,6 +2,7 @@
 <resources>
     <!--Autotune-->
     <string name="dyn_isf_adjust_title" formatted="false">DynamicISF Adjustment Factor %</string>
+    <string name="dyn_isf_velocity_title" formatted="false">DynamicISF Velocity %</string>
     <string name="openapssmb">OpenAPS SMB</string>
     <string name="openaps_smb_dynamic_isf">Dynamic ISF</string>
     <string name="openaps_auto_isf">Auto ISF</string>
@@ -114,4 +115,75 @@
     <string name="autoISF_settings_title">AutoISF settings</string>
     <string name="smb_delivery_settings_title">SMB delivery settings</string>
 
+    <!--    DynamicCR & DynamicISF -->
+    <string name="use_dynamic_carb_ratio_title">Enable dynamic carb ratio</string>
+    <string name="use_dynamic_carb_ratio_summary">Dynamically adjust carb ratio based on current glucose level using logarithmic or sigmoid formula</string>
+    <string name="dynamic_cr_adjustment_factor_title">Dynamic CR adjustment factor</string>
+    <string name="dynamic_cr_adjustment_factor_summary" formatted="false">Controls the aggressiveness of carb ratio adjustment based on glucose deviation from target.\nDefault: 0.5 (range 0.0–2.0)</string>
+    <string name="dynamic_cr_formula_title">Dynamic CR formula</string>
+    <string name="dynamic_cr_formula_summary">Select formula: 0 = Logarithmic, 1 = Sigmoid</string>
+    <string name="auto_cr_title">Enable Auto CR</string>
+    <string name="auto_cr_summary">Automatically adjust carb ratio based on Auto ISF sensitivity ratio (CR / aisf)</string>
+    <string name="dynamic_cr_weight_percentage_title">TDD weight percentage</string>
+    <string name="dynamic_cr_weight_percentage_summary" formatted="false">Weight of past 24h TDD vs long-term average. Default: 0.65 (65% recent, 35% long-term)</string>
+    <string name="dynamic_cr_use_custom_peak_time_title">Use custom insulin peak time</string>
+    <string name="dynamic_cr_use_custom_peak_time_summary">Use custom insulin peak time instead of default values for dynamic CR calculation</string>
+    <string name="use_dynamic_sensitivity_title">Enable dynamic sensitivity</string>
+    <string name="use_dynamic_sensitivity_summary">Configure algorithm to use dynamic sensitivity instead of profile values</string>
+    <string name="enable_smb_after_carbs">Enable SMB after carbs</string>
+    <string name="enable_smb_after_carbs_summary">Enable SMB for 6h after meals even without COB. Requires advanced glucose filtering in data source</string>
+    <string name="carbs_req_threshold">Minimum threshold for carb requirement reminder</string>
+    <string name="carbs_req_threshold_summary">Minimum grams to activate carb suggestion. Suggestions below this value will not trigger notifications</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_delivering">Delivering</string>
+    <string name="suspend">Suspend</string>
+    <string name="action_driver_error">Driver error</string>
+    <string name="action_getting_refills">Getting refills</string>
+    <string name="action_label">Label</string>
+    <string name="action_updating_settings_v">Updating settings</string>
+
+    <!--    DynamicISF -->
+    <string name="dynisf_settings_title">DynamicISF settings</string>
+    <string name="dynisf_use_profile_sens">Depend on profile sensitivity</string>
+    <string name="dynisf_use_profile_sens_summary">Use profile sensitivity instead of DynamicISF</string>
+    <string name="dynisf_velocity">Glucose velocity threshold</string>
+    <string name="dynisf_velocity_summary">Minimum glucose change rate to trigger ISF adjustment</string>
+    <string name="half_basal_exercise_target_summary" formatted="false">Half basal exercise target setting</string>
+
+    <!-- AutoISF Activity Monitor -->
+    <string name="pref_title_aps_autoisf_exercise_mode">AutoISF exercise mode</string>
+    <string name="pref_title_aps_activity_detection">Activity monitor (steps)</string>
+    <string name="steps_activity_detected_title">Steps activity detected</string>
+    <string name="steps_inactivity_detected_title">Steps inactivity detected</string>
+    <string name="steps_graph_from_smartphone_title">Steps graph from smartphone sensor</string>
+    <string name="steps_graph_from_smartphone_summary">Default: true\notherwise from watch sensor</string>
+    <string name="activity_ratio_title">Activity sensitivity ratio</string>
+    <string name="activity_target_title">Glucose target during activity</string>
+    <string name="dynisf_use_profile_percentage">Use profile percentage</string>
+    <string name="activity_scale_factor_title">Scale factor for final activity sensitivity</string>
+    <string name="activity_scale_factor_summary" formatted="false">Default: 1.0\nIf activity is detected then its default contribution of 15% or 30% is scaled up or down by this ratio\nA value of 0.0 disables activity contribution to sensitivity</string>
+    <string name="inactivity_scale_factor_title">Scale factor for final inactivity sensitivity</string>
+    <string name="inactivity_scale_factor_summary" formatted="false">Default: 1.0\nIf inactivity is detected then its default contribution of 10% or 20% is scaled up or down by this ratio\nA value of 0.0 disables inactivity contribution to sensitivity</string>
+    <string name="ignore_inactivity_overnight_title">Disable inactivity detection during sleep</string>
+    <string name="ignore_inactivity_overnight_summary">Stop inactivity adaptation during sleeping hours\nDefault is true, i.e. adaptation is off\n\nIf false, leave phone beside bed during short breaks to keep monitoring disabled</string>
+    <string name="inactivity_idle_start_title">Start hour for disabling inactivity monitoring</string>
+    <string name="inactivity_idle_start_summary">Start hour when inactivity monitoring is disabled for sleep\nDefault in 24h notation is 22</string>
+    <string name="inactivity_idle_end_title">End hour for disabling inactivity monitoring</string>
+    <string name="inactivity_idle_end_summary">End hour of sleep when inactivity monitoring is re-enabled again\nDefault in 24h notation is 6</string>
+
+    <!-- FSL/Libre calibration -->
+    <string name="calibration_stops_smb_title" translatable="false">Disable SMB and AutoISF weights for 20m after fresh calibration</string>
+    <string name="calibration_stops_smb_summary" translatable="false">Trigger this once before changing calibration settings</string>
+    <string name="calibration_enable_smb_title" translatable="false">Re-enable SMB and AutoISF weights earlier anyway</string>
+    <string name="calibration_enable_smb_summary" translatable="false">Activate this when suppressing is no longer required because calibration transition was smooth</string>
+    <string name="fslCal_Offset_title">Offset of Libre calibration versus finger like in xDrip</string>
+    <string name="fslCal_Offset_summary">OFFSET value as in calibration formula\nLibre_calibrated = OFFSET + slope * Libre_raw</string>
+    <string name="fslCal_Slope_title">Slope of Libre calibration versus finger like in xDrip</string>
+    <string name="fslCal_Slope_summary">SLOPE value as in calibration formula\nLibre_calibrated = offset + SLOPE * Libre_raw</string>
+    <string name="fsl_exp1_factor_title">Libre 1st order exponential smoothing factor</string>
+    <string name="fsl_exp1_factor_summary">Used without xDrip 1 minute smoothing in between\n0.0 : max. effect\n1.0 : min. effect</string>
+    <string name="calibration_duration_title">Calibration window duration (minutes)</string>
+
+    <string name="activity_resting_hr_title">Пульс покоя (уд/мин)</string>
+    <string name="activity_resting_hr_summary">Используется для определения силовых тренировок: пульс выше покоя × 1.25 при малом количестве шагов</string>
 </resources>

@@ -9,10 +9,12 @@ enum class LongNonKey(
 ) : LongNonPreferenceKey {
 
     LocalProfileLastChange("local_profile_last_change", 0L),
-
     BtWatchdogLastBark("bt_watchdog_last", 0L),
     ActivePumpChangeTimestamp("active_pump_change_timestamp", 0L),
     LastCleanupRun("last_cleanup_run", 0L),
+    AppStart("app_start_time", 0L),
+    FslSmoothLastTimeRaw("fsl_last_time_raw", -1L),
+    FslCalibrationStart("fsl_cal_start_time", -1L),
 
     // NSCv3 client-control pairing (excluded from export — replay protection regresses if restored)
     NsClientControlCounterSent("nsclient_control_counter_sent", 0L, exportable = false),

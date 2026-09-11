@@ -2,8 +2,10 @@ package app.aaps.ui.compose.quickWizard.viewmodels
 
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
-import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextRefIdRegistry
+import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
@@ -44,7 +46,9 @@ internal class QuickWizardManagementViewModelTest {
     @Mock private lateinit var rxBus: RxBus
     @Mock private lateinit var constraintChecker: ConstraintsChecker
     @Mock private lateinit var preferences: Preferences
-    @Mock private lateinit var rh: ResourceHelper
+    @Mock private lateinit var profileFunction: ProfileFunction
+    @Mock private lateinit var profileUtil: ProfileUtil
+    @Mock private lateinit var rh: TextResolver
     @Mock private lateinit var dateUtil: DateUtil
     @Mock private lateinit var aapsLogger: AAPSLogger
 
@@ -60,7 +64,7 @@ internal class QuickWizardManagementViewModelTest {
         whenever(quickWizard.changes).thenReturn(MutableStateFlow(0))
         whenever(rxBus.toFlow(EventQuickWizardChange::class)).thenReturn(emptyFlow())
         sut = QuickWizardManagementViewModel(
-            quickWizard, rxBus, constraintChecker, preferences, rh, dateUtil, aapsLogger
+            quickWizard, rxBus, constraintChecker, preferences, profileFunction, profileUtil, rh, dateUtil, aapsLogger
         )
     }
 

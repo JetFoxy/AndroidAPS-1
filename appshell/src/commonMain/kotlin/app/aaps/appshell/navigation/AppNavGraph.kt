@@ -578,7 +578,6 @@ fun NavGraphBuilder.appNavGraph(
     }
 
     composable(AppRoute.AutomationList.route) {
-        // remember so the content wrapper isn't re-allocated on every recomposition of the route.
         val automationContent = remember { automationRuntime.composeContent() }
         AutomationContentRoute(
             navController = navController,

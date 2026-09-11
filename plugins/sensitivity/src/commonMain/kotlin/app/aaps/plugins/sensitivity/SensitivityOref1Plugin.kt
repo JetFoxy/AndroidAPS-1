@@ -16,7 +16,10 @@ import app.aaps.core.interfaces.profile.EffectiveProfile
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.DoubleKey
+import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
@@ -29,6 +32,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.roundToInt
 import dev.zacsweers.metro.IntKey as MetroIntKey
 
@@ -212,8 +216,18 @@ class SensitivityOref1Plugin(
     override val isMinCarbsAbsorptionDynamic: Boolean = false
     override val isOref1: Boolean = true
 
+
     override val id: SensitivityType
         get() = SensitivityType.SENSITIVITY_OREF1
+
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(DoubleKey.AbsorptionCutOff, preferences)
+
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration
+            .store(DoubleKey.AbsorptionCutOff, preferences)
+    }
 
     override fun isUAMEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
         if (!isEnabled()) value.set(false, rh.gs(SensitivityStrings.uam_disabled_oref1_not_selected), this)

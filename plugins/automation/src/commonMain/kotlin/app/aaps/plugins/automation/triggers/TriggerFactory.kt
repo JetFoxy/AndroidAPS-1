@@ -1,5 +1,6 @@
 package app.aaps.plugins.automation.triggers
 
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
@@ -12,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Builds [Trigger]s from their stored JSON.
- * Most triggers need only [TriggerDeps]. The three that need more take it on their own constructor.
+ * Most triggers need only [TriggerDeps]. The ones below that need more take it on their own constructor.
  */
 @SingleIn(AppScope::class)
 class TriggerFactory @Inject constructor(
@@ -20,15 +21,17 @@ class TriggerFactory @Inject constructor(
     // Provider breaks a cycle: BtConnectionSource is AutomationRuntime, which reaches this factory.
     private val btConnectionSource: () -> BtConnectionSource,
     private val sceneApi: SceneAutomationApi,
-    private val receiverStatusStore: ReceiverStatusStore
+    private val receiverStatusStore: ReceiverStatusStore,
+    private val automationStateInterface: AutomationStateInterface
 ) {
 
     private val aapsLogger get() = deps.aapsLogger
 
-    /// The three triggers that need more than [TriggerDeps]; everything else takes deps alone.
+    /// The triggers that need more than [TriggerDeps]; everything else takes deps alone.
     fun triggerBTDevice() = TriggerBTDevice(deps, btConnectionSource())
     fun triggerWifiSsid() = TriggerWifiSsid(deps, receiverStatusStore)
     fun triggerSceneActive() = TriggerSceneActive(deps, sceneApi)
+    fun triggerAutomationState() = TriggerAutomationState(deps, automationStateInterface)
 
     /**
      * A new, empty trigger of the named type, or null when the name is not one of ours.
@@ -70,6 +73,11 @@ class TriggerFactory @Inject constructor(
         TriggerTimeRange::class.simpleName          -> TriggerTimeRange(deps)
         TriggerWifiSsid::class.simpleName           -> triggerWifiSsid()
         TriggerStepsCount::class.simpleName         -> TriggerStepsCount(deps)
+        TriggerBgAcceWeight::class.simpleName       -> TriggerBgAcceWeight(deps)
+        TriggerIobTH::class.simpleName              -> TriggerIobTH(deps)
+        TriggerAutomationState::class.simpleName    -> triggerAutomationState()
+        TriggerCycleDay::class.simpleName           -> TriggerCycleDay(deps)
+        TriggerCyclePhase::class.simpleName         -> TriggerCyclePhase(deps)
 
         else                                        -> null
     }

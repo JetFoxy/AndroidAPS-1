@@ -27,30 +27,30 @@ fun app.aaps.database.entities.APSResult.fromDb(apsResultProvider: () -> APSResu
             apsResultProvider().with(rtJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
                 result.glucoseStatus = try {
-                    this.glucoseStatusJson?.let { Json.decodeFromString(it) }
+                    this.glucoseStatusJson?.let { rtJson.decodeFromString(it) }
                 } catch (_: Exception) {
                     null
                 }
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfile = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.currentTemp = this.currentTempJson?.let { rtJson.decodeFromString(it) }
+                result.iobData = this.iobDataJson?.let { rtJson.decodeFromString(it) }
+                result.oapsProfile = this.profileJson?.let { rtJson.decodeFromString(it) }
+                result.mealData = this.mealDataJson?.let { rtJson.decodeFromString(it) }
+                result.autosensResult = this.autosensDataJson?.let { rtJson.decodeFromString(it) }
             }
 
         app.aaps.database.entities.APSResult.Algorithm.AUTO_ISF ->
             apsResultProvider().with(rtJson.decodeFromString(this.resultJson)).also { result ->
                 result.date = this.timestamp
                 result.glucoseStatus = try {
-                    this.glucoseStatusJson?.let { Json.decodeFromString(it) }
+                    this.glucoseStatusJson?.let { rtJson.decodeFromString(it) }
                 } catch (_: Exception) {
                     null
                 }
-                result.currentTemp = this.currentTempJson?.let { Json.decodeFromString(it) }
-                result.iobData = this.iobDataJson?.let { Json.decodeFromString(it) }
-                result.oapsProfileAutoIsf = this.profileJson?.let { Json.decodeFromString(it) }
-                result.mealData = this.mealDataJson?.let { Json.decodeFromString(it) }
-                result.autosensResult = this.autosensDataJson?.let { Json.decodeFromString(it) }
+                result.currentTemp = this.currentTempJson?.let { rtJson.decodeFromString(it) }
+                result.iobData = this.iobDataJson?.let { rtJson.decodeFromString(it) }
+                result.oapsProfileAutoIsf = this.profileJson?.let { rtJson.decodeFromString(it) }
+                result.mealData = this.mealDataJson?.let { rtJson.decodeFromString(it) }
+                result.autosensResult = this.autosensDataJson?.let { rtJson.decodeFromString(it) }
             }
 
         else                                                    -> error("Unsupported")

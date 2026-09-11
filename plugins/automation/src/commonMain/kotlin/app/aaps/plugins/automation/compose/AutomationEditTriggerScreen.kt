@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aaps.plugins.automation.compose.triggers.TriggerEditor
 import app.aaps.plugins.automation.triggers.Trigger
@@ -220,16 +221,26 @@ private fun ConnectorCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { showSheet = true }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(AutomationStrings.automation_choose_trigger), modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            text = stringResource(AutomationStrings.automation_choose_trigger),
+                            modifier = Modifier.padding(start = 6.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    OutlinedButton(onClick = {
-                        connector.list.add(newConnector())
-                        onChange()
-                    }) {
+                    OutlinedButton(
+                        onClick = {
+                            connector.list.add(newConnector())
+                            onChange()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
                             text = stringResource(AutomationStrings.automation_add_group),
-                            modifier = Modifier.padding(start = 6.dp)
+                            modifier = Modifier.padding(start = 6.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

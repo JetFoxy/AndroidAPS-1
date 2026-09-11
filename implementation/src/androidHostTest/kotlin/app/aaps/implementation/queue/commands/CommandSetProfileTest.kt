@@ -1,5 +1,6 @@
 package app.aaps.implementation.queue.commands
 
+import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ExternalOptions
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.pump.PumpEnactResult
@@ -54,6 +55,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
     fun `execute calls pump setNewBasalProfile when profile differs`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
             on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
@@ -69,6 +71,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
     fun `execute sends SMS notification when enacted and hasNsId and not AAPSCLIENT`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
             on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
@@ -88,6 +91,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
     fun `execute does not send SMS when hasNsId is false`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
             on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)
@@ -103,6 +107,7 @@ class CommandSetProfileTest : TestBaseWithProfile() {
     fun `execute does not send SMS when AAPSCLIENT`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
             on { setNewBasalProfile(effectiveProfile) } doReturn pumpResult
         }
         whenever(commandQueue.isThisProfileSet(effectiveProfile)).thenReturn(false)

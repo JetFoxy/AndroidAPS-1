@@ -116,6 +116,10 @@
     <string name="action_duration_hours_minutes_format">%1$d h %2$d min</string>
     <string name="action_minutes_format">%1$d min</string>
     <string name="ecarbs_start_format">%1$d min</string>
+    <string name="ecarbs_confirm_time">Timp: %1$s</string>
+    <string name="ecarbs_confirm_duration">Durată: %1$d h</string>
+    <string name="action_confirm_reason">Motiv: %1$s</string>
+    <string name="action_confirm_duration">Durată: %1$s</string>
     <string name="action_confirm_timeshift">Decalaj: %1$s</string>
     <string name="action_insulin">Insulină</string>
     <string name="action_insulin_units">Insulină [U]</string>
@@ -246,6 +250,7 @@
     <string name="complication_uploader_phone_battery">Baterie Încărcător date/Telefon</string>
     <string name="running_mode_resume">Reluați bucla</string>
     <string name="running_mode_reconnect">Reconectați pompa</string>
+    <string name="status_running_mode">Mod de rulare</string>
     <string name="label_running_mode_title">Mod de funcționare</string>
     <string name="label_bg_graph_tile">Grafic glicemie</string>
     <string name="tile_tap_action">Atingeți acțiunea</string>
@@ -257,7 +262,6 @@
     <string name="title_activity_disconnect_pump">Deconectați pompa</string>
     <string name="title_activity_suspend_loop">Suspendați bucla</string>
     <string name="wizard_carbs_short" comment="%1$d=grams. Example: 30 g">%1$d g</string>
-    <string name="insulin_unit_short">U</string>
     <string name="quick_wizard_tile_carbs" comment="QuickWizard tile sub-label, carbs amount. %1$d=grams. Example: 30 g">%1$d g</string>
     <string name="quick_wizard_tile_insulin" comment="QuickWizard tile sub-label, fixed insulin amount. %1$.2f=units. Example: 1.50 U">%1$.2f U</string>
     <string name="wizard_confirmation_sent">Trimis</string>
@@ -302,6 +306,7 @@
     <string name="constraint_applied">Constrângere aplicată!</string>
     <string name="wizard_total_insulin">Insulină totală</string>
     <string name="wizard_calculation">Calcul</string>
+    <string name="wizard_carbs_format">%1$d g carbohidrați</string>
     <string name="wizard_settings_format">IC: %1$s | FSI: %2$s</string>
     <string name="wizard_result_bg">Glicemie</string>
     <string name="wizard_result_bg_tt">Glicemie (Țintă temporară: %1$s)</string>
@@ -314,6 +319,7 @@
     <string name="wizard_result_correction">Corecție</string>
     <string name="wizard_result_total">Total</string>
     <string name="wizard_insulin_format">%1$s U</string>
+    <string name="insulin_unit_short">U</string>
     <string name="wizard_result_correction_percentage">%1$d%%</string>
     <string name="wizard_carbs_with_time" comment="%1$d=grams, %2$s=signed minute offset e.g. +20 or -5. Example: 30 g (+20 min)">%1$d g (%2$s min)</string>
     <string name="wizard_result_ecarbs" comment="%1$d=grams, %2$d=duration hours, %3$d=delay minutes. Example: 16 g / 2 h (+90 min)">%1$d g / %2$d h (+%3$d min)</string>

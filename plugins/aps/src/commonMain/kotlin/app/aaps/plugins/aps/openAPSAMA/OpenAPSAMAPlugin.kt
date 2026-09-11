@@ -40,6 +40,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.plannedRemainingMinutes
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
 import app.aaps.core.objects.extensions.target
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
@@ -55,6 +57,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -327,13 +330,23 @@ class OpenAPSAMAPlugin @Inject constructor(
         return value
     }
 
-    // ApsUseAutosens gates whether autosens runs and feeds the sensitivity ratio into COB.
+    // AMA never delivers SMBs — advertise that explicitly so AAPSClient can hide the SMB indicator
+    // even when the user's local default for ApsUseSmb is true.
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(BooleanKey.ApsUseSmb, false)
+
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration.store(BooleanKey.ApsUseSmb, preferences)
+    }
+
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "openapsma_settings",
         title = ApsStrings.openapsama,
         items = listOf(
             DoubleKey.ApsMaxBasal,
             DoubleKey.ApsAmaMaxIob,
+            // ApsUseAutosens gates whether autosens runs and feeds the sensitivity ratio into COB.
             BooleanKey.ApsUseAutosens,
             BooleanKey.ApsAmaAutosensAdjustTargets,
             DoubleKey.ApsAmaMin5MinCarbsImpact,

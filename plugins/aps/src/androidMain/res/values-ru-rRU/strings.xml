@@ -96,4 +96,79 @@
     <!--    autoISF -->
     <string name="autoISF_settings_title">Настройки AutoISF</string>
     <string name="smb_delivery_settings_title">Настройки введения микроболюсов SMB</string>
+    <!-- Dynamic Carb Ratio -->
+    <string name="use_dynamic_carb_ratio_title">Включить динамическое углеводное соотношение</string>
+    <string name="use_dynamic_carb_ratio_summary">Динамическая корректировка углеводного соотношения на основе текущего уровня глюкозы с использованием логарифмической или сигмоидной формулы</string>
+    <string name="dynamic_cr_adjustment_factor_title">Коэффициент корректировки Dynamic CR</string>
+    <string name="dynamic_cr_adjustment_factor_summary" formatted="false">Управляет агрессивностью корректировки углеводного соотношения на основе отклонения глюкозы от целевого значения.\nПо умолчанию: 0.5 (диапазон 0.0–2.0)</string>
+    <string name="dynamic_cr_formula_title">Формула Dynamic CR</string>
+    <string name="dynamic_cr_formula_summary">Выберите формулу: 0 = Логарифмическая, 1 = Сигмоидная</string>
+    <!-- Dynamic ISF settings -->
+    <string name="dynisf_use_profile_sens_summary">Рассчитывать Dynamic ISF на базе ISF профиля, не основываясь на TDD.</string>
+    <string name="dyn_isf_adjust_summary" formatted="false">Коэффициент корректировки TDD в DynamicISF. Установите более 100% для агрессивных доз коррекции и менее 100% для менее агрессивной коррекции.</string>
+    <string name="dynisf_velocity">Коэффициент изменения ФЧИ DynamicISF</string>
+    <string name="dynisf_velocity_summary">Регулировка силы коэффициента базового ФЧИ в DynamicISF. Больше 100% для более агрессивных доз, меньше - для менее агрессивных.</string>
+    <string name="dynisf_settings_title">DynamicISF</string>
+    <!-- Carb related -->
+    <string name="openapsama_min_5m_carb_impact_summary">Значение по умолчанию: 3.0 (AMA) или 8.0 (SMB). Эта настройка на усвоение углеводов за 5 мин. По умолчанию ожидается 3мг/дл/5мин. Влияет на скорость учета поглощения углеводов COB и усвоения в расчетах прогнозируемой гликемии, когда ГК падает быстрее или не растет так как ожидается.</string>
+    <string name="enable_smb_after_carbs">Включать SMB после углеводов</string>
+    <string name="enable_smb_after_carbs_summary">Включать SMB на 6ч после приема пищи, даже при отсутствии COB. Возможно только на источниках СК с продвинутой фильтрацией данных</string>
+    <string name="carbs_req_threshold">Минимальный порог для напоминания о необходимых углеводах</string>
+    <string name="carbs_req_threshold_summary">Минимум граммов для активации предложения углеводов. Предложения ниже этой величины не будут инициировать уведомление.</string>
+    <string name="use_dynamic_sensitivity_title">Включить динамическую чувствительность</string>
+    <string name="use_dynamic_sensitivity_summary">Настроить алгоритм на использование динамической чувствительности вместо значений профиля</string>
+
+    <!-- DynamicCR -->
+    <string name="auto_cr_title">Включить автоматическое CR</string>
+    <string name="auto_cr_summary">Автоматическая корректировка углеводного соотношения на основе коэффициента чувствительности Auto ISF (CR / aisf)</string>
+    <string name="dynamic_cr_weight_percentage_title">Процент веса TDD</string>
+    <string name="dynamic_cr_weight_percentage_summary" formatted="false">Вес TDD за последние 24 ч относительно долгосрочного среднего. По умолчанию: 0.65 (65%% недавнее, 35%% долгосрочное)</string>
+    <string name="dynamic_cr_use_custom_peak_time_title">Пользовательское время пика инсулина</string>
+    <string name="dynamic_cr_use_custom_peak_time_summary">Использовать пользовательское время пика инсулина вместо значений по умолчанию для расчёта динамического CR</string>
+
+    <!-- DynamicISF profile-based -->
+    <string name="dynisf_use_profile_sens">Базироваться на ISF профиля</string>
+    <string name="dynisf_use_profile_percentage">Использовать процент профиля</string>
+
+    <!-- AutoISF exercise mode -->
+    <string name="pref_title_aps_autoisf_exercise_mode">AutoISF: режим нагрузки</string>
+
+    <!-- Activity Monitor (steps) -->
+    <string name="pref_title_aps_activity_detection">Монитор активности (шаги)</string>
+    <string name="steps_activity_detected_title">Обнаружена активность (шаги)</string>
+    <string name="steps_inactivity_detected_title">Обнаружена неактивность (шаги)</string>
+    <string name="steps_graph_from_smartphone_title">График шагов с датчика смартфона</string>
+    <string name="steps_graph_from_smartphone_summary">По умолчанию: включено\nиначе — с датчика часов</string>
+    <string name="activity_ratio_title">Коэффициент чувствительности при активности</string>
+    <string name="activity_target_title">Целевая ГК во время активности</string>
+    <string name="activity_scale_factor_title">Масштабный коэффициент чувствительности при активности</string>
+    <string name="activity_scale_factor_summary" formatted="false">По умолчанию: 1.0\nПри обнаружении активности стандартный вклад 15%% или 30%% масштабируется на этот коэффициент\n0.0 — вклад активности в чувствительность отключён</string>
+    <string name="inactivity_scale_factor_title">Масштабный коэффициент чувствительности при неактивности</string>
+    <string name="inactivity_scale_factor_summary" formatted="false">По умолчанию: 1.0\nПри обнаружении неактивности стандартный вклад 10%% или 20%% масштабируется на этот коэффициент\n0.0 — вклад неактивности в чувствительность отключён</string>
+    <string name="ignore_inactivity_overnight_title">Отключить обнаружение неактивности во время сна</string>
+    <string name="ignore_inactivity_overnight_summary">Отключить адаптацию к неактивности в ночные часы\nПо умолчанию: включено, т.е. адаптация отключена\n\nЕсли выключено, оставляйте телефон у кровати во время перерывов, чтобы мониторинг оставался выключенным</string>
+    <string name="inactivity_idle_start_title">Час начала отключения мониторинга неактивности</string>
+    <string name="inactivity_idle_start_summary">Час, с которого мониторинг неактивности отключается для сна\nПо умолчанию в 24-часовом формате: 22</string>
+    <string name="inactivity_idle_end_title">Час окончания отключения мониторинга неактивности</string>
+    <string name="inactivity_idle_end_summary">Час окончания сна, после которого мониторинг неактивности включается снова\nПо умолчанию в 24-часовом формате: 6</string>
+
+    <!-- FSL / Libre calibration -->
+    <string name="fslCal_Offset_title">Смещение калибровки Libre относительно капиллярной ГК (как в xDrip)</string>
+    <string name="fslCal_Offset_summary">Значение СМЕЩЕНИЯ в формуле калибровки\nLibre_откорректированный = СМЕЩЕНИЕ + наклон × Libre_сырой</string>
+    <string name="fslCal_Slope_title">Наклон калибровки Libre относительно капиллярной ГК (как в xDrip)</string>
+    <string name="fslCal_Slope_summary">Значение НАКЛОНА в формуле калибровки\nLibre_откорректированный = смещение + НАКЛОН × Libre_сырой</string>
+    <string name="fsl_exp1_factor_title">Коэффициент экспоненциального сглаживания Libre 1-го порядка</string>
+    <string name="fsl_exp1_factor_summary">Используется без 1-минутного сглаживания xDrip\n0.0 — максимальный эффект\n1.0 — минимальный эффект</string>
+    <string name="calibration_duration_title">Длительность окна калибровки (минуты)</string>
+
+    <!-- From pump/apex -->
+    <string name="action_driver_error">Ошибка драйвера: %1$s</string>
+    <string name="action_getting_refills">Получение заправок</string>
+    <string name="action_label">Действие</string>
+    <string name="action_updating_settings_v">Обновление настроек v%1$d</string>
+    <string name="description_auto_isf">Новейший алгоритм для опытных пользователей с динамическим ISF</string>
+    <string name="half_basal_exercise_target_summary">Установливается как число, например, 160 означает, что при ВЦ 160 мг/дл и настройке \"Высокая ВЦ повышает чувствительность =true\", активируется 50%% базальной скорости (120 = 75%%; 140 = 60%%).</string>
+    <string name="status_delivered">Подано %1$.3f Ед успешно</string>
+    <string name="status_delivering">Подача %1$.3f Ед</string>
+    <string name="suspend">Приостановить</string>
 </resources>

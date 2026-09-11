@@ -18,7 +18,7 @@ import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.profile.ProfileUtil
-import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.shared.tests.TestBase
@@ -37,7 +37,7 @@ import org.mockito.kotlin.whenever
 
 class LinearCalibrationPluginTest : TestBase() {
 
-    @Mock lateinit var rh: ResourceHelper
+    @Mock lateinit var rh: TextResolver
     @Mock lateinit var dateUtil: DateUtil
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var notificationManager: NotificationManager

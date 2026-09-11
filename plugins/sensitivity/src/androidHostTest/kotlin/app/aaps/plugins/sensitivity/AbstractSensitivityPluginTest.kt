@@ -15,6 +15,8 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.shared.tests.TestBase
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.JsonObject
+
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.mock
@@ -45,6 +47,8 @@ class AbstractSensitivityPluginTest : TestBase() {
         override val isMinCarbsAbsorptionDynamic: Boolean = true
         override val isOref1: Boolean = true
 
+        override fun configuration(): JsonObject = JsonObject(emptyMap())
+        override fun applyConfiguration(configuration: JsonObject) {}
         fun firstIndexAtOrAfterForTest(table: LongSparseArray<AutosensData>, time: Long) = firstIndexAtOrAfter(table, time)
     }
 

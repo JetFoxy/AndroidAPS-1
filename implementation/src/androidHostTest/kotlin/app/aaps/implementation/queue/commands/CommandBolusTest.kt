@@ -34,6 +34,7 @@ class CommandBolusTest : TestBaseWithProfile() {
     fun `execute returns pump result and marks complete on success`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { deliverTreatment(info) } doReturn pumpResult
             on { deliverTreatment(info) } doReturn pumpResult
         }
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -48,6 +49,7 @@ class CommandBolusTest : TestBaseWithProfile() {
     fun `execute clears progress data on failure`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(false).enacted(false)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { deliverTreatment(info) } doReturn pumpResult
             on { deliverTreatment(info) } doReturn pumpResult
         }
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -62,6 +64,7 @@ class CommandBolusTest : TestBaseWithProfile() {
     fun `executeWithCallback forwards execute result to callback`() = runTest {
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { deliverTreatment(info) } doReturn pumpResult
             on { deliverTreatment(info) } doReturn pumpResult
         }
         whenever(activePlugin.activePump).thenReturn(pump)

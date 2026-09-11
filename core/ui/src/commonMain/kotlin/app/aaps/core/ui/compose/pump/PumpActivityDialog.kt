@@ -35,13 +35,6 @@ import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.stringResource
 
-/**
- * Shared pump activity dialog showing pump status, queue info, and bolus progress.
- *
- * Two display modes:
- * - Modal (standard bolus): auto-opened, full scrim, not dismissable
- * - Non-modal (SMB / other): opened via FAB tap, dismissable
- */
 @Composable
 fun PumpActivityDialog(
     bolusState: BolusProgressState?,
@@ -52,7 +45,6 @@ fun PumpActivityDialog(
     onDismiss: () -> Unit
 ) {
     if (isModal) {
-        // Modal: full-screen scrim + centered card, not dismissable
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -60,7 +52,7 @@ fun PumpActivityDialog(
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                    onClick = { } // consume touches
+                    onClick = { }
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -73,7 +65,6 @@ fun PumpActivityDialog(
             )
         }
     } else {
-        // Non-modal: standard dialog, dismissable
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
@@ -116,7 +107,6 @@ internal fun PumpActivityCard(
             modifier = Modifier.padding(AapsSpacing.xxLarge),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Bolus progress section
             if (bolusState != null) {
                 BolusProgressSection(
                     state = bolusState,
@@ -125,11 +115,8 @@ internal fun PumpActivityCard(
                 )
             }
 
-            // Hide pump/queue status once delivery progress starts (percent > 0)
-            // — the progress section already shows all needed info
-            val hideStatus = bolusState != null && bolusState.percent > 0
+            val hideStatus = bolusState != null && bolusState.percent > 0 && !bolusState.stalled
 
-            // Pump status section
             if (!hideStatus && pumpStatus.isNotEmpty()) {
                 if (bolusState != null) Spacer(modifier = Modifier.height(AapsSpacing.extraLarge))
                 Text(
@@ -141,7 +128,6 @@ internal fun PumpActivityCard(
                 )
             }
 
-            // Queue status section
             if (!hideStatus && queueStatus != null) {
                 Spacer(modifier = Modifier.height(AapsSpacing.medium))
                 Text(
@@ -162,7 +148,6 @@ private fun BolusProgressSection(
     onStop: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Title
     Text(
         text = stringResource(CoreUiStrings.goingtodeliver, state.insulin),
         style = MaterialTheme.typography.titleMedium,
@@ -186,8 +171,7 @@ private fun BolusProgressSection(
         Spacer(modifier = Modifier.height(AapsSpacing.large))
     }
 
-    // Progress bar — hidden when stalled so a frozen (or still-animating indeterminate) bar isn't read
-    // as live delivery; the last-known percent is no longer authoritative once the stream is lost.
+    // ponytail: hide progress bar when stalled — frozen bar reads as live delivery
     if (!state.stalled) {
         if (state.percent > 0) {
             LinearProgressIndicator(
@@ -198,7 +182,6 @@ private fun BolusProgressSection(
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
         } else {
-            // Indeterminate when no progress received yet
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,15 +219,12 @@ private fun BolusProgressSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
-                // Neutral/tonal — Dismiss only hides this local view; it is NOT destructive like Stop,
-                // so it must not borrow Stop's error-red affordance.
                 FilledTonalButton(onClick = onDismiss) {
                     Text(text = stringResource(CoreUiStrings.dismiss))
                 }
             }
         }
 
-        // Stop button (delivery in progress)
         state.percent < 100 -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -268,4 +248,4 @@ private fun BolusProgressSection(
     }
 }
 
-// --- Previews ---
+// --- Previews moved to PumpActivityDialogPreviews.kt ---

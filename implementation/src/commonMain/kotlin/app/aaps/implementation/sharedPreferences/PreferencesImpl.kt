@@ -46,8 +46,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.StringComposedNonPreferenceKey
 import app.aaps.core.keys.interfaces.StringNonPreferenceKey
 import app.aaps.core.keys.interfaces.StringPreferenceKey
-import app.aaps.core.keys.interfaces.SyncDirection
 import app.aaps.core.keys.interfaces.UnitDoublePreferenceKey
+import app.aaps.core.keys.interfaces.SyncDirection
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,6 +150,7 @@ class PreferencesImpl @Inject constructor(
     override fun put(key: BooleanNonPreferenceKey, value: Boolean) {
         sp.putBoolean(key.key, value)
         booleanFlows[key.key]?.value = value
+
         onLocalSyncedWrite(key)
     }
 
@@ -182,6 +183,7 @@ class PreferencesImpl @Inject constructor(
     override fun put(key: StringNonPreferenceKey, value: String) {
         sp.putString(key.key, value)
         stringFlows[key.key]?.value = value
+
         onLocalSyncedWrite(key)
         if (key.key == StringKey.GeneralUnits.key) refreshUnitDoubleFlows()
     }
@@ -210,6 +212,7 @@ class PreferencesImpl @Inject constructor(
     override fun put(key: DoubleNonPreferenceKey, value: Double) {
         sp.putDouble(key.key, value)
         doubleFlows[key.key]?.value = value
+
         onLocalSyncedWrite(key)
     }
 
@@ -285,6 +288,7 @@ class PreferencesImpl @Inject constructor(
     override fun put(key: IntNonPreferenceKey, value: Int) {
         sp.putInt(key.key, value)
         intFlows[key.key]?.value = value
+
         onLocalSyncedWrite(key)
     }
 

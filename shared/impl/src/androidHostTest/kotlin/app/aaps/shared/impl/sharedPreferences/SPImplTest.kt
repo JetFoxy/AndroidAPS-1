@@ -125,6 +125,16 @@ class SPImplTest {
         assertThat(sut.getDouble(someResource, 1.0)).isEqualTo(1.0)
     }
 
+    // Reproduces the half_basal_exercise_target regression: a key that used to be an IntKey
+    // (stored via putInt) got repurposed as a UnitDoubleKey with the *same* SharedPreferences
+    // key name. On a pre-existing install getDouble() must neither crash nor fall back to the
+    // default - the user's stored setting has to survive the type change.
+    @Test
+    fun getDoubleReadsAnIntSlot() {
+        sut.putInt("half_basal_exercise_target", 150)
+        assertThat(sut.getDouble("half_basal_exercise_target", 160.0)).isEqualTo(150.0)
+    }
+
     @Test
     fun getInt() {
         sut.putInt("test", 1)
@@ -139,6 +149,35 @@ class SPImplTest {
         assertThat(sut.getInt(someResource, 1)).isEqualTo(1)
     }
 
+    // Mirrors getDoubleReadsAnIntSlot() for the opposite direction: a key that used to be a
+    // UnitDoubleKey (stored via putFloat) getting read back as an Int.
+    @Test
+    fun getIntReadsAFloatSlot() {
+        sut.putDouble("some_key", 150.0)
+        assertThat(sut.getInt("some_key", 2)).isEqualTo(150)
+    }
+
+    // A number restored from a preferences export arrives as a String, and SPImpl.edit{}.putDouble
+    // also persists doubles as Strings. Reading such a slot as an Int must not lose the value.
+    @Test
+    fun getIntReadsADoubleStringSlot() {
+        sut.putString("some_key", "150.0")
+        assertThat(sut.getInt("some_key", 2)).isEqualTo(150)
+    }
+
+    // A slot holding no number at all still has to fall back to the key's default.
+    @Test
+    fun numericGettersFallBackOnNonNumericSlots() {
+        sut.putBoolean("bool_key", true)
+        assertThat(sut.getDouble("bool_key", 1.5)).isEqualTo(1.5)
+        assertThat(sut.getInt("bool_key", 3)).isEqualTo(3)
+        assertThat(sut.getLong("bool_key", 4L)).isEqualTo(4L)
+        sut.putString("text_key", "abc")
+        assertThat(sut.getDouble("text_key", 1.5)).isEqualTo(1.5)
+        assertThat(sut.getInt("text_key", 3)).isEqualTo(3)
+        assertThat(sut.getLong("text_key", 4L)).isEqualTo(4L)
+    }
+
     @Test
     fun getLong() {
         sut.putLong("test", 1L)
@@ -151,5 +190,11 @@ class SPImplTest {
         assertThat(sut.getLong("string_key", 1L)).isEqualTo(1L)
         sut.putString(someResource, "a")
         assertThat(sut.getLong(someResource, 1L)).isEqualTo(1L)
+    }
+
+    @Test
+    fun getLongReadsAnIntSlot() {
+        sut.putInt("some_key", 150)
+        assertThat(sut.getLong("some_key", 2L)).isEqualTo(150L)
     }
 }

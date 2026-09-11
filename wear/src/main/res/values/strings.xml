@@ -94,7 +94,8 @@
     <string name="action_tempt_confirmation">Temp Target Requested</string>
     <string name="action_quick_wizard_confirmation">Quick Wizard Requested</string>
     <string name="action_user_action_confirmation">User Action Requested</string>
-    <string name="action_scene_confirmation">Scene Requested</string>
+    <string name="action_scene_confirmation">Activate Scene</string>
+    <string name="scene_stop">STOP</string>
     <string name="scene_end">End</string>
     <string name="action_treatment_confirmation">Treatment Requested</string>
     <string name="action_bolus_confirmation">Bolus Requested</string>
@@ -116,6 +117,10 @@
     <string name="action_duration_hours_minutes_format">%1$d h %2$d min</string>
     <string name="action_minutes_format">%1$d min</string>
     <string name="ecarbs_start_format">%1$d min</string>
+    <string name="ecarbs_confirm_time">Time: %1$s</string>
+    <string name="ecarbs_confirm_duration">Duration: %1$d h</string>
+    <string name="action_confirm_reason">Reason: %1$s</string>
+    <string name="action_confirm_duration">Duration: %1$s</string>
     <string name="action_confirm_timeshift">Timeshift: %1$s</string>
     <string name="action_insulin">Insulin</string>
     <string name="action_insulin_units">Insulin [U]</string>
@@ -305,6 +310,7 @@
     <string name="complication_uploader_phone_battery">Uploader/Phone Battery</string>
     <string name="running_mode_resume">Resume loop</string>
     <string name="running_mode_reconnect">Reconnect pump</string>
+    <string name="status_running_mode">Running mode</string>
     <string name="key_running_mode_data" translatable="false">loop_states</string>
     <string name="label_running_mode_title">Running mode</string>
     <string name="label_bg_graph_tile">BG Graph</string>
@@ -316,11 +322,12 @@
     <string name="action_running_mode_selected">Running mode requested</string>
     <string name="title_activity_disconnect_pump">Disconnect pump</string>
     <string name="title_activity_suspend_loop">Suspend Loop</string>
+    <string name="wizard_carbs_format">%1$d g carbs</string>
     <string name="wizard_carbs_short" comment="%1$d=grams. Example: 30 g">%1$d g</string>
     <string name="insulin_unit_short">U</string>
+    <string name="wizard_confirmation_sent">Sent</string>
     <string name="quick_wizard_tile_carbs" comment="QuickWizard tile sub-label, carbs amount. %1$d=grams. Example: 30 g">%1$d g</string>
     <string name="quick_wizard_tile_insulin" comment="QuickWizard tile sub-label, fixed insulin amount. %1$.2f=units. Example: 1.50 U">%1$.2f U</string>
-    <string name="wizard_confirmation_sent">Sent</string>
     <string name="contacting_master">Contacting master…</string>
     <string name="contacting_master_unknown">State unknown — check phone</string>
     <string name="tile_settings">Tile settings</string>

@@ -49,6 +49,7 @@ class CommandSMBBolus(
             aapsLogger.debug(LTag.PUMPQUEUE, "SMB bolus canceled. deliverAt: " + dateUtil.dateAndTimeString(detailedBolusInfo.deliverAtTheLatest))
         }
         aapsLogger.debug(LTag.PUMPQUEUE, "Result success: ${r.success} enacted: ${r.enacted}")
+        bolusProgressData.clear()
         // Generation-scoped: never wipe a newer bolus that was enqueued behind this SMB (see BolusProgressData.clear).
         bolusProgressData.clear(bolusGeneration)
         return r
@@ -60,6 +61,7 @@ class CommandSMBBolus(
 
     override fun cancel(comment: TextRef, success: Boolean) {
         super.cancel(comment, success)
+        bolusProgressData.clear()
         bolusProgressData.clear(bolusGeneration)
     }
 }

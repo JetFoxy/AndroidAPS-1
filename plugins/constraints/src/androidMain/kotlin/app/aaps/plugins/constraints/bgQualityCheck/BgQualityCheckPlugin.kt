@@ -16,6 +16,8 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.collectResilient
 import app.aaps.core.interfaces.rx.events.EventBucketedDataCreated
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -43,7 +45,8 @@ class BgQualityCheckPlugin @Inject constructor(
     override val rh: ResourceHelper,
     private val rxBus: RxBus,
     private val iobCobCalculator: IobCobCalculator,
-    private val dateUtil: DateUtil
+    private val dateUtil: DateUtil,
+    private val preferences: Preferences
 ) : PluginBase(
     PluginDescription()
         .mainType(PluginType.CONSTRAINTS)
@@ -108,7 +111,11 @@ class BgQualityCheckPlugin @Inject constructor(
                     message = rh.gs(ConstraintsStrings.bg_too_close, dateUtil.dateAndTimeAndSecondsString(readings[i].timestamp), dateUtil.dateAndTimeAndSecondsString(readings[i + 1].timestamp))
                     return
                 }
-        if (lastBg?.sourceSensor?.isLibre1() == true && isBgFlatForInterval(staleBgCheckPeriodMinutes, staleBgMaxDeltaMgdl) == true) {
+        // Upstream limits the flat-BG check to Libre 1, where stuck readers were the known failure. Other
+        // sources can produce the same stuck value (a sensor past expiry rebroadcasting its last reading, or
+        // a bridge app reporting a foreign sensor under a whitelisted name), so allow opting in for any source.
+        val flatCheckApplies = preferences.get(BooleanKey.DetectFlatBgOnAllSources) || lastBg?.sourceSensor?.isLibre1() == true
+        if (flatCheckApplies && isBgFlatForInterval(staleBgCheckPeriodMinutes, staleBgMaxDeltaMgdl) == true) {
             state = BgQualityCheck.State.FLAT
             message = rh.gs(ConstraintsStrings.a11y_bg_quality_flat)
         } else if (iobCobCalculator.ads.lastUsed5minCalculation == true) {

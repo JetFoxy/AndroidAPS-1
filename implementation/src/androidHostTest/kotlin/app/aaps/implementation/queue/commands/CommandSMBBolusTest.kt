@@ -60,6 +60,7 @@ class CommandSMBBolusTest : TestBaseWithProfile() {
         val info = smbInfo()
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { deliverTreatment(info) } doReturn pumpResult
             on { deliverTreatment(info) } doReturn pumpResult
         }
         whenever(activePlugin.activePump).thenReturn(pump)
@@ -102,6 +103,7 @@ class CommandSMBBolusTest : TestBaseWithProfile() {
         val info = smbInfo()
         val pumpResult = PumpEnactResultObject(rh).success(true).enacted(true)
         val pump = mock<PumpWithConcentration> {
+            onBlocking { deliverTreatment(info) } doReturn pumpResult
             on { deliverTreatment(info) } doReturn pumpResult
         }
         whenever(activePlugin.activePump).thenReturn(pump)

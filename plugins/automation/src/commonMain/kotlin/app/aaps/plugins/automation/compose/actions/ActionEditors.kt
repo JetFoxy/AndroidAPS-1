@@ -18,6 +18,8 @@ import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.NumberInputRow
 import app.aaps.plugins.automation.actions.Action
 import app.aaps.plugins.automation.actions.ActionAlarm
+import app.aaps.plugins.automation.actions.ActionSetAcceWeight
+import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
 import app.aaps.plugins.automation.actions.ActionDisableScene
 import app.aaps.plugins.automation.actions.ActionEnableScene
@@ -30,6 +32,7 @@ import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
 import app.aaps.plugins.automation.actions.ActionSettingsExport
 import app.aaps.plugins.automation.actions.ActionSmoothingChange
+import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
 import app.aaps.plugins.automation.compose.elements.AutomationDropdown
 import app.aaps.plugins.automation.compose.elements.InputDropdownOnOffEditor
@@ -70,6 +73,8 @@ fun ActionEditor(
             is ActionCarePortalEvent      -> ActionCarePortalEventEditor(action, tick, onChange)
             is ActionSMBChange            -> ActionSMBChangeEditor(action, tick, onChange)
             is ActionSmoothingChange      -> ActionSmoothingChangeEditor(action, tick, onChange)
+            is ActionSetAcceWeight        -> ActionSetAcceWeightEditor(action, onChange)
+            is ActionSetIobTH             -> ActionSetIobTHEditor(action, onChange)
             is ActionProfileSwitch        -> ActionProfileSwitchEditor(action, profileNames, tick, onChange)
             is ActionProfileSwitchPercent -> ActionProfileSwitchPercentEditor(action, tick, onChange)
             is ActionRunAutotune          -> ActionRunAutotuneEditor(action, profileNames, tick, onChange)
@@ -77,6 +82,7 @@ fun ActionEditor(
             is ActionRunScene             -> ActionRunSceneEditor(action, sceneOptions, tick, onChange)
             is ActionEnableScene          -> ActionEnableSceneEditor(action, sceneOptions, tick, onChange)
             is ActionDisableScene         -> ActionDisableSceneEditor(action, sceneOptions, tick, onChange)
+            is ActionSetAutomationState   -> ActionSetAutomationStateEditor(action, onChange)
             else                          -> Text(action::class.simpleName.orEmpty())
         }
     }
@@ -186,6 +192,30 @@ fun ActionSmoothingChangeEditor(a: ActionSmoothingChange, tick: Int = 0, onChang
 }
 
 @Composable
+fun ActionSetAcceWeightEditor(a: ActionSetAcceWeight, onChange: () -> Unit) {
+    NumberInputRow(
+        labelRef = AutomationStrings.autoisf_acce_weight,
+        value = a.newWeight.value,
+        onValueChange = { a.newWeight.value = it; onChange() },
+        valueRange = 0.0..1.0,
+        step = 0.05,
+        decimalPlaces = 2
+    )
+}
+
+@Composable
+fun ActionSetIobTHEditor(a: ActionSetIobTH, onChange: () -> Unit) {
+    NumberInputRow(
+        labelRef = AutomationStrings.autoisf_iobTH_percent,
+        value = a.newIobTH.value.toInt().toDouble(),
+        onValueChange = { a.newIobTH.value = it.toInt().toDouble(); onChange() },
+        valueRange = 10.0..100.0,
+        step = 5.0,
+        unitLabel = CoreUiStrings.units_percent
+    )
+}
+
+@Composable
 fun ActionProfileSwitchEditor(
     a: ActionProfileSwitch,
     profileNames: List<String>,
@@ -201,6 +231,14 @@ fun ActionProfileSwitchEditor(
         options = profileNames,
         onValueChange = { a.inputProfileName.value = it; onChange() },
         label = stringResource(AutomationStrings.profilename)
+    )
+    NumberInputRow(
+        labelRef = CoreUiStrings.percent,
+        value = a.percentage.value,
+        onValueChange = { a.percentage.value = it; onChange() },
+        valueRange = InputPercent.MIN..InputPercent.MAX,
+        step = 5.0,
+        unitLabel = CoreUiStrings.units_percent
     )
 }
 
@@ -326,4 +364,25 @@ fun ActionDisableSceneEditor(a: ActionDisableScene, sceneOptions: List<Scene>, t
         sceneOptions = sceneOptions,
         onPicked = { a.scene.value = it; onChange() }
     )
+}
+
+@Composable
+fun ActionSetAutomationStateEditor(a: ActionSetAutomationState, onChange: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        AutomationDropdown(
+            value = a.inputStateName.value,
+            options = a.stateNames,
+            onValueChange = { name -> a.inputStateName.value = name; a.inputStateValue.value = ""; onChange() },
+            label = stringResource(AutomationStrings.state_name_label),
+            modifier = Modifier.fillMaxWidth()
+        )
+        AutomationDropdown(
+            value = a.inputStateValue.value,
+            options = a.getStateValues(a.inputStateName.value),
+            onValueChange = { a.inputStateValue.value = it; onChange() },
+            label = stringResource(AutomationStrings.state_value_label),
+            enabled = a.inputStateName.value.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

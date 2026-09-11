@@ -28,3 +28,7 @@
 # Glance AppWidget
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+
+# Dagger MembersInjector deduplication - keep all generated MembersInjector classes
+-keep class *_MembersInjector { *; }
+-keepclasseswithmembernames class *_MembersInjector { *; }

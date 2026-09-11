@@ -1,0 +1,82 @@
+<h2>Где живёт визуализация кривой ISF?</h2>
+<p class="subtitle">Один и тот же экран может появляться в разных точках приложения</p>
+
+<div class="options">
+
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Только в настройках DynamicISF</h3>
+      <p>Кривая — часть экрана настроек. Пользователь двигает velocity/adjustment — кривая обновляется в реальном времени. Видно что изменилось ещё до сохранения.</p>
+      <div class="mockup" style="margin-top:12px">
+        <div class="mockup-header">Настройки → DynamicISF</div>
+        <div class="mockup-body" style="font-size:13px;line-height:1.8">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span style="width:130px;color:#888">Velocity</span>
+            <div style="flex:1;height:8px;background:#e0e0e0;border-radius:4px">
+              <div style="width:45%;height:100%;background:#6200ea;border-radius:4px"></div>
+            </div>
+            <span style="width:32px;text-align:right;font-weight:600">42</span>
+          </div>
+          <div style="background:#1a1a2e;border-radius:8px;padding:10px;color:#fff;font-family:monospace;font-size:12px;text-align:center">
+            📈 [кривая ISF обновляется здесь]<br>
+            <span style="color:#aaa;font-size:11px">при velocity=42: ISF ослабнет на 18% при BG 9 ммоль/л</span>
+          </div>
+        </div>
+      </div>
+      <p style="margin-top:8px;font-size:13px;color:#888">✓ Логично. Но пользователь видит кривую только когда копается в настройках.</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Только на главном экране (Overview)</h3>
+      <p>Маленький виджет в Overview: текущий ISF vs профиль + статус. Тап → полный экран с кривой и хинтами.</p>
+      <div class="mockup" style="margin-top:12px">
+        <div class="mockup-header">Overview</div>
+        <div class="mockup-body" style="font-size:13px">
+          <div style="background:#e8f5e9;border-radius:6px;padding:8px;margin-bottom:6px">
+            <span style="font-size:11px;color:#388e3c;font-weight:600">DYNISF</span>
+            <span style="float:right;font-weight:600;color:#388e3c">ISF 3.2 / профиль 2.5</span><br>
+            <span style="font-size:11px;color:#555">BG 9.1 → ослаблен на 22% · Норма ✓</span>
+          </div>
+          <div style="color:#888;font-size:12px;text-align:center">↑ тап → полный экран</div>
+        </div>
+      </div>
+      <p style="margin-top:8px;font-size:13px;color:#888">✓ Всегда на виду. Но не помогает при настройке — надо отдельно открывать настройки.</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Оба места + единый экран</h3>
+      <p>Один и тот же «экран кривой ISF» открывается из двух точек: из настроек (режим «что изменится») и из Overview виджета (режим «что происходит сейчас»).</p>
+      <div class="mockup" style="margin-top:12px">
+        <div class="mockup-header">Единый экран DynISF</div>
+        <div class="mockup-body" style="font-size:12px;line-height:1.9">
+          <div style="display:flex;gap:8px;margin-bottom:4px">
+            <div style="flex:1;background:#e3f2fd;border-radius:4px;padding:6px;text-align:center;font-size:11px">
+              <strong>Сейчас</strong><br>ISF 3.2<br><span style="color:#1565c0">BG 9.1 ммоль/л</span>
+            </div>
+            <div style="flex:1;background:#f3e5f5;border-radius:4px;padding:6px;text-align:center;font-size:11px">
+              <strong>Профиль</strong><br>ISF 2.5<br><span style="color:#6a1b9a">target</span>
+            </div>
+          </div>
+          <div style="background:#1a1a2e;border-radius:8px;padding:8px;color:#fff;text-align:center;font-family:monospace;font-size:11px">
+            📈 кривая + точка «сейчас» + последние 24ч<br>
+            <span style="color:#aaa">velocity=42 · adjustment=50%</span>
+          </div>
+          <div style="margin-top:6px;background:#fff3e0;border-radius:4px;padding:6px;font-size:11px">
+            💡 <strong>Хинт:</strong> 2 гипо после обеда. Попробуй velocity 36–38.
+          </div>
+        </div>
+      </div>
+      <p style="margin-top:8px;font-size:13px;color:#888">✓ Решает и setup и runtime одновременно. Больше работы, но один экран.</p>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top:16px">Рекомендую <strong>C</strong> — один экран, два входа.</p>

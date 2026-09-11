@@ -48,6 +48,7 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
             val result = worker.doWork()
 
             Assertions.assertEquals(ListenableWorker.Result.success(workDataOf("Result" to "Plugin not enabled")), result)
+
             verify(persistenceLayer, never()).insertCgmSourceData(any(), any(), any(), any())
         }
     }

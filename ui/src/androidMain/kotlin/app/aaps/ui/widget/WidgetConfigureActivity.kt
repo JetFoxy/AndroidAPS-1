@@ -49,6 +49,7 @@ class WidgetConfigureActivity : MetroAppCompatActivity() {
 
         val initialOpacity = preferences.get(IntComposedKey.WidgetOpacity, appWidgetId)
         val initialUseBlack = preferences.get(BooleanComposedKey.WidgetUseBlack, appWidgetId)
+        val initialShowStatus = preferences.get(BooleanComposedKey.WidgetShowStatus, appWidgetId)
 
         setContent {
             val snackbarHostState = remember { SnackbarHostState() }
@@ -61,12 +62,17 @@ class WidgetConfigureActivity : MetroAppCompatActivity() {
                         WidgetConfigureScreen(
                             initialOpacity = initialOpacity,
                             initialUseBlack = initialUseBlack,
+                            initialShowStatus = initialShowStatus,
                             onOpacityChange = { value ->
                                 preferences.put(IntComposedKey.WidgetOpacity, appWidgetId, value = value)
                                 widgetUpdater.update("WidgetConfigure")
                             },
                             onUseBlackChange = { value ->
                                 preferences.put(BooleanComposedKey.WidgetUseBlack, appWidgetId, value = value)
+                                widgetUpdater.update("WidgetConfigure")
+                            },
+                            onShowStatusChange = { value ->
+                                preferences.put(BooleanComposedKey.WidgetShowStatus, appWidgetId, value = value)
                                 widgetUpdater.update("WidgetConfigure")
                             },
                             onClose = {

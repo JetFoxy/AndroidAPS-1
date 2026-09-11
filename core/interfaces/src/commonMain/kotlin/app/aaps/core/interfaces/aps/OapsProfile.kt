@@ -47,5 +47,6 @@ data class OapsProfile(
     //DynISF only
     var variable_sens: Double,
     var insulinDivisor: Int,
-    var TDD: Double
+    var TDD: Double,
+    var use_TDD_for_predictions: Boolean = true
 )

@@ -121,4 +121,16 @@
     <string name="diaconn_g8_errorcode_36">Остановка временного базала отклоняется при неработающем tempbasal</string>
     <string name="diaconn_g8_cloudsend_summary">Отправить лог помпы в Diaconn Cloud.</string>
     <string name="diaconn_g8_cloudsend_title">Синхронизация с Diaconn Cloud</string>
+    <string name="gettingbolusstatus">Получение статуса болюса</string>
+    <string name="largetimedifftitle">Большая разница во времени</string>
+    <string name="bolus_speed_1">1 ед/мин</string>
+    <string name="bolus_speed_2">2 ед/мин</string>
+    <string name="bolus_speed_3">3 ед/мин</string>
+    <string name="bolus_speed_4">4 ед/мин</string>
+    <string name="bolus_speed_5">5 ед/мин</string>
+    <string name="bolus_speed_6">6 ед/мин</string>
+    <string name="bolus_speed_7">7 ед/мин</string>
+    <string name="bolus_speed_8">8 ед/мин</string>
+    <string name="diaconn_pairing_successful">Сопряжение успешно!</string>
+    <string name="diaconn_pairing_successful_message">Ваша помпа теперь подключена и готова к использованию.</string>
 </resources>

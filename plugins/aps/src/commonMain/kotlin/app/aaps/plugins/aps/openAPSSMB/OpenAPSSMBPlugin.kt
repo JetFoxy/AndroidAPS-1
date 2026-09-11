@@ -3,7 +3,9 @@ package app.aaps.plugins.aps.openAPSSMB
 import androidx.collection.LongSparseArray
 import androidx.collection.forEach
 import app.aaps.core.data.aps.SMBDefaults
+import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.SC
 import app.aaps.core.data.model.getPassedDurationToTimeInMinutes
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.time.T
@@ -56,6 +58,8 @@ import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.plannedRemainingMinutes
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
 import app.aaps.core.objects.extensions.target
 import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.CoreUiStrings
@@ -63,8 +67,12 @@ import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.R
+import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
+import app.aaps.plugins.aps.openAPSSMB.ActivityClass
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassifier
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPS.TddStatus
 import dev.zacsweers.metro.AppScope
@@ -73,6 +81,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.floor
 import kotlin.math.ln
 
@@ -96,6 +105,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
     private val tddCalculator: TddCalculator,
     private val bgQualityCheck: BgQualityCheck,
     private val notificationManager: NotificationManager,
+    private val dynamicCarbRatioCalculator: DynamicCarbRatioCalculator,
     private val determineBasalSMB: DetermineBasalSMB,
     private val profiler: Profiler,
     private val glucoseStatusCalculatorSMB: GlucoseStatusCalculatorSMB,
@@ -149,7 +159,9 @@ open class OpenAPSSMBPlugin @Inject constructor(
     override fun getIsfMgdl(profile: Profile, caller: String): Double? {
         val start = dateUtil.now()
         val epsProfile = profile as ProfileSealed.EPS
-        val multiplier = epsProfile.value.originalPercentage / 100.0
+        val multiplier = if (preferences.get(BooleanKey.ApsDynIsfProfilePercentage))
+            epsProfile.value.originalPercentage / 100.0
+        else 1.0
         val sensitivity = runBlocking { calculateVariableIsf(epsProfile, start, multiplier) }
         if (sensitivity.second == null)
             notificationManager.post(
@@ -198,6 +210,9 @@ open class OpenAPSSMBPlugin @Inject constructor(
             return true
         }
     }
+
+    internal fun getHalfBasalExerciseTargetMgdl(): Int =
+        profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt()
 
     private val dynIsfCache = LongSparseArray<Double>()
 
@@ -251,15 +266,40 @@ open class OpenAPSSMBPlugin @Inject constructor(
 
         fun tddPartsCalculated() = tdd1D != null && tdd7D != null && tddLast24H != null && tddLast4H != null && tddLast8to4H != null
 
+        fun tddQuickCalculated() = tddLast4H != null && tddLast8to4H != null
+
         fun log() =
             "DynIsfResult: tdd1D=$tdd1D tdd7D=$tdd7D tddLast24H=$tddLast24H tddLast4H=$tddLast4H tddLast8to4H=$tddLast8to4H tdd=$tdd variableSensitivity=$variableSensitivity insulinDivisor=$insulinDivisor tdd7DDataCarbs=$tdd7DDataCarbs tdd7DAllDaysHaveCarbs=$tdd7DAllDaysHaveCarbs"
     }
 
+    private fun getSmbRatio(target: Double): Double {
+        val fixedRatio = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatio)
+        val mappedRatioMin = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMin)
+        val mappedRatioMax = preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMax)
+        var mappedRatioBG = if (preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange) < 10.0)
+            preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange) * Constants.MMOLL_TO_MGDL
+        else preferences.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)
+
+        val glucoseStatus = glucoseStatusProvider.glucoseStatusData
+        if (glucoseStatus == null || mappedRatioBG == 0.0) return fixedRatio
+
+        val bg = glucoseStatus.glucose
+        if (bg < target) return mappedRatioMin
+        if (bg > target + mappedRatioBG) return mappedRatioMax
+
+        val ratio = mappedRatioMin + (mappedRatioMax - mappedRatioMin) * (bg - target) / mappedRatioBG
+        return ratio
+    }
+
+    private fun capGlucose(glucoseStatus: GlucoseStatus): Double {
+        val bgCap = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsDynIsfBgCap))
+        return if (glucoseStatus.glucose > bgCap)
+            bgCap + ((glucoseStatus.glucose - bgCap) / 3)
+        else glucoseStatus.glucose
+    }
+
     private suspend fun calculateRawDynIsf(profile: EffectiveProfile, multiplier: Double): DynIsfResult {
         val dynIsfResult = DynIsfResult()
-        // DynamicISF specific
-        // without these values DynISF doesn't work properly
-        // Current implementation is fallback to SMB if TDD history is not available. Thus calculated here
         val glucoseStatus = glucoseStatusCalculatorSMB.getGlucoseStatusData(allowOldData = false)
         dynIsfResult.tdd1D = tddCalculator.averageTDD(tddCalculator.calculate(1, allowMissingDays = false))?.data?.totalAmount
         tddCalculator.averageTDD(tddCalculator.calculate(7, allowMissingDays = false))?.let {
@@ -284,14 +324,66 @@ open class OpenAPSSMBPlugin @Inject constructor(
             else      -> 75 // lyumjev peak: 45
         }
 
+        val normalTarget = 100.0
+        var baseSensitivity = profileFunction.getProfile()?.getProfileIsfMgdl() ?: 0.0
 
-        if (dynIsfResult.tddPartsCalculated() && glucoseStatus != null) {
+        if (dynIsfResult.tddPartsCalculated()) {
             val tddStatus = TddStatus(dynIsfResult.tdd1D!!, dynIsfResult.tdd7D!!, dynIsfResult.tddLast24H!!, dynIsfResult.tddLast4H!!, dynIsfResult.tddLast8to4H!!)
             val tddWeightedFromLast8H = ((1.4 * tddStatus.tddLast4H) + (0.6 * tddStatus.tddLast8to4H)) * 3
-            dynIsfResult.tdd = ((tddWeightedFromLast8H * 0.33) + (tddStatus.tdd7D * 0.34) + (tddStatus.tdd1D * 0.33)) * preferences.get(IntKey.ApsDynIsfAdjustmentFactor) / 100.0 * multiplier
-            dynIsfResult.variableSensitivity = Round.roundTo(1800 / (dynIsfResult.tdd!! * (ln((glucoseStatus.glucose / dynIsfResult.insulinDivisor) + 1))), 0.1)
-            aapsLogger.debug(LTag.APS, "multiplier=$multiplier dynIsfResult=${dynIsfResult.log()} glucoseStatus=${glucoseStatus.glucose} insulinDivisor=${dynIsfResult.insulinDivisor}")
+            dynIsfResult.tdd = ((tddWeightedFromLast8H * 0.33) + (tddStatus.tdd7D * 0.34) + (tddStatus.tdd1D * 0.33))
+        } else if (dynIsfResult.tddQuickCalculated()) {
+            aapsLogger.warn(LTag.APS, "Using quick TDD")
+            dynIsfResult.tdd = ((1.4 * dynIsfResult.tddLast4H!!) + (0.6 * dynIsfResult.tddLast8to4H!!)) * 3
         }
+
+        val adjFactor = preferences.get(IntKey.ApsDynIsfAdjustmentFactor) / 100.0
+        if (dynIsfResult.tdd != null) dynIsfResult.tdd = dynIsfResult.tdd!! * adjFactor * multiplier
+
+        val useTDD = !preferences.get(BooleanKey.ApsDynIsfUseProfileSens)
+        if (useTDD) {
+            if (dynIsfResult.tdd == null) {
+                aapsLogger.error(LTag.APS, "Using TDD-based DynISF, but got no TDD")
+                return dynIsfResult
+            }
+            baseSensitivity = Round.roundTo(1800.0 / (dynIsfResult.tdd!! * (ln((normalTarget / dynIsfResult.insulinDivisor) + 1))), 0.1)
+        }
+
+        val glucose = glucoseStatus?.let { capGlucose(it) }
+        if (glucose == null) {
+            aapsLogger.error(LTag.APS, "Glucose is null")
+            return dynIsfResult
+        }
+
+        var isTempTarget = false
+        var targetBg = profileFunction.getProfile()?.getTargetMgdl() ?: 100.0
+        persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())?.let { tempTarget ->
+            isTempTarget = true
+            targetBg = hardLimits.verifyHardLimits(tempTarget.target(), app.aaps.core.ui.R.string.temp_target_value, HardLimits.LIMIT_TEMP_TARGET_BG)
+        }
+        if (isTempTarget) {
+            if ((preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens) && targetBg > normalTarget)
+                || (preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens) && targetBg < normalTarget)) {
+                val c = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)) - normalTarget
+                if (c * (c + targetBg - normalTarget) > 0.0) {
+                    val sensitivityRatio = Round.roundTo(
+                        (c / (c + targetBg - normalTarget)).coerceIn(
+                            preferences.get(DoubleKey.AutosensMin),
+                            preferences.get(DoubleKey.AutosensMax)
+                        ), 0.01
+                    )
+                    aapsLogger.debug(LTag.APS, "Scaling sensitivity by TT ratio: $sensitivityRatio")
+                    baseSensitivity /= sensitivityRatio
+                }
+            }
+        }
+
+        val velocity = preferences.get(IntKey.ApsDynIsfVelocity) / 100.0
+        val sbg = ln((glucose / dynIsfResult.insulinDivisor) + 1)
+        val scaler = ln((normalTarget / dynIsfResult.insulinDivisor) + 1) / sbg
+        val ratio = 1 - (1 - scaler) * velocity
+        dynIsfResult.variableSensitivity = baseSensitivity * ratio
+
+        aapsLogger.debug(LTag.APS, "multiplier=$multiplier gluc=$glucose tdd=${dynIsfResult.tdd} baseSens=$baseSensitivity velocity=$velocity -> sensRatio=$ratio sens=${dynIsfResult.variableSensitivity}")
         return dynIsfResult
     }
 
@@ -338,6 +430,11 @@ open class OpenAPSSMBPlugin @Inject constructor(
                 ApsStrings.dyn_isf_adjust_title,
                 IntKey.ApsDynIsfAdjustmentFactor.min.toDouble(),
                 IntKey.ApsDynIsfAdjustmentFactor.max.toDouble()
+            ) && hardLimits.checkHardLimits(
+                preferences.get(IntKey.ApsDynIsfVelocity).toDouble(),
+                R.string.dyn_isf_velocity_title,
+                IntKey.ApsDynIsfVelocity.min.toDouble(),
+                IntKey.ApsDynIsfVelocity.max.toDouble()
             )
         val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
         val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
@@ -366,6 +463,32 @@ open class OpenAPSSMBPlugin @Inject constructor(
         // var insulinDivisor = 0
         val epsProfile = profile as ProfileSealed.EPS
         val dynIsfResult = calculateRawDynIsf(epsProfile, epsProfile.value.originalPercentage / 100.0)
+
+        // Activity-aware ISF adjustment — opt-in, gated the same way as OpenAPSAutoISFPlugin
+        val useActivityClassifier = preferences.get(BooleanKey.ApsActivityDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
+        val useActivityTargetOffset = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
+        var activityClass = ActivityClass.REST
+        if (useActivityClassifier) {
+            val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
+                .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
+            activityClass = ActivityClassifier.classify(
+                steps15m     = StepService.getRecentStepCount15Min(),
+                avgHrLast15m = avgHrForActivity,
+                restingHr    = preferences.get(IntKey.ActivityRestingHr)
+            )
+            aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=${StepService.getRecentStepCount15Min()} hr=$avgHrForActivity")
+            if (activityClass != ActivityClass.REST) {
+                dynIsfResult.variableSensitivity = dynIsfResult.variableSensitivity?.times(activityClass.isfMultiplier)
+            }
+        }
+
+        // Apply activity target BG offset only when no active TempTarget (TempTarget has priority)
+        if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
+            targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+        }
+
         if (dynIsfMode && !dynIsfResult.tddPartsCalculated()) {
             notificationManager.post(
                 NotificationId.SMB_FALLBACK,
@@ -411,8 +534,43 @@ open class OpenAPSSMBPlugin @Inject constructor(
             } else autosensResult.sensResult = "autosens disabled"
         }
 
-        val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, SMBDefaults.half_basal_exercise_target, isTempTarget)
+        val halfBasalExerciseTargetMgdl = getHalfBasalExerciseTargetMgdl()
+        val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, halfBasalExerciseTargetMgdl, isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
+
+        val baseCR = profile.getIc()
+        val useAutoCR = preferences.get(BooleanKey.ApsAutoCr)
+        val useDynamicCR = preferences.get(BooleanKey.ApsUseDynamicCarbRatio) && !useAutoCR
+        val variableCR = when {
+            useAutoCR && dynIsfMode && dynIsfResult.variableSensitivity != null -> {
+                val autoISFRatio = profile.getIsfMgdl("OpenAPSSMBPlugin") / dynIsfResult.variableSensitivity!!
+                dynamicCarbRatioCalculator.calculateAutoCR(baseCR, autoISFRatio)
+            }
+            useDynamicCR && glucoseStatusProvider.glucoseStatusData != null -> {
+                val currentGlucose = glucoseStatusProvider.glucoseStatusData!!.glucose
+                val adjustmentFactor = preferences.get(DoubleKey.ApsDynamicCrAdjustmentFactor)
+                val formulaIndex = preferences.get(IntKey.ApsDynamicCrFormula)
+                val formula = if (formulaIndex == 0) DynamicCarbRatioCalculator.Formula.LOGARITHMIC else DynamicCarbRatioCalculator.Formula.SIGMOID
+                val tdd = if (dynIsfMode) dynIsfResult.tdd ?: 0.0 else 0.0
+                val tddFactor = if (dynIsfResult.tdd7D != null && dynIsfResult.tdd7D!! > 0) (dynIsfResult.tdd ?: 0.0) / dynIsfResult.tdd7D!! else 1.0
+                dynamicCarbRatioCalculator.calculateDynamicCR(
+                    baseCR = baseCR,
+                    currentGlucose = currentGlucose,
+                    targetGlucose = targetBg,
+                    adjustmentFactor = adjustmentFactor,
+                    formula = formula,
+                    tdd = tdd,
+                    insulinFactor = dynIsfResult.insulinDivisor,
+                    tddFactor = tddFactor,
+                    autosensMin = preferences.get(DoubleKey.AutosensMin),
+                    autosensMax = preferences.get(DoubleKey.AutosensMax),
+                    sensitivity = profile.getIsfMgdl("OpenAPSSMBPlugin")
+                )
+            }
+            else -> null
+        }
+        val effectiveCR = variableCR ?: baseCR
+        aapsLogger.debug(LTag.APS, "Dynamic CR: baseCR=$baseCR, variableCR=$variableCR, mode=${if (useAutoCR) "AutoCR" else if (useDynamicCR) "DynamicCR" else "OFF"}")
 
         val oapsProfile = OapsProfile(
             dia = 0.0, // not used
@@ -423,19 +581,19 @@ open class OpenAPSSMBPlugin @Inject constructor(
             min_bg = minBg,
             max_bg = maxBg,
             target_bg = targetBg,
-            carb_ratio = profile.getIc(),
+            carb_ratio = effectiveCR,
             sens = profile.getIsfMgdl("OpenAPSSMBPlugin"),
             autosens_adjust_targets = false, // not used
             max_daily_safety_multiplier = preferences.get(DoubleKey.ApsMaxDailyMultiplier),
             current_basal_safety_multiplier = preferences.get(DoubleKey.ApsMaxCurrentBasalMultiplier),
             lgsThreshold = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsLgsThreshold)).toInt(),
-            high_temptarget_raises_sensitivity = false,
-            low_temptarget_lowers_sensitivity = false,
+            high_temptarget_raises_sensitivity = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens),
+            low_temptarget_lowers_sensitivity = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens),
             sensitivity_raises_target = preferences.get(BooleanKey.ApsSensitivityRaisesTarget),
             resistance_lowers_target = preferences.get(BooleanKey.ApsResistanceLowersTarget),
             adv_target_adjustments = SMBDefaults.adv_target_adjustments,
             exercise_mode = SMBDefaults.exercise_mode,
-            half_basal_exercise_target = SMBDefaults.half_basal_exercise_target,
+            half_basal_exercise_target = halfBasalExerciseTargetMgdl,
             maxCOB = SMBDefaults.maxCOB,
             skip_neutral_temps = pump.setNeutralTempAtFullHour(),
             remainingCarbsCap = SMBDefaults.remainingCarbsCap,
@@ -447,7 +605,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             allowSMB_with_high_temptarget = smbEnabled && preferences.get(BooleanKey.ApsUseSmbWithHighTt),
             enableSMB_always = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAlways) && advancedFiltering,
             enableSMB_after_carbs = smbEnabled && preferences.get(BooleanKey.ApsUseSmbAfterCarbs) && advancedFiltering,
-            maxSMBBasalMinutes = preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb),
+            maxSMBBasalMinutes = (preferences.get(IntKey.ApsMaxMinutesOfBasalToLimitSmb) * activityClass.smbCapFactor).toInt(),
             maxUAMSMBBasalMinutes = preferences.get(IntKey.ApsUamMaxMinutesOfBasalToLimitSmb),
             bolus_increment = pump.pumpDescription.bolusStep,
             carbsReqThreshold = preferences.get(IntKey.ApsCarbsRequestThreshold),
@@ -457,11 +615,18 @@ open class OpenAPSSMBPlugin @Inject constructor(
             out_units = if (profileFunction.getUnits() == GlucoseUnit.MMOL) "mmol/L" else "mg/dl",
             variable_sens = if (dynIsfMode) dynIsfResult.variableSensitivity ?: 0.0 else 0.0,
             insulinDivisor = dynIsfResult.insulinDivisor,
-            TDD = dynIsfResult.tdd ?: 0.0
+            TDD = dynIsfResult.tdd ?: 0.0,
+            use_TDD_for_predictions = !preferences.get(BooleanKey.ApsDynIsfUseProfileSens)
         )
+        if (variableCR != null) {
+            aapsLogger.debug(LTag.APS, "Dynamic CR active: baseCR=$baseCR -> variableCR=$variableCR")
+        }
         val microBolusAllowed = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
         val flatBGsDetected = bgQualityCheck.state == BgQualityCheck.State.FLAT
-        val effectiveDynIsfMode = dynIsfMode && dynIsfResult.tddPartsCalculated()
+        val effectiveDynIsfMode = dynIsfMode && dynIsfResult.tddPartsCalculated() &&
+            dynIsfResult.variableSensitivity != null &&
+            dynIsfResult.variableSensitivity!!.isFinite() &&
+            dynIsfResult.variableSensitivity!! > 0.0
 
         // Refuse to run the algorithm with degenerate ISF inputs — division by these would produce NaN/Infinity in the result.
         // carb_ratio feeds csf (sens/carb_ratio) and autosensResult.ratio becomes the non-dynISF sensitivityRatio
@@ -508,7 +673,8 @@ open class OpenAPSSMBPlugin @Inject constructor(
             microBolusAllowed = microBolusAllowed,
             currentTime = now,
             flatBGsDetected = flatBGsDetected,
-            dynIsfMode = effectiveDynIsfMode
+            dynIsfMode = effectiveDynIsfMode,
+            smb_ratio = getSmbRatio(targetBg)
         ).also {
             val determineBasalResult = apsResultProvider().with(it)
             // Preserve input data
@@ -523,6 +689,21 @@ open class OpenAPSSMBPlugin @Inject constructor(
             lastAPSRun = now
             aapsLogger.debug(LTag.APS, "Result: $it")
             rxBus.send(EventAPSCalculationFinished())
+        }
+
+        if (preferences.get(BooleanKey.ActivityMonitorShowStepsFromSmartphone)) {
+            val stepsCount = SC(
+                duration = 0,
+                timestamp = now,
+                steps5min = StepService.getRecentStepCount5Min(),
+                steps10min = StepService.getRecentStepCount5Min() + StepService.getRecentStepCount10Min(),
+                steps15min = StepService.getRecentStepCount5Min() + StepService.getRecentStepCount10Min() + StepService.getRecentStepCount15Min(),
+                steps30min = StepService.getRecentStepCount30Min(),
+                steps60min = StepService.getRecentStepCount60Min(),
+                steps180min = StepService.getRecentStepCount180Min(),
+                device = "Smartphone"
+            )
+            persistenceLayer.insertOrUpdateStepsCounts(listOf(stepsCount))
         }
 
         rxBus.send(EventOpenAPSUpdateGui())
@@ -593,6 +774,33 @@ open class OpenAPSSMBPlugin @Inject constructor(
         return value
     }
 
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(BooleanKey.ApsUseDynamicSensitivity, preferences)
+            .put(IntKey.ApsDynIsfAdjustmentFactor, preferences)
+            .put(IntKey.ApsDynIsfVelocity, preferences)
+            .put(UnitDoubleKey.ApsDynIsfBgCap, preferences)
+            .put(BooleanKey.ApsDynIsfUseProfileSens, preferences)
+            .put(BooleanKey.ApsDynIsfProfilePercentage, preferences)
+            .put(BooleanKey.ApsAutoIsfHighTtRaisesSens, preferences)
+            .put(BooleanKey.ApsAutoIsfLowTtLowersSens, preferences)
+            .put(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget, preferences)
+            .put(BooleanKey.ApsUseSmb, preferences)
+
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration
+            .store(BooleanKey.ApsUseDynamicSensitivity, preferences)
+            .store(IntKey.ApsDynIsfAdjustmentFactor, preferences)
+            .store(IntKey.ApsDynIsfVelocity, preferences)
+            .store(UnitDoubleKey.ApsDynIsfBgCap, preferences)
+            .store(BooleanKey.ApsDynIsfUseProfileSens, preferences)
+            .store(BooleanKey.ApsDynIsfProfilePercentage, preferences)
+            .store(BooleanKey.ApsAutoIsfHighTtRaisesSens, preferences)
+            .store(BooleanKey.ApsAutoIsfLowTtLowersSens, preferences)
+            .store(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget, preferences)
+            .store(BooleanKey.ApsUseSmb, preferences)
+    }
+
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "openapssmb_settings",
         title = ApsStrings.openapssmb,
@@ -602,8 +810,14 @@ open class OpenAPSSMBPlugin @Inject constructor(
             BooleanKey.ApsUseDynamicSensitivity,
             BooleanKey.ApsUseAutosens,
             IntKey.ApsDynIsfAdjustmentFactor,
-            UnitDoubleKey.ApsLgsThreshold,
+            IntKey.ApsDynIsfVelocity,
+            UnitDoubleKey.ApsDynIsfBgCap,
+            BooleanKey.ApsDynIsfUseProfileSens,
+            BooleanKey.ApsDynIsfProfilePercentage,
             BooleanKey.ApsDynIsfAdjustSensitivity,
+            BooleanKey.ApsAutoIsfHighTtRaisesSens,
+            BooleanKey.ApsAutoIsfLowTtLowersSens,
+            UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget,
             BooleanKey.ApsSensitivityRaisesTarget,
             BooleanKey.ApsResistanceLowersTarget,
             BooleanKey.ApsUseSmb,
@@ -625,6 +839,37 @@ open class OpenAPSSMBPlugin @Inject constructor(
                     BooleanKey.ApsAlwaysUseShortDeltas,
                     DoubleKey.ApsMaxDailyMultiplier,
                     DoubleKey.ApsMaxCurrentBasalMultiplier
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "smb_delivery_settings",
+                titleResId = R.string.smb_delivery_settings_title,
+                items = listOf(
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatio,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMax,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "dynamic_cr_settings",
+                titleResId = R.string.dynamic_cr_formula_title,
+                items = listOf(
+                    BooleanKey.ApsUseDynamicCarbRatio,
+                    BooleanKey.ApsAutoCr,
+                    DoubleKey.ApsDynamicCrAdjustmentFactor,
+                    DoubleKey.ApsDynamicCrWeightPercentage,
+                    IntKey.ApsDynamicCrFormula
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "activity_monitor",
+                titleResId = R.string.pref_title_aps_activity_detection,
+                items = listOf(
+                    BooleanKey.ApsActivityDetection,
+                    BooleanKey.ApsAutoIsfUseActivityClassifier,
+                    BooleanKey.ApsAutoIsfUseActivityTargetOffset,
+                    IntKey.ActivityRestingHr
                 )
             )
         ),

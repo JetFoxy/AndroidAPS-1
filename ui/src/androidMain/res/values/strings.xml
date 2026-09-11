@@ -143,16 +143,15 @@
     <string name="insulin_external_update_message">A paired client changed the insulin configuration. Tap OK to load their changes and discard your unsaved edits, or Cancel to keep editing (your next save will overwrite theirs).</string>
     <string name="insulin_edit_target_gone">This insulin was removed elsewhere, so your edit could not be saved. The list has been reloaded.</string>
     <string name="insulin_activation_applied">Insulin activation applied</string>
-    <!-- Client→master round-trip pending dialog -->
     <string name="clientcontrol_pending_working_title">Applying…</string>
     <string name="clientcontrol_pending_working_text">Waiting for the master to confirm…</string>
     <string name="clientcontrol_pending_rejected_title">Not applied</string>
     <string name="clientcontrol_pending_failed_format">%1$s couldn\'t be done.\n%2$s</string>
-    <!-- Partial success (e.g. a scene chained but some of the target\'s actions failed) — not a rejection -->
     <string name="clientcontrol_pending_partial_title">Partly applied</string>
-    <!-- %1$s = action label -->
     <string name="clientcontrol_pending_partial_format">%1$s was applied, but some actions couldn\'t be.\nCheck the active state.</string>
     <string name="clientcontrol_pending_unconfirmed_title">Couldn\'t confirm</string>
+    <string name="clientcontrol_pending_unconfirmed_text">The request was sent but the master didn\'t confirm in time. It may or may not have been applied — this screen will update if it syncs back.</string>
+
     <!-- %1$s = action label, %2$s = reason. Sent but unconfirmed → will reconcile via sync-back -->
     <string name="clientcontrol_pending_unconfirmed_format">%1$s was sent, but no confirmation came back.\n%2$s\nIt will appear here if/when the master applies it.</string>
     <string name="clientcontrol_pending_stop_waiting">Stop waiting</string>
@@ -248,6 +247,8 @@
     <string name="trend_positive_only">Positive only</string>
     <string name="trend_negative_only">Negative only</string>
     <string name="use_temp_target">Use Temp Target</string>
+    <string name="start_temp_target">Start Temp Target</string>
+    <string name="start_temp_target_on_execute">Start Temp Target on Execute</string>
     <string name="use_alarm">Use Alarm</string>
     <string name="device_selection">Device Selection</string>
     <string name="show_on_phone">Show on Phone</string>
@@ -264,6 +265,7 @@
 
     <!--    Widget-->
     <string name="use_black_color">Use black color</string>
+    <string name="configure_statuslights">Enable status lights</string>
     <string name="widget_configuration">Widget configuration</string>
     <string name="until_changed">Until changed</string>
     <!--    Permissions-->

@@ -26,6 +26,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.HardLimits
 import app.aaps.core.interfaces.utils.Round
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
@@ -33,6 +34,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.withEntries
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -40,6 +43,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metro.IntKey as MetroIntKey
+import kotlinx.serialization.json.JsonObject
 
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @MetroIntKey(800)
@@ -95,6 +99,7 @@ class SafetyPlugin @Inject constructor(
     }
 
     override suspend fun isAdvancedFilteringEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
+        if (preferences.get(BooleanKey.AlwaysPromoteAdvancedFiltering)) return value
         if (!persistenceLayer.isAdvancedFilteringSupported()) value.set(false, rh.gs(ConstraintsStrings.smbalwaysdisabled), this)
         return value
     }
@@ -183,6 +188,7 @@ class SafetyPlugin @Inject constructor(
         return carbs
     }
 
+
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "safety_settings",
         title = ConstraintsStrings.safety,
@@ -191,8 +197,15 @@ class SafetyPlugin @Inject constructor(
                 hardLimits.ageEntryValues().zip(hardLimits.ageEntries()).associate { it.first.toString() to TextRef.Literal(it.second.toString()) }
             ),
             DoubleKey.SafetyMaxBolus,
-            IntKey.SafetyMaxCarbs
+            IntKey.SafetyMaxCarbs,
+            BooleanKey.AlwaysPromoteAdvancedFiltering,
+            BooleanKey.DetectFlatBgOnAllSources
         ),
         icon = pluginDescription.icon
     )
+
+    override fun configuration(): JsonObject = JsonObject(emptyMap())
+
+    override fun applyConfiguration(configuration: JsonObject) {}
+
 }

@@ -18,6 +18,8 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
@@ -30,6 +32,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.roundToInt
 import dev.zacsweers.metro.IntKey as MetroIntKey
 
@@ -157,6 +160,21 @@ class SensitivityAAPSPlugin(
 
     override val id: SensitivityType
         get() = SensitivityType.SENSITIVITY_AAPS
+
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(IntKey.AutosensPeriod, preferences)
+            .put(DoubleKey.AbsorptionMaxTime, preferences)
+            .put(DoubleKey.AutosensMin, preferences)
+            .put(DoubleKey.AutosensMax, preferences)
+
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration
+            .store(IntKey.AutosensPeriod, preferences)
+            .store(DoubleKey.AutosensMin, preferences)
+            .store(DoubleKey.AutosensMax, preferences)
+            .store(DoubleKey.AbsorptionMaxTime, preferences)
+    }
 
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "sensitivity_aaps_settings",

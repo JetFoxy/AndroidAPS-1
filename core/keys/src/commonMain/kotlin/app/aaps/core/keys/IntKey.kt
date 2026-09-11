@@ -346,17 +346,6 @@ enum class IntKey(
         unitType = UnitType.GRAMS,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsAutoIsfHalfBasalExerciseTarget(
-        key = "half_basal_exercise_target",
-        defaultValue = 160,
-        min = 120,
-        max = 200,
-        title = KeysStrings.pref_title_half_basal_exercise_target,
-        summary = KeysStrings.half_basal_exercise_target_summary,
-        defaultedBySM = true,
-        unitType = UnitType.MGDL,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
     ApsAutoIsfIobThPercent(
         key = "iob_threshold_percent",
         defaultValue = 100,
@@ -375,6 +364,17 @@ enum class IntKey(
         max = 300,
         title = KeysStrings.pref_title_dynisf_adjustment_factor,
         summary = KeysStrings.dyn_isf_adjust_summary,
+        dependency = BooleanKey.ApsUseDynamicSensitivity,
+        unitType = UnitType.PERCENT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    ApsDynIsfVelocity(
+        key = "dynisf_velocity",
+        defaultValue = 50,
+        min = 0,
+        max = 100,
+        title = KeysStrings.pref_title_dynisf_velocity,
+        summary = KeysStrings.dynisf_velocity_summary,
         dependency = BooleanKey.ApsUseDynamicSensitivity,
         unitType = UnitType.PERCENT,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
@@ -429,6 +429,24 @@ enum class IntKey(
     ),
 
     BgSourceRandomInterval(key = "randombg_interval_min", defaultValue = 5, min = 1, max = 15, title = KeysStrings.pref_title_random_bg_interval, defaultedBySM = true, unitType = UnitType.MIN),
+    ApsDynamicCrFormula(
+        key = "dynamic_cr_formula",
+        defaultValue = 0,
+        min = 0,
+        max = 1,
+        title = KeysStrings.pref_title_aps_dynamic_cr_formula,
+        summary = KeysStrings.pref_summary_aps_dynamic_cr_formula,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf(
+            0 to KeysStrings.dynamic_cr_formula_logarithmic,
+            1 to KeysStrings.dynamic_cr_formula_sigmoid
+        ),
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsUseDynamicCarbRatio
+    ),
+    FslCalibrationDuration(key = "Calibration_Duration", defaultValue = 20, min = 20, max = 20, title = KeysStrings.calibration_duration_title, defaultedBySM = true),
+    ActivityMonitorIdleStart(key = "inactivity_idle_start", defaultValue = 22, min = 0, max = 23, title = KeysStrings.inactivity_idle_start_title, summary = KeysStrings.inactivity_idle_start_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
+    ActivityMonitorIdleEnd(key = "inactivity_idle_end", defaultValue = 6, min = 0, max = 23, title = KeysStrings.inactivity_idle_end_title, summary = KeysStrings.inactivity_idle_end_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
     NsClientAlarmStaleData(key = "ns_alarm_stale_data_value", defaultValue = 16, min = 15, max = 120, title = KeysStrings.pref_title_alarm_stale_data, unitType = UnitType.MIN),
     NsClientUrgentAlarmStaleData(key = "ns_alarm_urgent_stale_data_value", defaultValue = 31, min = 30, max = 180, title = KeysStrings.pref_title_urgent_alarm_stale_data, unitType = UnitType.MIN),
 
@@ -446,6 +464,8 @@ enum class IntKey(
         ),
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    ActivityRestingHr(key = "activity_resting_hr", defaultValue = 60, min = 40, max = 100, title = KeysStrings.activity_resting_hr_title),
+
     ;
 
     override val entries: Map<Int, TextRef> = entriesRefs

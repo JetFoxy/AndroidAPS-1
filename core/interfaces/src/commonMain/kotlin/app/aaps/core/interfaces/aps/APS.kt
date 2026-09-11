@@ -1,8 +1,9 @@
 package app.aaps.core.interfaces.aps
 
+import app.aaps.core.interfaces.configuration.ConfigExportImport
 import app.aaps.core.interfaces.profile.Profile
 
-interface APS {
+interface APS : ConfigExportImport {
 
     /**
      * Algorithm used

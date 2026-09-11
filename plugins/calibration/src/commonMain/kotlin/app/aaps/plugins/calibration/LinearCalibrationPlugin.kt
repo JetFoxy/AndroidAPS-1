@@ -20,6 +20,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationAction
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
+import app.aaps.core.interfaces.plugin.OwnDatabasePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.profile.ProfileUtil
@@ -67,7 +68,7 @@ class LinearCalibrationPlugin(
         .description(CalibrationStrings.description_linear_calibration)
         .composeContent { CalibrationComposeContent(persistenceLayer, profileUtil, aapsLogger, dateUtil) },
     aapsLogger, rh
-), Calibration {
+), Calibration, OwnDatabasePlugin {
 
     private var scope: CoroutineScope? = null
 
@@ -245,6 +246,12 @@ class LinearCalibrationPlugin(
                 ValueWithUnit.TEType(TE.Type.SENSOR_CHANGE)
             )
         )
+    }
+
+    override fun clearAllTables() {
+        // Calibration entries now live in the main DB (see onStart), so the app-wide "Reset
+        // databases" flow already clears them - nothing dedicated to do here.
+        // EventCalibrationChanged is emitted by the onStart coroutine scope via databaseClearedFlow
     }
 
     private companion object {

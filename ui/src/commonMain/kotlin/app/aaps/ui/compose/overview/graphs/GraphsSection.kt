@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.overview.graphs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -448,32 +450,44 @@ fun GraphsSection(
         var editingGraphIndex by remember { mutableIntStateOf(-1) }
         for (i in 0 until activeCount) {
             val secondary = graphConfig.secondaryGraphs[i]
-            Box(modifier = Modifier.offset(y = (-8).dp)) {
-                SecondaryGraphCompose(
-                    viewModel = graphViewModel,
-                    seriesTypes = secondary.series,
-                    scrollState = secScrollStates[i],
-                    zoomState = secZoomStates[i],
-                    derivedTimeRange = derivedTimeRange,
-                    nowTimestamp = nowTimestamp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(secondary.height.dp)
-                )
-                Text(
-                    text = seriesListLabel(secondary.series),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 36.dp, top = 2.dp)
-                )
-                if (!isSimpleMode) {
-                    GraphEditButton(
-                        onClick = { editingGraphIndex = i },
+            val isIsfCompanionGraph = secondary.series.size > 1 && secondary.series.all { it in GraphConfig.ISF_COMPANION_TYPES }
+            Column {
+                Box(modifier = Modifier.offset(y = (-8).dp)) {
+                    SecondaryGraphCompose(
+                        viewModel = graphViewModel,
+                        seriesTypes = secondary.series,
+                        scrollState = secScrollStates[i],
+                        zoomState = secZoomStates[i],
+                        derivedTimeRange = derivedTimeRange,
+                        nowTimestamp = nowTimestamp,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 4.dp, top = 2.dp)
+                            .fillMaxWidth()
+                            .height(secondary.height.dp)
+                    )
+                    Text(
+                        text = seriesListLabel(secondary.series),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 36.dp, top = 2.dp)
+                    )
+                    if (!isSimpleMode) {
+                        GraphEditButton(
+                            onClick = { editingGraphIndex = i },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 4.dp, top = 2.dp)
+                        )
+                    }
+                }
+                // AutoISF companion series share one axis and are only distinguishable by color —
+                // show a color-coded legend below the graph (outside the chart area, so it never
+                // overlaps the plotted lines or the bottom time axis).
+                if (isIsfCompanionGraph) {
+                    SeriesLegend(
+                        seriesTypes = secondary.series,
+                        modifier = Modifier.padding(start = 40.dp, top = 2.dp, bottom = 6.dp)
                     )
                 }
             }
@@ -497,7 +511,9 @@ fun GraphsSection(
                         current.remove(type)
                     } else {
                         current.add(type)
-                        if (current.size > 2) current.removeAt(0) // FIFO: drop oldest
+                        // ISF companion series (AutoISF factor breakdown) share one axis and may exceed 2
+                        val allCompanions = current.all { it in GraphConfig.ISF_COMPANION_TYPES }
+                        if (!allCompanions && current.size > 2) current.removeAt(0) // FIFO: drop oldest
                     }
                     if (current.isEmpty()) {
                         // Auto-remove graph when all series deselected
@@ -543,7 +559,9 @@ fun GraphsSection(
                             current.remove(type)
                         } else {
                             current.add(type)
-                            if (current.size > 2) current.removeAt(0)
+                            // ISF companion series (AutoISF factor breakdown) share one axis and may exceed 2
+                            val allCompanions = current.all { it in GraphConfig.ISF_COMPANION_TYPES }
+                            if (!allCompanions && current.size > 2) current.removeAt(0) // FIFO: drop oldest
                         }
                         newGraphSeries = current
                     },
@@ -576,20 +594,55 @@ private fun seriesListLabel(seriesList: List<SeriesType>): String {
     return names.joinToString(" / ")
 }
 
+/** Color-coded legend (swatch + short name per series), one line per series, for graphs where color is the only way to tell lines apart. */
+@Composable
+private fun SeriesLegend(seriesTypes: List<SeriesType>, modifier: Modifier = Modifier) {
+    val colors = rememberSeriesColors()
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        seriesTypes.forEach { type ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 14.dp, height = 3.dp)
+                        .background(colors.colorFor(type), RoundedCornerShape(50))
+                )
+                Text(
+                    text = stringResource(seriesShortNameId(type)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                )
+            }
+        }
+    }
+}
+
 /** String resource ID for the short name of a series type */
 private fun seriesShortNameId(type: SeriesType): TextRef = when (type) {
-    SeriesType.IOB             -> CoreUiStrings.iob
-    SeriesType.ABS_IOB         -> CoreUiStrings.abs_insulin_shortname
-    SeriesType.COB             -> CoreUiStrings.cob
-    SeriesType.BGI             -> CoreUiStrings.bgi_shortname
-    SeriesType.DEVIATIONS      -> CoreUiStrings.deviation_shortname
-    SeriesType.SENSITIVITY     -> CoreUiStrings.sensitivity_shortname
-    SeriesType.VAR_SENSITIVITY -> CoreUiStrings.variable_sensitivity_shortname
-    SeriesType.DEV_SLOPE       -> CoreUiStrings.devslope_shortname
-    SeriesType.HEART_RATE      -> CoreUiStrings.heartRate_shortname
-    SeriesType.STEPS           -> CoreUiStrings.steps_shortname
-    SeriesType.ACTIVITY        -> CoreUiStrings.activity_shortname
-    SeriesType.PREDICTIONS     -> CoreUiStrings.predictions_shortname
+    SeriesType.IOB              -> CoreUiStrings.iob
+    SeriesType.ABS_IOB          -> CoreUiStrings.abs_insulin_shortname
+    SeriesType.COB              -> CoreUiStrings.cob
+    SeriesType.BGI              -> CoreUiStrings.bgi_shortname
+    SeriesType.DEVIATIONS       -> CoreUiStrings.deviation_shortname
+    SeriesType.SENSITIVITY      -> CoreUiStrings.sensitivity_shortname
+    SeriesType.VAR_SENSITIVITY  -> CoreUiStrings.variable_sensitivity_shortname
+    SeriesType.DEV_SLOPE        -> CoreUiStrings.devslope_shortname
+    SeriesType.HEART_RATE       -> CoreUiStrings.heartRate_shortname
+    SeriesType.STEPS            -> CoreUiStrings.steps_shortname
+    SeriesType.ACTIVITY         -> CoreUiStrings.activity_shortname
+    SeriesType.PREDICTIONS      -> CoreUiStrings.predictions_shortname
+    SeriesType.ACCE_ISF         -> CoreUiStrings.acceIsf_shortname
+    SeriesType.BG_ISF           -> CoreUiStrings.bgIsf_shortname
+    SeriesType.PP_ISF           -> CoreUiStrings.ppIsf_shortname
+    SeriesType.DRIFT_ISF        -> CoreUiStrings.driftIsf_shortname
+    SeriesType.DURA_ISF         -> CoreUiStrings.duraIsf_shortname
+    SeriesType.FINAL_ISF        -> CoreUiStrings.finalIsf_shortname
+    SeriesType.IOB_TH_EFFECTIVE -> CoreUiStrings.iobThEffective_shortname
 }
 
 // =========================================================================

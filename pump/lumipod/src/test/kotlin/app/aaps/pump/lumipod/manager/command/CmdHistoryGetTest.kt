@@ -1,0 +1,91 @@
+package app.aaps.pump.lumipod.manager.command
+
+import app.aaps.pump.equil.manager.EquilManager
+import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
+import app.aaps.shared.tests.TestBaseWithProfile
+import org.junit.jupiter.api.Test
+import org.mockito.Mock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import app.aaps.pump.lumipod.manager.LumipodOperationalState
+
+/**
+ * PLAN O.3.1: `CmdHistoryGet` must never write live pump state. The history walk lags the live pump
+ * by dozens of records (one fetched per poll), so a history record's `medicine`/`battery` byte is
+ * stale by construction -- verified on hardware 2026-08-30, where a read of index 1637 (dated 13.08)
+ * overwrote the fresh index-1686 value that `EquilManager.decodeData` derives from the BLE
+ * advertisement (`EquilBLE.kt:517`) moments earlier. The live reservoir/battery must come from that
+ * advertisement parse only; `CmdHistoryGet`'s job is the event log via `decodeHistory`.
+ *
+ * This also closes PLAN N.3: `medicine` reads 0 on rewind-phase records (`type` 7/8, K.3.10), which
+ * used to get written straight into `currentInsulin` and made `deliverBolus` reject with "not enough
+ * insulin" for 25-70 s after every fill. With the write gone entirely, that path is not merely
+ * unlikely -- it no longer exists.
+ */
+class CmdHistoryGetTest : TestBaseWithProfile() {
+
+    @Mock
+    private lateinit var equilManager: EquilManager
+
+    private val operationalState = LumipodOperationalState()
+
+    /**
+     * `[seq][marker x3]` header (contents irrelevant) followed by a 20-byte history record body:
+     * `[CMD_DATA][SUBTYPE_DEVICE_INFO][YY][MM][DD][HH][MM][SS][battery][medicine][rate lo][rate hi]
+     * [largeRate lo][largeRate hi][index lo][index hi][port][type][level][parm]`.
+     */
+    private fun historyPlaintext(battery: Int, medicine: Int, type: Int, index: Int): ByteArray =
+        ByteArray(4) + byteArrayOf(
+            LumipodOperationalCodec.CMD_DATA, LumipodOperationalCodec.SUBTYPE_DEVICE_INFO,
+            26, 8, 30, 12, 0, 0,               // date: 2026-08-30 12:00:00
+            battery.toByte(), medicine.toByte(),
+            0, 0,                               // rate
+            0, 0,                               // largeRate
+            (index and 0xff).toByte(), ((index shr 8) and 0xff).toByte(),
+            0,                                   // port (unused by CmdHistoryGet)
+            type.toByte(),
+            0,                                   // level
+            0                                    // parm
+        )
+
+    @Test
+    fun `parseOperationalResponse never writes live reservoir or battery, even for a fresh record`() {
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638))
+
+        verify(equilManager, never()).setCurrentInsulin(any())
+        verify(equilManager, never()).setBattery(any())
+    }
+
+    @Test
+    fun `a rewind-phase record with medicine zero still never reaches setCurrentInsulin`() {
+        // K.3.10: type 7/8 records carry medicine = 0 for 25-70 s after every fill. PLAN N.3's
+        // "not enough insulin" defect only existed because that zero used to be written through.
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 0, type = 8, index = 1638))
+
+        verify(equilManager, never()).setCurrentInsulin(any())
+        verify(equilManager, never()).setBattery(any())
+    }
+
+    @Test
+    fun `history is still decoded for event sync when currentIndex is nonzero`() {
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638))
+
+        verify(equilManager).decodeHistory(any())
+    }
+
+    @Test
+    fun `history decode is skipped when currentIndex is zero`() {
+        val cmd = CmdHistoryGet(0, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1))
+
+        verify(equilManager, never()).decodeHistory(any())
+    }
+}

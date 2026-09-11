@@ -121,7 +121,7 @@ android {
         minSdk = Versions.minSdk
         targetSdk = Versions.targetSdk
 
-        buildConfigField("String", "VERSION", "\"$version\"")
+        buildConfigField("String", "VERSION", "\"${Versions.appVersion}\"")
         buildConfigField("String", "BUILDVERSION", "\"${generateGitBuild()}-${generateDate()}\"")
         buildConfigField("String", "REMOTE", "\"${generateGitRemote()}\"")
         buildConfigField("String", "HEAD", "\"${generateGitBuild()}\"")
@@ -255,6 +255,7 @@ dependencies {
 
     // MainApp
     implementation(libs.com.uber.rxdogtag2.rxdogtag)
+    implementation(libs.com.google.android.gms.playservices.location)
     // Remote config
     api(libs.com.google.firebase.config)
     // Navigation Compose

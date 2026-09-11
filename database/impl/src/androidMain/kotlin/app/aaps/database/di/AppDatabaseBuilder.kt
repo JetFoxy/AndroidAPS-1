@@ -11,6 +11,7 @@ import androidx.sqlite.execSQL
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.aaps.database.AppDatabase
 import app.aaps.database.entities.TABLE_APS_RESULTS
+import app.aaps.database.entities.TABLE_AUTOISF_VALUES
 import app.aaps.database.entities.TABLE_BOLUSES
 import app.aaps.database.entities.TABLE_CALIBRATION_ENTRIES
 import app.aaps.database.entities.TABLE_EFFECTIVE_PROFILE_SWITCHES
@@ -37,7 +38,7 @@ open class AppDatabaseBuilder {
             // Bundled SQLite driver: ships its own SQLite compiled from source instead of the
             // device's framework SQLite. This is Google's recommended driver (consistent engine
             // across all devices) and, crucially, it does not allocate the framework CursorWindow
-            // mem buffer, eliminating CursorWindowAllocationException on memory-constrained devices.
+            // ashmem buffer, eliminating CursorWindowAllocationException on memory-constrained devices.
             .setDriver(BundledSQLiteDriver())
             .addMigrations(*migrations)
             .addCallback(object : Callback() {
@@ -321,6 +322,111 @@ open class AppDatabaseBuilder {
 
     internal val migration34to35 = object : Migration(34, 35) {
         override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL(
+                """CREATE TABLE IF NOT EXISTS `autoIsfValues` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `timestamp` INTEGER NOT NULL,
+                    `acceIsf` REAL NOT NULL,
+                    `bgIsf` REAL NOT NULL,
+                    `ppIsf` REAL NOT NULL,
+                    `driftIsf` REAL NOT NULL,
+                    `duraIsf` REAL NOT NULL,
+                    `finalIsf` REAL NOT NULL,
+                    `iobThEffective` REAL NOT NULL,
+                    `utcOffset` INTEGER NOT NULL,
+                    `version` INTEGER NOT NULL,
+                    `dateCreated` INTEGER NOT NULL,
+                    `isValid` INTEGER NOT NULL,
+                    `referenceId` INTEGER,
+                    `nightscoutSystemId` TEXT,
+                    `nightscoutId` TEXT,
+                    `pumpType` TEXT,
+                    `pumpSerial` TEXT,
+                    `temporaryId` INTEGER,
+                    `pumpId` INTEGER,
+                    `startId` INTEGER,
+                    `endId` INTEGER)""".trimIndent()
+            )
+            connection.execSQL("CREATE INDEX IF NOT EXISTS `index_autoIsfValues_timestamp` ON `autoIsfValues` (`timestamp`)")
+            dropCustomIndexes(connection)
+        }
+    }
+
+
+    internal val migration35to36 = object : Migration(35, 36) {
+        override fun migrate(connection: SQLiteConnection) {
+            // Drop extra index created by beta-3.4.2.2-apex migration31to32 when upgrading from that branch.
+            // The 4.0 AutoIsfValues entity only declares index on timestamp, not id.
+            connection.execSQL("DROP INDEX IF EXISTS `index_autoIsfValues_id`")
+            dropCustomIndexes(connection)
+        }
+    }
+
+    internal val migration36to37 = object : Migration(36, 37) {
+        override fun migrate(connection: SQLiteConnection) {
+            // Add carbInsulin column if missing — beta-3.4.2.2-apex users skip migration31to32 (already at v32)
+            // which normally adds this column. Column may already exist on clean 4.0 installs, so check first.
+            var hasCarbInsulin = false
+            connection.prepare("PRAGMA table_info(`$TABLE_TOTAL_DAILY_DOSES`)").use { stmt ->
+                while (stmt.step()) {
+                    if (stmt.getText(1) == "carbInsulin") { hasCarbInsulin = true; break }
+                }
+            }
+            if (!hasCarbInsulin) {
+                connection.execSQL("DELETE FROM `$TABLE_TOTAL_DAILY_DOSES`")
+                connection.execSQL("ALTER TABLE `$TABLE_TOTAL_DAILY_DOSES` ADD COLUMN `carbInsulin` REAL NOT NULL DEFAULT 0")
+            }
+            dropCustomIndexes(connection)
+        }
+    }
+
+    internal val migration37to38 = object : Migration(37, 38) {
+        override fun migrate(connection: SQLiteConnection) {
+            // Remove ~100 duplicate "Database migration to v33" TherapyEvent notes created during
+            // crash-restart loop when upgrading from beta-3.4.2.2-apex. Mark invalid so NSClient
+            // pushes deletions to Nightscout on next sync.
+            connection.execSQL(
+                "UPDATE `$TABLE_THERAPY_EVENTS` SET `isValid` = 0, `version` = `version` + 1 " +
+                    "WHERE `note` LIKE 'Database migration to v33%' AND `isValid` = 1"
+            )
+            dropCustomIndexes(connection)
+        }
+    }
+
+    internal val migration38to39 = object : Migration(38, 39) {
+        override fun migrate(connection: SQLiteConnection) {
+            // Remove carbsAbsorptionSpeed column from bolusCalculatorResults if present.
+            // This column was added by some older AAPS forks/versions and is not in our entity.
+            // Newer Room versions fail validation when extra columns exist after migration.
+            var hasCarbsAbsorptionSpeed = false
+            connection.prepare("PRAGMA table_info(`bolusCalculatorResults`)").use { stmt ->
+                while (stmt.step()) {
+                    if (stmt.getText(1) == "carbsAbsorptionSpeed") { hasCarbsAbsorptionSpeed = true; break }
+                }
+            }
+            if (hasCarbsAbsorptionSpeed) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `new_bolusCalculatorResults` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `version` INTEGER NOT NULL, `dateCreated` INTEGER NOT NULL, `isValid` INTEGER NOT NULL, `referenceId` INTEGER, `timestamp` INTEGER NOT NULL, `utcOffset` INTEGER NOT NULL, `targetBGLow` REAL NOT NULL, `targetBGHigh` REAL NOT NULL, `isf` REAL NOT NULL, `ic` REAL NOT NULL, `bolusIOB` REAL NOT NULL, `wasBolusIOBUsed` INTEGER NOT NULL, `basalIOB` REAL NOT NULL, `wasBasalIOBUsed` INTEGER NOT NULL, `glucoseValue` REAL NOT NULL, `wasGlucoseUsed` INTEGER NOT NULL, `glucoseDifference` REAL NOT NULL, `glucoseInsulin` REAL NOT NULL, `glucoseTrend` REAL NOT NULL, `wasTrendUsed` INTEGER NOT NULL, `trendInsulin` REAL NOT NULL, `cob` REAL NOT NULL, `wasCOBUsed` INTEGER NOT NULL, `cobInsulin` REAL NOT NULL, `carbs` REAL NOT NULL, `wereCarbsUsed` INTEGER NOT NULL, `carbsInsulin` REAL NOT NULL, `otherCorrection` REAL NOT NULL, `wasSuperbolusUsed` INTEGER NOT NULL, `superbolusInsulin` REAL NOT NULL, `wasTempTargetUsed` INTEGER NOT NULL, `totalInsulin` REAL NOT NULL, `percentageCorrection` INTEGER NOT NULL, `profileName` TEXT NOT NULL, `note` TEXT NOT NULL, `nightscoutSystemId` TEXT, `nightscoutId` TEXT, `pumpType` TEXT, `pumpSerial` TEXT, `temporaryId` INTEGER, `pumpId` INTEGER, `startId` INTEGER, `endId` INTEGER, FOREIGN KEY(`referenceId`) REFERENCES `bolusCalculatorResults`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+                )
+                connection.execSQL(
+                    """
+                    INSERT INTO new_bolusCalculatorResults (id, version, dateCreated, isValid, referenceId, timestamp, utcOffset, targetBGLow, targetBGHigh, isf, ic, bolusIOB, wasBolusIOBUsed, basalIOB, wasBasalIOBUsed, glucoseValue, wasGlucoseUsed, glucoseDifference, glucoseInsulin, glucoseTrend, wasTrendUsed, trendInsulin, cob, wasCOBUsed, cobInsulin, carbs, wereCarbsUsed, carbsInsulin, otherCorrection, wasSuperbolusUsed, superbolusInsulin, wasTempTargetUsed, totalInsulin, percentageCorrection, profileName, note, nightscoutSystemId, nightscoutId, pumpType, pumpSerial, temporaryId, pumpId, startId, endId)
+                    SELECT id, version, dateCreated, isValid, referenceId, timestamp, utcOffset, targetBGLow, targetBGHigh, isf, ic, bolusIOB, wasBolusIOBUsed, basalIOB, wasBasalIOBUsed, glucoseValue, wasGlucoseUsed, glucoseDifference, glucoseInsulin, glucoseTrend, wasTrendUsed, trendInsulin, cob, wasCOBUsed, cobInsulin, carbs, wereCarbsUsed, carbsInsulin, otherCorrection, wasSuperbolusUsed, superbolusInsulin, wasTempTargetUsed, totalInsulin, percentageCorrection, profileName, note, nightscoutSystemId, nightscoutId, pumpType, pumpSerial, temporaryId, pumpId, startId, endId
+                    FROM `bolusCalculatorResults`
+                    """.trimIndent()
+                )
+                connection.execSQL("DROP TABLE `bolusCalculatorResults`")
+                connection.execSQL("ALTER TABLE new_bolusCalculatorResults RENAME TO `bolusCalculatorResults`")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_bolusCalculatorResults_referenceId` ON `bolusCalculatorResults` (`referenceId`)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_bolusCalculatorResults_timestamp` ON `bolusCalculatorResults` (`timestamp`)")
+            }
+            dropCustomIndexes(connection)
+        }
+    }
+
+    internal val migration39to40 = object : Migration(39, 40) {
+        override fun migrate(connection: SQLiteConnection) {
+            // Calibration entry sync feature (fingerstick-vs-sensor pairs) ported from upstream dev.
             connection.execSQL("DROP TABLE IF EXISTS `$TABLE_CALIBRATION_ENTRIES`")
             connection.execSQL("CREATE TABLE IF NOT EXISTS `$TABLE_CALIBRATION_ENTRIES` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `version` INTEGER NOT NULL, `dateCreated` INTEGER NOT NULL, `isValid` INTEGER NOT NULL, `referenceId` INTEGER, `timestamp` INTEGER NOT NULL, `utcOffset` INTEGER NOT NULL, `fingerstickMgdl` REAL NOT NULL, `sensorMgdlAtPairing` REAL NOT NULL, `nightscoutSystemId` TEXT, `nightscoutId` TEXT, `pumpType` TEXT, `pumpSerial` TEXT, `temporaryId` INTEGER, `pumpId` INTEGER, `startId` INTEGER, `endId` INTEGER, FOREIGN KEY(`referenceId`) REFERENCES `$TABLE_CALIBRATION_ENTRIES`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )")
             connection.execSQL("CREATE INDEX IF NOT EXISTS `index_calibrationEntries_nightscoutId` ON `$TABLE_CALIBRATION_ENTRIES` (`nightscoutId`)")
@@ -333,5 +439,5 @@ open class AppDatabaseBuilder {
 
     /** List of all migrations for easy reply in tests. */
     @VisibleForTesting
-    internal val migrations = arrayOf(migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35)
+    internal val migrations = arrayOf(migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38, migration38to39, migration39to40)
 }

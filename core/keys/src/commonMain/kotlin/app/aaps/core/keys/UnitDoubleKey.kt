@@ -32,6 +32,26 @@ enum class UnitDoubleKey(
         defaultedBySM = true,
         dependency = BooleanKey.ApsUseDynamicSensitivity,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    OverviewActivityTarget(key = "activity_target", defaultValue = 140.0, minMgdl = 108, maxMgdl = 180, title = KeysStrings.activity_target_title, defaultedBySM = true),
+    ApsAutoIsfHalfBasalExerciseTarget(
+        key = "half_basal_exercise_target",
+        defaultValue = 160.0,
+        minMgdl = 120,
+        maxMgdl = 200,
+        title = KeysStrings.pref_title_half_basal_exercise_target,
+        summary = KeysStrings.half_basal_exercise_target_summary,
+        defaultedBySM = true
+    ),
+    ApsDynIsfBgCap(
+        key = "dynisf_bg_cap",
+        defaultValue = 400.0,
+        minMgdl = 100,
+        maxMgdl = 600,
+        title = KeysStrings.pref_title_dynisf_bg_cap,
+        summary = KeysStrings.dynisf_bg_cap_summary,
+        dependency = BooleanKey.ApsUseDynamicSensitivity,
+        defaultedBySM = true
     )
     ;
 

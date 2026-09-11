@@ -697,10 +697,10 @@ class NSClientV3Plugin @Inject constructor(
         if (operation == Operation.UPDATE && !id.isNullOrEmpty()) failedUpdateCounts.remove(id)
     }
 
-    suspend fun nsAdd(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile? = null): Boolean =
+    override suspend fun nsAdd(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile?): Boolean =
         dbOperation(collection, dataPair, progress, Operation.CREATE, profile)
 
-    suspend fun nsUpdate(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile? = null): Boolean =
+    override suspend fun nsUpdate(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile?): Boolean =
         dbOperation(collection, dataPair, progress, Operation.UPDATE, profile)
 
     enum class Operation { CREATE, UPDATE }

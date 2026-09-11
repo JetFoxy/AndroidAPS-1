@@ -12,11 +12,11 @@ import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileRepository
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
-import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.automation.triggers.TriggerDeps
 import app.aaps.plugins.automation.triggers.TriggerFactory
@@ -36,7 +36,7 @@ class BolusTimerImplTest : TestBase() {
 
 @Mock lateinit var actionFactory: app.aaps.plugins.automation.actions.ActionFactory
     private val triggerFactory: TriggerFactory by lazy {
-        TriggerFactory(triggerDeps, mock(), sceneApi, receiverStatusStore)
+        TriggerFactory(triggerDeps, mock(), sceneApi, receiverStatusStore, automationStateInterface)
     }
     // Real, not mocked: the runtime rebuilds triggers from JSON, and a mocked bundle would hand
     // nulls to element constructors that require them.
@@ -46,9 +46,8 @@ class BolusTimerImplTest : TestBase() {
             activePlugin, mock(), mock(), dateUtil
         )
     }
-    @Mock lateinit var rh: ResourceHelper
+    @Mock lateinit var rh: TextResolver
     @Mock lateinit var context: Context
-    @Mock lateinit var fabricPrivacy: FabricPrivacy
     @Mock lateinit var loop: Loop
     @Mock lateinit var constraintChecker: ConstraintsChecker
     @Mock lateinit var config: Config
@@ -61,17 +60,18 @@ class BolusTimerImplTest : TestBase() {
     @Mock lateinit var receiverStatusStore: ReceiverStatusStore
     @Mock lateinit var uel: UserEntryLogger
     @Mock lateinit var sceneApi: SceneAutomationApi
+    @Mock lateinit var automationStateInterface: AutomationStateInterface
 
     private val eventFactory by lazy { AutomationEventFactory(aapsLogger, dateUtil, actionFactory, triggerFactory, triggerDeps) }
     private lateinit var dateUtil: DateUtil
-    private lateinit var automationRuntime: AutomationRuntime
+    private lateinit var AutomationPlugin: AutomationRuntime
 
     @BeforeEach
     fun init() {
         doAnswer { "" }.whenever(rh).gs(any<TextRef>())
         whenever(profileFunction.getUnits()).thenReturn(GlucoseUnit.MGDL)
         dateUtil = DateUtilImpl(context)
-        automationRuntime = AutomationRuntime(
+        AutomationPlugin = AutomationRuntime(
             mock<LocationPermissions>(), eventFactory, aapsLogger, rh, preferences, loop, rxBus, constraintChecker, config, locationServiceController, dateUtil,
             activePlugin, reminderScheduler, actionFactory, triggerFactory, triggerDeps, receiverStatusStore, uel, profileRepository, sceneApi, mock()
         )
@@ -79,10 +79,10 @@ class BolusTimerImplTest : TestBase() {
 
     @Test
     fun doTest() {
-        assertThat(automationRuntime.size()).isEqualTo(0)
-        automationRuntime.scheduleAutomationEventBolusReminder()
-        assertThat(automationRuntime.size()).isEqualTo(1)
-        automationRuntime.removeAutomationEventBolusReminder()
-        assertThat(automationRuntime.size()).isEqualTo(0)
+        assertThat(AutomationPlugin.size()).isEqualTo(0)
+        AutomationPlugin.scheduleAutomationEventBolusReminder()
+        assertThat(AutomationPlugin.size()).isEqualTo(1)
+        AutomationPlugin.removeAutomationEventBolusReminder()
+        assertThat(AutomationPlugin.size()).isEqualTo(0)
     }
 }

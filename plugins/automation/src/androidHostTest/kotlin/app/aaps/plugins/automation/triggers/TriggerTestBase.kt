@@ -6,7 +6,9 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
+import app.aaps.plugins.automation.AutomationRuntime
 import app.aaps.plugins.automation.BtConnectionSource
 import app.aaps.plugins.automation.LastKnownLocation
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -19,11 +21,12 @@ open class TriggerTestBase : TestBaseWithProfile() {
 
     @Mock lateinit var lastKnownLocation: LastKnownLocation
     @Mock lateinit var autosensDataStore: AutosensDataStore
-    @Mock lateinit var btConnectionSource: BtConnectionSource
+    @Mock lateinit var automationPlugin: AutomationRuntime
     @Mock lateinit var receiverStatusStore: ReceiverStatusStore
     @Mock lateinit var sceneApi: SceneAutomationApi
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var pumpPluginWithConcentration: PumpWithConcentration
+    @Mock lateinit var automationStateInterface: AutomationStateInterface
     val pumpDescription = PumpDescription()
 
     @BeforeEach
@@ -50,7 +53,7 @@ open class TriggerTestBase : TestBaseWithProfile() {
     }
 
     val triggerFactory: TriggerFactory by lazy {
-        TriggerFactory(triggerDeps, { btConnectionSource }, sceneApi, receiverStatusStore)
+        TriggerFactory(triggerDeps, { btConnectionSource }, sceneApi, receiverStatusStore, automationStateInterface)
     }
 
 }

@@ -1,12 +1,14 @@
 package app.aaps.plugins.automation.actions
 
 import app.aaps.core.interfaces.alerts.ReminderScheduler
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.autotune.Autotune
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.ConfigBuilder
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.maintenance.ImportExportPrefs
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -59,7 +61,9 @@ class ActionFactory @Inject constructor(
     private val autotunePlugin: Autotune,
     private val importExportPrefs: ImportExportPrefs,
     private val exportPasswordDataStore: ExportPasswordDataStore,
-    private val configBuilder: ConfigBuilder
+    private val configBuilder: ConfigBuilder,
+    private val uel: UserEntryLogger,
+    private val automationStateInterface: AutomationStateInterface
 ) {
 
     /** A new, empty instance of every action type, for the "choose an action" list. */
@@ -67,7 +71,8 @@ class ActionFactory @Inject constructor(
         actionAlarm(), actionCarePortalEvent(), actionDisableScene(), actionEnableScene(),
         actionNotification(), actionProfileSwitch(), actionProfileSwitchPercent(), actionRunAutotune(),
         actionRunScene(), actionSendSMS(), actionSettingsExport(), actionSMBChange(), actionSmoothingChange(),
-        actionStartTempTarget(), actionStopProcessing(), actionStopTempTarget()
+        actionStartTempTarget(), actionStopProcessing(), actionStopTempTarget(),
+        actionSetAutomationState(), actionSetAcceWeight(), actionSetIobTH(), actionAutoisfEnable(), actionAutoisfDisable()
     )
 
     fun actionAlarm() = ActionAlarm(aapsLogger, rh, pumpEnactResultProvider, rxBus, dateUtil, reminderScheduler, config)
@@ -93,6 +98,11 @@ class ActionFactory @Inject constructor(
     fun actionStartTempTarget() = ActionStartTempTarget(aapsLogger, rh, pumpEnactResultProvider, activePlugin, persistenceLayer, profileFunction, dateUtil, profileUtil, triggerDeps)
     fun actionStopProcessing() = ActionStopProcessing(aapsLogger, rh, pumpEnactResultProvider)
     fun actionStopTempTarget() = ActionStopTempTarget(aapsLogger, rh, pumpEnactResultProvider, persistenceLayer, dateUtil)
+    fun actionSetAutomationState() = ActionSetAutomationState(aapsLogger, rh, pumpEnactResultProvider, automationStateInterface)
+    fun actionSetAcceWeight() = ActionSetAcceWeight(aapsLogger, rh, pumpEnactResultProvider, uel, preferences)
+    fun actionSetIobTH() = ActionSetIobTH(aapsLogger, rh, pumpEnactResultProvider, uel, preferences)
+    fun actionAutoisfEnable() = ActionAutoisfEnable(aapsLogger, rh, pumpEnactResultProvider, uel, preferences)
+    fun actionAutoisfDisable() = ActionAutoisfDisable(aapsLogger, rh, pumpEnactResultProvider, uel, preferences)
 
     /**
      * A new, empty action of the given type. The name may be plain or fully qualified, because that is
@@ -117,6 +127,11 @@ class ActionFactory @Inject constructor(
             ActionStartTempTarget::class.simpleName      -> actionStartTempTarget()
             ActionStopProcessing::class.simpleName       -> actionStopProcessing()
             ActionStopTempTarget::class.simpleName       -> actionStopTempTarget()
+            ActionSetAutomationState::class.simpleName   -> actionSetAutomationState()
+            ActionSetAcceWeight::class.simpleName        -> actionSetAcceWeight()
+            ActionSetIobTH::class.simpleName              -> actionSetIobTH()
+            ActionAutoisfEnable::class.simpleName        -> actionAutoisfEnable()
+            ActionAutoisfDisable::class.simpleName       -> actionAutoisfDisable()
             else                                             -> null
         }
 

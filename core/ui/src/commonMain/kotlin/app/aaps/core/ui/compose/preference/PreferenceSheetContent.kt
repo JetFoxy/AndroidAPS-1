@@ -35,8 +35,7 @@ fun PreferenceSheetContent(
                     title = settingsDef.title,
                     expanded = true,
                     onToggle = {},
-                    icon = settingsDef.icon,
-                    collapsible = false
+                    icon = settingsDef.icon
                 ) {
                     AdaptivePreferenceList(items = settingsDef.items)
                 }

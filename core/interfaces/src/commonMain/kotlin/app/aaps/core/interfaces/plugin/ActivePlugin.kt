@@ -11,6 +11,7 @@ import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.smoothing.Smoothing
 import app.aaps.core.interfaces.source.BgSource
+import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.sync.Sync
 import kotlin.reflect.KClass
 
@@ -73,6 +74,11 @@ interface ActivePlugin {
      *  Defaults to no-op when no override plugin is enabled.
      */
     val activeCalibration: Calibration
+
+    /**
+     *  Currently selected NsClient plugin
+     */
+    val activeNsClient: NsClient?
 
     /**
      *  Currently selected Sync plugin

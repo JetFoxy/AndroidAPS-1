@@ -43,7 +43,7 @@ enum class BooleanKey(
         key = "keep_screen_on", defaultValue = false, title = KeysStrings.pref_title_keep_screen_on, summary = KeysStrings.pref_summary_keep_screen_on,
         calculatedDefaultValue = true, platforms = AppPlatform.ANDROID_ONLY
     ),
-    OverviewShowTreatmentButton(key = "show_treatment_button", defaultValue = false, title = KeysStrings.pref_title_show_treatment_button, defaultedBySM = true),
+    OverviewShowTreatmentButton(key = "show_treatment_button", defaultValue = false, title = KeysStrings.pref_title_show_treatment_button, defaultedBySM = true, hideParentScreenIfHidden = true),
     OverviewShowWizardButton(key = "show_wizard_button", defaultValue = true, title = KeysStrings.pref_title_show_wizard_button, defaultedBySM = true),
     OverviewShowInsulinButton(key = "show_insulin_button", defaultValue = true, title = KeysStrings.pref_title_show_insulin_button, defaultedBySM = true),
     OverviewShowCarbsButton(key = "show_carbs_button", defaultValue = true, title = KeysStrings.pref_title_show_carbs_button, defaultedBySM = true),
@@ -65,6 +65,7 @@ enum class BooleanKey(
 
     PumpBtWatchdog(
         "bt_watchdog", false, KeysStrings.pref_title_bt_watchdog, KeysStrings.pref_summary_bt_watchdog,
+        showInNsClientMode = false, hideParentScreenIfHidden = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
 
@@ -198,6 +199,29 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    ApsDynIsfUseProfileSens("dynisf_use_profile_sens", false, KeysStrings.dynisf_use_profile_sens, KeysStrings.dynisf_use_profile_sens_summary, defaultedBySM = false, dependency = ApsUseDynamicSensitivity),
+    ApsDynIsfProfilePercentage(
+        "dynisf_use_profile_percentage", true, KeysStrings.dynisf_use_profile_percentage, defaultedBySM = true, dependency = ApsUseDynamicSensitivity,
+        visibility = ElementVisibility { !it.preferences.get(ApsDynIsfUseProfileSens) }
+    ),
+    ApsAutoCr("auto_cr", false, title = KeysStrings.pref_title_aps_auto_cr, summary = KeysStrings.pref_summary_aps_auto_cr),
+    ApsUseDynamicCarbRatio(
+        "use_dynamic_carb_ratio", false, title = KeysStrings.pref_title_aps_use_dynamic_carb_ratio, summary = KeysStrings.pref_summary_aps_use_dynamic_carb_ratio,
+        visibility = ElementVisibility { !it.preferences.get(ApsAutoCr) }
+    ),
+    ApsAutoIsfUseDynamicCrInCalculations("autoisf_use_dynamic_cr_in_calculations", false, title = KeysStrings.pref_title_aps_autoisf_use_dynamic_cr_in_calculations, summary = KeysStrings.pref_summary_aps_autoisf_use_dynamic_cr_in_calculations),
+    ApsDynamicCrUseCustomPeakTime("dynamic_cr_use_custom_peak_time", false, title = KeysStrings.pref_title_aps_dynamic_cr_use_custom_peak_time, dependency = ApsUseDynamicCarbRatio),
+    ApsAutoIsfExerciseMode("aisf_exercise_mode", false, title = KeysStrings.pref_title_aps_autoisf_exercise_mode),
+    ApsActivityDetection("activity_detection", false, title = KeysStrings.pref_title_aps_activity_detection, defaultedBySM = true),
+    ApsAutoIsfUseActivityClassifier("autoisf_use_activity_classifier", true, title = KeysStrings.pref_title_aps_autoisf_use_activity_classifier, summary = KeysStrings.pref_summary_aps_autoisf_use_activity_classifier, defaultedBySM = true, dependency = ApsActivityDetection),
+    ApsAutoIsfUseActivityTargetOffset("autoisf_use_activity_target_offset", false, title = KeysStrings.pref_title_aps_autoisf_use_activity_target_offset, summary = KeysStrings.pref_summary_aps_autoisf_use_activity_target_offset, defaultedBySM = true, dependency = ApsAutoIsfUseActivityClassifier),
+    FslCalibrationTrigger("calibration_stops_SMB", false, title = KeysStrings.calibration_stops_smb_title, defaultedBySM = true),
+    FslCalibrationEnd("calibration_end", false, title = KeysStrings.calibration_enable_smb_title, defaultedBySM = true),
+    ActivityMonitorDetection("activity_detection", false, title = KeysStrings.pref_title_aps_activity_detection, defaultedBySM = true),
+    ActivityMonitorOvernight("ignore_inactivity_overnight", true, title = KeysStrings.ignore_inactivity_overnight_title, summary = KeysStrings.ignore_inactivity_overnight_summary, defaultedBySM = true, dependency = ActivityMonitorDetection),
+    ActivityMonitorStepsActive("steps_activity_detected", false, title = KeysStrings.steps_activity_detected_title, defaultedBySM = true),
+    ActivityMonitorStepsInactive("steps_inactivity_detected", false, title = KeysStrings.steps_inactivity_detected_title, defaultedBySM = true),
+    ActivityMonitorShowStepsFromSmartphone("steps_graph_from_smartphone", true, title = KeysStrings.steps_graph_from_smartphone_title, summary = KeysStrings.steps_graph_from_smartphone_summary, defaultedBySM = true),
 
     MaintenanceEnableFabric("enable_fabric2", true, KeysStrings.pref_title_maintenance_enable_fabric, defaultedBySM = true, hideParentScreenIfHidden = true),
 
@@ -272,8 +296,21 @@ enum class BooleanKey(
     WearNotifyOnSmb(key = "wear_notifySMB", defaultValue = true, title = KeysStrings.pref_title_wear_notify_on_smb, summary = KeysStrings.pref_summary_wear_notify_on_smb),
     WearBroadcastData(key = "wear_broadcast_data", defaultValue = false, title = KeysStrings.pref_title_wear_broadcast_data, summary = KeysStrings.pref_summary_wear_broadcast_data, showInApsMode = false, showInPumpControlMode = false),
 
+    @Deprecated("remove after migration")
+    WizardCalculationVisible("wizard_calculation_visible", defaultValue = false, title = KeysStrings.pref_title_wizard_calculation_visible),
+    WizardCorrectionPercent("wizard_correction_percent", defaultValue = false, title = KeysStrings.pref_title_wizard_correction_percent),
     SiteRotationManagePump("site_rotation_manage_pump", defaultValue = false, title = KeysStrings.pref_title_site_rotation_manage_pump, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
     SiteRotationManageCgm("site_rotation_manage_cgm", defaultValue = false, title = KeysStrings.pref_title_site_rotation_manage_cgm, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
+
+    AlwaysPromoteAdvancedFiltering(
+        "always_promote_advanced_filtering", false,
+        KeysStrings.pref_title_always_promote_advanced_filtering, KeysStrings.pref_summary_always_promote_advanced_filtering
+    ),
+
+    DetectFlatBgOnAllSources(
+        "detect_flat_bg_all_sources", false,
+        KeysStrings.pref_title_detect_flat_bg_all_sources, KeysStrings.pref_summary_detect_flat_bg_all_sources
+    ),
 
     ;
 

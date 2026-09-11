@@ -64,7 +64,6 @@ class PumpDescription {
         needsManualTDDLoad = true
         hasCustomUnreachableAlertCheck = false
         useHardwareLink = false
-        extendedBolusMinAmount = extendedBolusStep
     }
 
     fun clone(): PumpDescription =
@@ -101,7 +100,6 @@ class PumpDescription {
             it.isPatchPump = this.isPatchPump
             it.maxReservoirReading = this.maxReservoirReading
             it.useHardwareLink = this.useHardwareLink
-            it.extendedBolusMinAmount = this.extendedBolusMinAmount
         }
 
     companion object {

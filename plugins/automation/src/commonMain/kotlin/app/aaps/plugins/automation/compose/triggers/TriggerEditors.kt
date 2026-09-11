@@ -35,6 +35,7 @@ import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
 import app.aaps.plugins.automation.triggers.TriggerBg
+import app.aaps.plugins.automation.triggers.TriggerBgAcceWeight
 import app.aaps.plugins.automation.triggers.TriggerBolusAgo
 import app.aaps.plugins.automation.triggers.TriggerCOB
 import app.aaps.plugins.automation.triggers.TriggerCannulaAge
@@ -43,6 +44,7 @@ import app.aaps.plugins.automation.triggers.TriggerDelta
 import app.aaps.plugins.automation.triggers.TriggerHeartRate
 import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
+import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
@@ -57,6 +59,9 @@ import app.aaps.plugins.automation.triggers.TriggerTempTarget
 import app.aaps.plugins.automation.triggers.TriggerTempTargetValue
 import app.aaps.plugins.automation.triggers.TriggerTime
 import app.aaps.plugins.automation.triggers.TriggerTimeRange
+import app.aaps.plugins.automation.triggers.TriggerAutomationState
+import app.aaps.plugins.automation.triggers.TriggerCycleDay
+import app.aaps.plugins.automation.triggers.TriggerCyclePhase
 import app.aaps.plugins.automation.triggers.TriggerWifiSsid
 
 @Composable
@@ -80,8 +85,10 @@ fun TriggerEditor(
             is TriggerDelta              -> TriggerDeltaEditor(trigger, onChange, tick)
             is TriggerCOB                -> TriggerCOBEditor(trigger, onChange, tick)
             is TriggerIob                -> TriggerIobEditor(trigger, onChange, tick)
+            is TriggerIobTH              -> TriggerIobTHEditor(trigger, onChange, tick)
             is TriggerHeartRate          -> TriggerHeartRateEditor(trigger, onChange, tick)
             is TriggerAutosensValue      -> TriggerAutosensValueEditor(trigger, onChange, tick)
+            is TriggerBgAcceWeight       -> TriggerBgAcceWeightEditor(trigger, onChange, tick)
             is TriggerBolusAgo           -> TriggerBolusAgoEditor(trigger, onChange, tick)
             is TriggerCannulaAge         -> TriggerCannulaAgeEditor(trigger, onChange, tick)
             is TriggerInsulinAge         -> TriggerInsulinAgeEditor(trigger, onChange, tick)
@@ -101,6 +108,9 @@ fun TriggerEditor(
             is TriggerWifiSsid           -> TriggerWifiSsidEditor(trigger, onChange)
             is TriggerBTDevice           -> TriggerBTDeviceEditor(trigger, bondedDevices, onChange)
             is TriggerLocation           -> TriggerLocationEditor(trigger, onChange, tick, onUseCurrentLocation, onPickLocationFromMap)
+            is TriggerAutomationState    -> TriggerAutomationStateEditor(trigger, onChange)
+            is TriggerCycleDay           -> TriggerCycleDayEditor(trigger, onChange)
+            is TriggerCyclePhase         -> TriggerCyclePhaseEditor(trigger, onChange)
             is TriggerConnector          -> Text("Connector")
             else                         -> Text(trigger::class.simpleName.orEmpty())
         }
@@ -207,6 +217,26 @@ fun TriggerIobEditor(t: TriggerIob, onChange: () -> Unit, tick: Int = 0) {
 }
 
 @Composable
+fun TriggerIobTHEditor(t: TriggerIobTH, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelResId = 0,
+            value = t.iobTHpercent.value.toDouble(),
+            onValueChange = { t.iobTHpercent.value = it.toInt(); onChange() },
+            valueRange = 10.0..100.0,
+            step = 5.0,
+            unitLabelResId = KeysR.string.units_percent,
+            compact = true
+        )
+    }
+}
+
+@Composable
 fun TriggerHeartRateEditor(t: TriggerHeartRate, onChange: () -> Unit, tick: Int = 0) {
     @Suppress("UNUSED_EXPRESSION") tick
     CompareRow(
@@ -241,6 +271,26 @@ fun TriggerAutosensValueEditor(t: TriggerAutosensValue, onChange: () -> Unit, ti
             valueRange = 0.0..300.0,
             step = 1.0,
             unitLabel = CoreUiStrings.units_percent,
+            compact = true
+        )
+    }
+}
+
+@Composable
+fun TriggerBgAcceWeightEditor(t: TriggerBgAcceWeight, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelResId = 0,
+            value = t.acceWeight.value,
+            onValueChange = { t.acceWeight.value = it; onChange() },
+            valueRange = 0.0..1.0,
+            step = 0.05,
+            decimalPlaces = 2,
             compact = true
         )
     }
@@ -577,5 +627,49 @@ fun TriggerLocationEditor(
     InputLocationModeEditor(
         value = t.modeSelected.value,
         onValueChange = { t.modeSelected.value = it; onChange() }
+    )
+}
+
+@Composable
+fun TriggerAutomationStateEditor(t: TriggerAutomationState, onChange: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        AutomationDropdown(
+            value = t.inputStateName.value,
+            options = t.stateNames,
+            onValueChange = { name -> t.inputStateName.value = name; t.inputStateValue.value = ""; onChange() },
+            label = stringResource(AutomationStrings.state_name_label),
+            modifier = Modifier.fillMaxWidth()
+        )
+        AutomationDropdown(
+            value = t.inputStateValue.value,
+            options = t.getStateValues(t.inputStateName.value),
+            onValueChange = { t.inputStateValue.value = it; onChange() },
+            label = stringResource(AutomationStrings.state_value_label),
+            enabled = t.inputStateName.value.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun TriggerCycleDayEditor(t: TriggerCycleDay, onChange: () -> Unit) {
+    NumberInputRow(
+        labelRef = AutomationStrings.day_label,
+        value = t.day.value.toDouble(),
+        onValueChange = { t.day.value = it.toInt(); onChange() },
+        valueRange = 1.0..99.0,
+        step = 1.0,
+        formatAsInt = true
+    )
+}
+
+@Composable
+fun TriggerCyclePhaseEditor(t: TriggerCyclePhase, onChange: () -> Unit) {
+    AutomationDropdown(
+        value = t.phaseLabel.value,
+        options = t.phaseLabels,
+        onValueChange = { t.phaseLabel.value = it; onChange() },
+        label = stringResource(AutomationStrings.phase_label),
+        modifier = Modifier.fillMaxWidth()
     )
 }

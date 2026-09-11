@@ -8,6 +8,7 @@ import app.aaps.core.interfaces.concurrent.AapsLock
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.insulin.ConcentrationType
+import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.insulin.InsulinType
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -24,6 +25,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
@@ -39,7 +41,8 @@ import kotlinx.serialization.json.buildJsonObject
  * Created by Philoul on 29.12.2024.
  */
 
-@ContributesBinding(AppScope::class)
+@ContributesBinding(AppScope::class, binding = binding<Insulin>())
+@ContributesBinding(AppScope::class, binding = binding<InsulinManager>())
 @SingleIn(AppScope::class)
 class InsulinImpl @Inject constructor(
     private val preferences: Preferences,
@@ -52,7 +55,16 @@ class InsulinImpl @Inject constructor(
     // Plain CoroutineScope, not @ApplicationScope: that qualifier is javax and cannot appear in
     // commonMain. AppCoroutineBindings.unqualifiedAppScope binds the very same scope without it.
     private val appScope: CoroutineScope
-) : InsulinManager {
+) : Insulin, InsulinManager {
+
+    override val id get() = InsulinType.fromPeak(iCfg.insulinPeakTime) // Only used within Autotune Plugin
+    override val friendlyName get() = iCfg.insulinNickname  // No more used to delete or a way to provide Nickname ?
+
+    // Mirrors the running profile's insulin. profileFunction.runningICfg is the synchronous, always-current
+    // source of truth (kept fresh by its own EffectiveProfileSwitch subscription) — falls back to insulins[0]
+    // only in the narrow window before any profile has ever run.
+    override val iCfg: ICfg
+        get() = profileFunction.runningICfg.value ?: insulins[0]
 
     // Replaces `@Synchronized` on every method that touches [insulins] or persists it. Those all locked
     // `this`, and nothing outside ever locked this object, so one lock is the same guard. It is reentrant,
@@ -72,6 +84,7 @@ class InsulinImpl @Inject constructor(
     @Volatile override var lastStoredConfiguration: String = ""
 
     init {
+        loadSettings()
         bootstrap()
         // Pick up master pushes: the cold-key bidirectional sync writes InsulinConfiguration via
         // putRemote. Client only — the master owns the canonical config and edits its own list directly.
@@ -239,7 +252,7 @@ class InsulinImpl @Inject constructor(
         preferences.put(StringNonKey.InsulinConfiguration, cfg)
     }
 
-    private fun configuration(): JsonObject = lock.withLock {
+    override fun configuration(): JsonObject = lock.withLock {
         val jsonArray = buildJsonArray {
             insulins.forEach {
                 try {
@@ -254,7 +267,7 @@ class InsulinImpl @Inject constructor(
         }
     }
 
-    private fun applyConfiguration(configuration: JsonObject): Unit = lock.withLock {
+    override fun applyConfiguration(configuration: JsonObject): Unit = lock.withLock {
         insulins.clear()
 
         val insulinArray = configuration["insulin"] as? JsonArray

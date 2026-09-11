@@ -20,6 +20,9 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.PreferenceItem
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.objects.extensions.put
+import app.aaps.core.objects.extensions.store
+
 import app.aaps.core.ui.compose.icons.IcAs
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.sensitivity.extensions.isPSEvent5minBack
@@ -29,6 +32,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.roundToInt
 import dev.zacsweers.metro.IntKey as MetroIntKey
 
@@ -177,6 +181,15 @@ class SensitivityWeightedAveragePlugin(
 
     override val id: SensitivityType
         get() = SensitivityType.SENSITIVITY_WEIGHTED
+
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(DoubleKey.AbsorptionMaxTime, preferences)
+
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration
+            .store(DoubleKey.AbsorptionMaxTime, preferences)
+    }
 
     // SensitivityAAPSPlugin is always registered, so preferences are always available.
     // Override explicitly to avoid caching a `false` from a runtime lookup race during startup.

@@ -42,12 +42,15 @@ import app.aaps.ui.UiStrings
 fun WidgetConfigureScreen(
     initialOpacity: Int,
     initialUseBlack: Boolean,
+    initialShowStatus: Boolean,
     onOpacityChange: (Int) -> Unit,
     onUseBlackChange: (Boolean) -> Unit,
+    onShowStatusChange: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     var opacity by remember { mutableIntStateOf(initialOpacity) }
     var useBlack by remember { mutableStateOf(initialUseBlack) }
+    var showStatus by remember { mutableStateOf(initialShowStatus) }
 
     Box(
         modifier = Modifier
@@ -121,6 +124,30 @@ fun WidgetConfigureScreen(
                     )
                 }
 
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = showStatus,
+                            role = Role.Checkbox,
+                            onValueChange = { v ->
+                                showStatus = v
+                                onShowStatusChange(v)
+                            }
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = showStatus, onCheckedChange = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.configure_statuslights),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
                 Spacer(Modifier.height(16.dp))
 
                 Row(
@@ -135,3 +162,4 @@ fun WidgetConfigureScreen(
         }
     }
 }
+// --- Previews moved to WidgetConfigureScreenPreviews.kt ---

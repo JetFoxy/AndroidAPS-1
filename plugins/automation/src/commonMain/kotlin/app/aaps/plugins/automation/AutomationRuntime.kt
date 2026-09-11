@@ -50,16 +50,20 @@ import app.aaps.plugins.automation.events.EventLocationChange
 import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
 import app.aaps.plugins.automation.triggers.TriggerBg
+import app.aaps.plugins.automation.triggers.TriggerBgAcceWeight
 import app.aaps.plugins.automation.triggers.TriggerBolusAgo
 import app.aaps.plugins.automation.triggers.TriggerCOB
 import app.aaps.plugins.automation.triggers.TriggerCannulaAge
 import app.aaps.plugins.automation.triggers.TriggerConnector
+import app.aaps.plugins.automation.triggers.TriggerCycleDay
+import app.aaps.plugins.automation.triggers.TriggerCyclePhase
 import app.aaps.plugins.automation.triggers.TriggerDelta
 import app.aaps.plugins.automation.triggers.TriggerDeps
 import app.aaps.plugins.automation.triggers.TriggerFactory
 import app.aaps.plugins.automation.triggers.TriggerHeartRate
 import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
+import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
@@ -659,7 +663,12 @@ class AutomationRuntime @Inject constructor(
             actionFactory.actionSmoothingChange(),
             actionFactory.actionRunScene(),
             actionFactory.actionEnableScene(),
-            actionFactory.actionDisableScene()
+            actionFactory.actionDisableScene(),
+            actionFactory.actionSetAcceWeight(),
+            actionFactory.actionSetIobTH(),
+            actionFactory.actionAutoisfEnable(),
+            actionFactory.actionAutoisfDisable(),
+            actionFactory.actionSetAutomationState()
         )
         // Autotune is only offered in engineering builds, as before.
         if (config.isEngineeringMode() && config.isDev())
@@ -677,6 +686,7 @@ class AutomationRuntime @Inject constructor(
             TriggerBg(triggerDeps),
             TriggerDelta(triggerDeps),
             TriggerIob(triggerDeps),
+            TriggerIobTH(triggerDeps),
             TriggerCOB(triggerDeps),
             TriggerProfilePercent(triggerDeps),
             TriggerTempTarget(triggerDeps),
@@ -691,7 +701,11 @@ class AutomationRuntime @Inject constructor(
             TriggerSensorAge(triggerDeps),
             TriggerCannulaAge(triggerDeps),
             TriggerReservoirLevel(triggerDeps),
-            TriggerStepsCount(triggerDeps)
+            TriggerStepsCount(triggerDeps),
+            TriggerBgAcceWeight(triggerDeps),
+            triggerFactory.triggerAutomationState(),
+            TriggerCycleDay(triggerDeps),
+            TriggerCyclePhase(triggerDeps)
         )
 
         val pump = activePlugin.activePump

@@ -3,18 +3,22 @@ package app.aaps.ui.widget.glance
 import androidx.compose.ui.graphics.toArgb
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.RM
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.TrendArrow
+import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.overview.LastBgData
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextResolver
@@ -23,6 +27,8 @@ import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.TrendCalculator
 import app.aaps.core.keys.BooleanComposedKey
 import app.aaps.core.keys.IntComposedKey
+import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.interfaces.IntPreferenceKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.apsAdjustedTargetMgdl
 import app.aaps.core.objects.extensions.round
@@ -36,6 +42,7 @@ import app.aaps.ui.R
 import app.aaps.ui.UiStrings
 import app.aaps.ui.widget.directionToDrawableRes
 import dev.zacsweers.metro.Inject
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class WidgetStateLoader @Inject constructor(
@@ -54,7 +61,9 @@ class WidgetStateLoader @Inject constructor(
     private val constraintChecker: ConstraintsChecker,
     private val decimalFormatter: DecimalFormatter,
     private val persistenceLayer: PersistenceLayer,
-    private val processedDeviceStatusData: ProcessedDeviceStatusData
+    private val processedDeviceStatusData: ProcessedDeviceStatusData,
+    private val activePlugin: ActivePlugin,
+    private val insulin: Insulin
 ) {
 
     suspend fun loadState(appWidgetId: Int): WidgetRenderState {
@@ -202,6 +211,49 @@ class WidgetStateLoader @Inject constructor(
         }
         val runningModeActive = mode != RM.Mode.CLOSED_LOOP
 
+        val statusVisible = preferences.get(BooleanComposedKey.WidgetShowStatus, appWidgetId)
+        val pump = activePlugin.activePump
+        val pumpDescription = pump.pumpDescription
+
+        val cannulaEvent = persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.CANNULA_CHANGE)
+        val cannulaAgeText = ageText(cannulaEvent)
+        val cannulaAgeColor = ageColor(cannulaEvent, IntKey.OverviewCageWarning, IntKey.OverviewCageCritical)
+
+        val sensorEvent = persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.SENSOR_CHANGE)
+        val sensorAgeText = ageText(sensorEvent)
+        val sensorAgeColor = ageColor(sensorEvent, IntKey.OverviewSageWarning, IntKey.OverviewSageCritical)
+
+        val insulinEvent = persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.INSULIN_CHANGE)
+        val insulinAgeText = ageText(insulinEvent)
+        val insulinAgeColor = ageColor(insulinEvent, IntKey.OverviewIageWarning, IntKey.OverviewIageCritical)
+
+        val insulinUnit = rh.gs(app.aaps.core.ui.R.string.insulin_unit_shortname)
+        // AAPSCLIENT: local activePump is a VirtualPump with a stale hardcoded reservoir.
+        // The followed pump's real reservoir arrives via NS device status (already in display units).
+        val reservoirLevel = if (config.AAPSCLIENT) {
+            processedDeviceStatusData.pumpData?.reservoir ?: 0.0
+        } else {
+            pump.reservoirLevel.value.iU(insulin.iCfg.concentration)
+        }
+        val maxReading = pumpDescription.maxReservoirReading
+        val reservoirText = if (!pumpDescription.isPatchPump || reservoirLevel < maxReading)
+            decimalFormatter.to0Decimal(reservoirLevel, insulinUnit)
+        else "${decimalFormatter.to0Decimal(maxReading.toDouble())}+ $insulinUnit"
+        val reservoirColor = levelColor(reservoirLevel, IntKey.OverviewResWarning, IntKey.OverviewResCritical)
+
+        val pumpBatteryAgeVisible = pump.isBatteryChangeLoggingEnabled() || pumpDescription.isBatteryReplaceable
+        val pumpBatteryEvent = if (pumpBatteryAgeVisible) persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.PUMP_BATTERY_CHANGE) else null
+        val pumpBatteryAgeText = ageText(pumpBatteryEvent)
+        val pumpBatteryAgeColor = ageColor(pumpBatteryEvent, IntKey.OverviewBageWarning, IntKey.OverviewBageCritical)
+
+        val erosBatteryLinkAvailable = pump.model() == PumpType.OMNIPOD_EROS && pump.isUseRileyLinkBatteryLevel()
+        val batteryLevelValue = pump.batteryLevel.value
+        val pumpBatteryLevelVisible = !config.AAPSCLIENT && batteryLevelValue != null && (pump.model().supportBatteryLevel || erosBatteryLinkAvailable)
+        val pumpBatteryLevelText = if (pumpBatteryLevelVisible) "$batteryLevelValue%" else ""
+        val pumpBatteryLevelColor = if (pumpBatteryLevelVisible)
+            levelColor(checkNotNull(batteryLevelValue).toDouble(), IntKey.OverviewBattWarning, IntKey.OverviewBattCritical)
+        else WidgetTextMuted
+
         return WidgetRenderState(
             bgText = bgText,
             bgColor = bgColor,
@@ -229,7 +281,52 @@ class WidgetStateLoader @Inject constructor(
             sensitivityIconResId = sensitivityIconResId,
             sensitivityText = sensitivityText,
             tbrIconResId = tbrIconResId,
-            backgroundColor = backgroundColor
+            backgroundColor = backgroundColor,
+            statusVisible = statusVisible,
+            cannulaAgeText = cannulaAgeText,
+            cannulaAgeColor = cannulaAgeColor,
+            insulinAgeText = insulinAgeText,
+            insulinAgeColor = insulinAgeColor,
+            reservoirText = reservoirText,
+            reservoirColor = reservoirColor,
+            sensorAgeText = sensorAgeText,
+            sensorAgeColor = sensorAgeColor,
+            pumpBatteryAgeVisible = pumpBatteryAgeVisible,
+            pumpBatteryAgeText = pumpBatteryAgeText,
+            pumpBatteryAgeColor = pumpBatteryAgeColor,
+            pumpBatteryLevelVisible = pumpBatteryLevelVisible,
+            pumpBatteryLevelText = pumpBatteryLevelText,
+            pumpBatteryLevelColor = pumpBatteryLevelColor
         )
+    }
+
+    private fun ageText(therapyEvent: TE?): String {
+        if (therapyEvent == null) return "-"
+        val diff = dateUtil.computeDiff(therapyEvent.timestamp, dateUtil.now())
+        val days = diff[TimeUnit.DAYS] ?: 0
+        val hours = diff[TimeUnit.HOURS] ?: 0
+        return "$days" + rh.gs(app.aaps.core.interfaces.R.string.shortday) + "$hours" + rh.gs(app.aaps.core.interfaces.R.string.shorthour)
+    }
+
+    private fun ageColor(therapyEvent: TE?, warnKey: IntPreferenceKey, urgentKey: IntPreferenceKey): Int {
+        if (therapyEvent == null) return WidgetTextMuted
+        val warn = preferences.get(warnKey)
+        val urgent = preferences.get(urgentKey)
+        val ageHours = dateUtil.computeDiff(therapyEvent.timestamp, dateUtil.now())[TimeUnit.HOURS]?.toInt() ?: return WidgetTextMuted
+        return when {
+            ageHours >= urgent -> DarkGeneralColors.statusCritical.toArgb()
+            ageHours >= warn   -> DarkGeneralColors.statusWarning.toArgb()
+            else               -> WidgetTextMuted
+        }
+    }
+
+    private fun levelColor(level: Double, warnKey: IntPreferenceKey, criticalKey: IntPreferenceKey): Int {
+        val warn = preferences.get(warnKey)
+        val critical = preferences.get(criticalKey)
+        return when {
+            level <= critical -> DarkGeneralColors.statusCritical.toArgb()
+            level <= warn      -> DarkGeneralColors.statusWarning.toArgb()
+            else               -> WidgetTextMuted
+        }
     }
 }

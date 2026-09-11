@@ -13,8 +13,10 @@ internal fun WidgetConfigureScreenPreview() {
         WidgetConfigureScreen(
             initialOpacity = 180,
             initialUseBlack = true,
+            initialShowStatus = true,
             onOpacityChange = {},
             onUseBlackChange = {},
+            onShowStatusChange = {},
             onClose = {}
         )
     }

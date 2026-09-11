@@ -38,4 +38,21 @@
     <!-- Notification Reader -->
     <!-- Permission rationales -->
     <string name="permission_notification_listener_title">Доступ к уведомлениям</string>
+    <string name="instara_app">Instara</string>
+    <string name="description_source_instara_app">Получать значения ГК из приложения Instara.</string>
+    <string name="pref_title_instara_history_request">Запрос истории Instara</string>
+    <string name="pref_summary_instara_history_request">Запрашивать возможно пропущенные исторические данные в фоне</string>
+    <string name="notification_reader">Считыватель уведомлений</string>
+    <string name="description_source_notification_reader">Считывать значения глюкозы из уведомлений официальных приложений CGM (Dexcom, Medtronic и др.)</string>
+    <string name="permission_dexcom_title">Dexcom CGM</string>
+    <string name="permission_dexcom_description">Приложению нужно разрешение для получения данных CGM от приложения Dexcom</string>
+    <string name="permission_notification_listener_description">Необходимо для считывания значений глюкозы из уведомлений приложения CGM</string>
+    <string name="aidex">MicroTech CGM</string>
+    <string name="aidex_short">CGM</string>
+    <string name="description_source_aidex">Получать значения CGM от LinX, LinX vista, Equil G. Smart 2, Diaexpert 2 и др.</string>
+    <string name="aidex_sensor_expired">Сенсор истёк, пожалуйста замените на новый</string>
+    <string name="aidex_sensor_error">Ошибка сенсора, проверьте его статус</string>
+    <string name="aidex_sensor_stabilizing">Сенсор стабилизируется, подождите…</string>
+    <string name="aidex_sensor_replace">Требуется замена сенсора, пожалуйста замените как можно скорее</string>
+    <string name="aidex_signal_lost">Потерян сигнал сенсора, проверьте соединение</string>
 </resources>

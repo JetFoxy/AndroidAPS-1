@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--  start  -->
+    <!-- equil - Commands -->
+    <!--    推杆回退-->
     <string name="equil_name">Equil</string>
     <string name="equil_pump_description">Equil 5.3 или по-нова помпа </string>
-    <!--  start  -->
     <string name="equil_basal_speed">Базова базална стойност</string>
     <string name="equil_dressing">Смени резервоара</string>
     <string name="equil_dressing_onkey_msg">Автоматично преместване на буталото към дъното на резервоара. То ще спре автоматично при достигане на дъното. Натиснете „Стоп“, за да прекъснете, ако е необходимо.</string>
@@ -54,7 +56,6 @@
     <string name="equil_shutdown">Equil автоматично изключване</string>
     <string name="equil_common_history_tbr_value">Количество: %1$.2f Е/Ч, Продължителност: %2$d мин</string>
     <string name="equil_common_history_bolus_value">%1$.2f Е</string>
-    <!-- equil - Commands -->
     <string name="equil_common_cmd_set_bolus">Стартирай болус</string>
     <string name="equil_common_cmd_cancel_bolus">Откажи болус</string>
     <string name="equil_common_cmd_set_tbr">Приложи временен базал</string>
@@ -68,7 +69,6 @@
     <string name="equil_common_cmd_unpair">Раздвояване с Equil</string>
     <string name="equil_common_cmd_set_extended_bolus">Задай нов удължен болус</string>
     <string name="equil_common_cmd_cancel_extended_bolus">Спри удължен болус</string>
-    <!--    推杆回退-->
     <string name="equil_common_change_insulin">Изтегляне на буталото</string>
     <string name="equil_common_set_alarm_tone">Конфигурирайте само за звук за известяване</string>
     <string name="equil_common_set_alarm_shake">Конфигурирайте само за вибрация</string>

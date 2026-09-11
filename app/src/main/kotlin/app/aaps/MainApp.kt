@@ -2,14 +2,22 @@ package app.aaps
 
 import app.aaps.di.GeneratedStringOwners
 import android.app.Application
+import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import com.google.android.gms.location.ActivityRecognition
+import com.google.android.gms.location.ActivityTransition
+import com.google.android.gms.location.ActivityTransitionRequest
+import com.google.android.gms.location.DetectedActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
@@ -95,6 +103,8 @@ import app.aaps.implementation.receivers.NetworkChangeReceiver
 import app.aaps.implementation.receivers.TimeDateOrTZChangeReceiver
 import app.aaps.plugins.aps.loop.runningMode.RunningModeExpiryScheduler
 import app.aaps.plugins.aps.loop.runningMode.RunningModeReconciler
+import app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector
+import app.aaps.plugins.aps.openAPSSMB.StepService
 import app.aaps.plugins.automation.AutomationRuntime
 import app.aaps.plugins.aps.ApsStringIds
 import app.aaps.plugins.automation.AutomationStringIds
@@ -295,8 +305,6 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
                 // removing the up-to-5-min KeepAlive latency. KeepAlive remains the backstop.
                 profileSwitchExpiryScheduler.start()
 
-                // Standalone automation runtime (no longer a plugin). Loads definitions on all
-                // flavors; the processing loop + location service are master-only (gated internally).
                 automationRuntime.start()
 
                 // Data migrations (DB I/O)
@@ -433,6 +441,65 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
         exportPasswordResetCheck()
         config.initCompleted()
         rxBus.send(EventAppInitialized())
+
+        // Register step counter so StepService receives data for AutoISF and DynamicISF
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                aapsLogger.warn(LTag.CORE, "ACTIVITY_RECOGNITION not granted — step counter disabled until permission granted and app restarted")
+            } else {
+                val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+                val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+                if (stepSensor != null) {
+                    sensorManager.registerListener(StepService, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                    aapsLogger.debug(LTag.CORE, "Step counter sensor registered")
+                } else {
+                    aapsLogger.warn(LTag.CORE, "Step counter sensor not available on this device")
+                }
+            }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.CORE, "Failed to register step counter sensor", e)
+        }
+
+        // Register accelerometer so PhoneMovementDetector can tell AutoISF's activity monitor whether the phone is being carried
+        try {
+            val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (accelerometerSensor != null) {
+                sensorManager.registerListener(PhoneMovementDetector, accelerometerSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                aapsLogger.debug(LTag.CORE, "Accelerometer sensor registered for phone movement detection")
+            } else {
+                aapsLogger.warn(LTag.CORE, "Accelerometer sensor not available on this device")
+            }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.CORE, "Failed to register accelerometer sensor", e)
+        }
+
+        // Register activity recognition for phone-based activity type detection
+        try {
+            val activityIntent = Intent(this, ActivityRecognitionReceiver::class.java)
+            val activityPendingIntent = PendingIntent.getBroadcast(
+                this, 1, activityIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            val transitions = listOf(
+                ActivityTransition.Builder().setActivityType(DetectedActivity.WALKING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.WALKING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.RUNNING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.RUNNING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.ON_BICYCLE).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.ON_BICYCLE).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
+                ActivityTransition.Builder().setActivityType(DetectedActivity.STILL).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
+            )
+            ActivityRecognition.getClient(this)
+                .requestActivityTransitionUpdates(ActivityTransitionRequest(transitions), activityPendingIntent)
+                .addOnSuccessListener { aapsLogger.debug(LTag.CORE, "Activity recognition transitions registered") }
+                .addOnFailureListener { e -> aapsLogger.warn(LTag.CORE, "Activity recognition registration failed: ${e.message}") }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.CORE, "Failed to register activity recognition", e)
+        }
+
         aapsLogger.debug("doInit end")
     }
 

@@ -770,6 +770,10 @@
              routes into the default app task, dragging a backgrounded main menu to the front —
              which is then what remains on screen once the overlay finishes -->
         <activity
+            android:name=".interaction.actions.WizardResultActivity"
+            android:exported="false"
+            android:theme="@style/WearAppCompatDark" />
+        <activity
             android:name=".interaction.actions.ContactingMasterActivity"
             android:exported="false"
             android:taskAffinity=""

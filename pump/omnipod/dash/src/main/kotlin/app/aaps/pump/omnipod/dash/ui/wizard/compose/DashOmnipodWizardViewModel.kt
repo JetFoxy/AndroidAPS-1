@@ -234,6 +234,7 @@ class DashOmnipodWizardViewModel @Inject constructor(
             )
             notificationManager.dismiss(NotificationId.OMNIPOD_POD_NOT_ATTACHED)
             fabricPrivacy.logCustom("OmnipodDashPodActivated")
+
             // Activation is COMPLETED — read pump status so the reservoir StateFlow leaves its 0.0 init right away.
             // Without this it stays 0.0 (wrong reservoir display, and bolus/basal gates that read it) until the next
             // loop poll. Fire-and-forget so the activation-complete UI isn't delayed by the BLE round-trip.

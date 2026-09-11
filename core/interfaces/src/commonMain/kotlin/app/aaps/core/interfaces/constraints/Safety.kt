@@ -1,3 +1,5 @@
 package app.aaps.core.interfaces.constraints
 
-interface Safety
+import app.aaps.core.interfaces.configuration.ConfigExportImport
+
+interface Safety : ConfigExportImport

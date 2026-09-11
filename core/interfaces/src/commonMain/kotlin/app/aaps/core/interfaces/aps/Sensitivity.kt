@@ -2,9 +2,10 @@ package app.aaps.core.interfaces.aps
 
 import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.TE
+import app.aaps.core.interfaces.configuration.ConfigExportImport
 import app.aaps.core.interfaces.profile.EffectiveProfile
 
-interface Sensitivity {
+interface Sensitivity : ConfigExportImport {
 
     enum class SensitivityType(val value: Int) {
         UNKNOWN(-1),

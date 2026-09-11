@@ -13,8 +13,11 @@ import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.compose.icons.IcProfile
+import app.aaps.core.utils.lenientDouble
 import app.aaps.core.utils.lenientString
+import app.aaps.plugins.automation.elements.InputPercent
 import app.aaps.plugins.automation.elements.InputProfileName
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -30,24 +33,38 @@ class ActionProfileSwitch(
 
 
     var inputProfileName: InputProfileName = InputProfileName("")
+    var percentage: InputPercent = InputPercent()
 
     override fun friendlyName(): TextRef = AutomationStrings.profilename
-    override fun shortDescription(): String = rh.gs(AutomationStrings.changengetoprofilename, inputProfileName.value)
+    override fun shortDescription(): String =
+        rh.gs(AutomationStrings.change_to_profile_with_percentage, inputProfileName.value, percentage.value.toInt())
     override fun composeIcon() = IcProfile
     override fun elementType() = ElementType.PROFILE_MANAGEMENT
 
     override suspend fun doAction(): PumpEnactResult {
-        val activeProfileName = profileFunction.getProfileName()
-        //Check for uninitialized profileName
         if (inputProfileName.value == "") {
             aapsLogger.error(LTag.AUTOMATION, "Selected profile not initialized")
             return pumpEnactResultProvider().success(false).comment(CoreUiStrings.error_field_must_not_be_empty)
         }
-        if (profileFunction.getProfile() == null) {
+        val activeProfile = profileFunction.getProfile()
+        if (activeProfile == null) {
             aapsLogger.error(LTag.AUTOMATION, "ProfileFunctions not initialized")
             return pumpEnactResultProvider().success(false).comment(CoreUiStrings.noprofile)
         }
-        if (inputProfileName.value == activeProfileName) {
+        val activeProfileName: String
+        val activePercentage: Int
+        val hasActiveTimeshift: Boolean
+        if (activeProfile is ProfileSealed.EPS) {
+            activeProfileName = activeProfile.value.originalProfileName
+            activePercentage = activeProfile.value.originalPercentage
+            hasActiveTimeshift = activeProfile.value.originalTimeshift != 0L
+        } else {
+            activeProfileName = profileFunction.getOriginalProfileName()
+            activePercentage = activeProfile.percentage
+            hasActiveTimeshift = activeProfile.timeshift != 0
+        }
+        val requestedPercentage = percentage.value.toInt()
+        if (inputProfileName.value == activeProfileName && requestedPercentage == activePercentage && !hasActiveTimeshift) {
             aapsLogger.debug(LTag.AUTOMATION, "Profile is already switched")
             return pumpEnactResultProvider().success(true).comment(AutomationStrings.alreadyset)
         }
@@ -66,14 +83,14 @@ class ActionProfileSwitch(
             profileStore = profileStore,
             profileName = inputProfileName.value,
             durationInMinutes = 0,
-            percentage = 100,
+            percentage = requestedPercentage,
             timeShiftInHours = 0,
             timestamp = dateUtil.now(), action = app.aaps.core.data.ue.Action.PROFILE_SWITCH,
             source = Sources.Automation,
             note = title,
             listValues = listOf(
                 ValueWithUnit.SimpleString(inputProfileName.value),
-                ValueWithUnit.Percent(100)
+                ValueWithUnit.Percent(requestedPercentage)
             ),
             iCfg = iCfg
         )
@@ -85,14 +102,23 @@ class ActionProfileSwitch(
     override fun toJSON(): String =
         buildJsonObject {
             put("type", this@ActionProfileSwitch::class.simpleName)
-            put("data", buildJsonObject { put("profileToSwitchTo", inputProfileName.value) })
+            put(
+                "data",
+                buildJsonObject {
+                    put("profileToSwitchTo", inputProfileName.value)
+                    put("percentage", percentage.value)
+                }
+            )
         }.toString()
 
     override fun fromJSON(data: String): Action {
         val o = jsonOf(data)
         inputProfileName.value = o.lenientString("profileToSwitchTo", "")
+        percentage.value = o.lenientDouble("percentage", 100.0)
         return this
     }
 
-    override fun isValid(): Boolean = profileRepository.profile.value?.getSpecificProfile(inputProfileName.value) != null
+    override fun isValid(): Boolean =
+        percentage.value in InputPercent.MIN..InputPercent.MAX &&
+            profileRepository.profile.value?.getSpecificProfile(inputProfileName.value) != null
 }

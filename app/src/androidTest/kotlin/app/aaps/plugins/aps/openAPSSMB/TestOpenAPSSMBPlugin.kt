@@ -48,6 +48,7 @@ import app.aaps.plugins.aps.utils.ScriptReader
 import dev.zacsweers.metro.Inject
 import app.aaps.di.metro.AlgTestScope
 import dev.zacsweers.metro.SingleIn
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.floor
 
 @SingleIn(AlgTestScope::class)
@@ -94,6 +95,9 @@ open class TestOpenAPSSMBPlugin @Inject constructor(
     // last values
     override var lastAPSRun: Long = 0
     override val algorithm = APSResult.Algorithm.SMB
+    override fun configuration(): JsonObject = JsonObject(emptyMap())
+    override fun applyConfiguration(configuration: JsonObject) {
+    }
 
     override var lastAPSResult: DetermineBasalResultSMBFromJS? = null
 

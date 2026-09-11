@@ -20,6 +20,8 @@
     <string name="no_valid_basal_rate">펌프에서 유효한 Basal양을 읽을 수 없습니다.</string>
     <string name="limiting_iob">%2$s로 인해 IOB가 %1$.1f U으로 제한됩니다.</string>
     <string name="event_type">이벤트 종류</string>
+    <string name="mgdl">mg/dl</string>
+    <string name="mmol">mmol/l</string>
     <string name="save">저장</string>
     <string name="snooze">스누즈</string>
     <string name="virtual_pump">가상펌프</string>
@@ -62,6 +64,7 @@
     <string name="goingtodeliver">%1$.2f U을 주입합니다.</string>
     <string name="androidaps_start">AAPS 시작</string>
     <string name="format_hours">%1$.2f 시간</string>
+    <string name="format_mins">%1$d 분</string>
     <string name="objectives">목표</string>
     <string name="please_wait">잠시 기다려 주세요...</string>
     <string name="stop">정지</string>
@@ -210,8 +213,6 @@
     <string name="careportal_openapsoffline">OpenAPS 오프라인</string>
     <string name="pump_battery_change">펌프 배터리 교체</string>
     <string name="temporary_target">임시 목표</string>
-    <!-- Client-control action labels (shown in the pending/failure modal as "Couldn't {label}") -->
-    <!-- Client-control failure reasons (mapped from a FailureReason code on the showing device) -->
     <string name="careportal_temporarytargetvalue">임시 목표 수치</string>
     <string name="careportal_temporarytargetcancel">임시 목표 취소</string>
     <string name="boluswizard">Bolus 마법사</string>
@@ -384,7 +385,17 @@
     <string name="wizard_no_actual_bg">기저 계산에는 최근 BG가 없습니다!</string>
     <string name="wizard_no_active_profile">활성화된 프로파일 설정이 없습니다!</string>
     <string name="wizard_carbs_constraint">탄수화물 제한 위반!</string>
+    <string name="wizard_explain_calc">계산 (IC: %1$.1f, ISF: %2$.1f)</string>
+    <string name="wizard_explain_carbs">탄수화물: %1$.2fU</string>
+    <string name="wizard_explain_cob">COB: %1$.0fg %2$.2fU</string>
+    <string name="wizard_explain_bg">BG: %1$.2fU</string>
+    <string name="wizard_explain_iob">IOB: %1$.2fU</string>
+    <string name="wizard_explain_superbolus">Superbolus: %1$.2fU</string>
+    <string name="wizard_explain_trend">15\' 트렌드: %1$.2fU</string>
+    <string name="wizard_explain_percent">퍼센트: %1$.2fU x %2$d%% ≈ %3$.2fU</string>
     <string name="wizard_constraint_bolus_size">인슐린 제약 위반!\n %1$.2fU을 전달할 수 없습니다</string>
+    <string name="wizard_explain_tt">임시T: %1$s</string>
+    <string name="wizard_explain_tt_to">%1$s 에서 %2$s</string>
     <string name="wizard_pump_not_available">이용가능한 펌프가 없습니다!</string>
     <string name="quick_wizard_not_available">선택한 빠른 마법사를 더 이상 사용할 수 없습니다, 타일을 새로고침 하십시오</string>
     <!--    Preferences-->
@@ -449,6 +460,7 @@
     <string name="data_choices">데이터선택</string>
     <!-- Maintenance bottom sheet descriptions -->
     <!-- Cloud directory dialog (Compose) -->
+    <string name="format_hour_minute">%1$d시 %2$d분</string>
     <!-- datetime layout -->
     <string name="event_time_label">이벤트 시간</string>
     <!-- BluetoothDevicePreference -->

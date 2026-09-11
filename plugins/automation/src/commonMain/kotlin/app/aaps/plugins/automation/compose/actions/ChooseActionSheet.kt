@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.aaps.core.ui.compose.consumeOverscroll
 import app.aaps.plugins.automation.actions.Action
 import app.aaps.plugins.automation.actions.ActionAlarm
+import app.aaps.plugins.automation.actions.ActionAutoisfDisable
+import app.aaps.plugins.automation.actions.ActionAutoisfEnable
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
 import app.aaps.plugins.automation.actions.ActionDisableScene
 import app.aaps.plugins.automation.actions.ActionEnableScene
@@ -39,9 +41,12 @@ import app.aaps.plugins.automation.actions.ActionRunAutotune
 import app.aaps.plugins.automation.actions.ActionRunScene
 import app.aaps.plugins.automation.actions.ActionSMBChange
 import app.aaps.plugins.automation.actions.ActionSendSMS
+import app.aaps.plugins.automation.actions.ActionSetAcceWeight
 import app.aaps.plugins.automation.actions.ActionSettingsExport
 import app.aaps.plugins.automation.actions.ActionSmoothingChange
+import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
+import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionStopProcessing
 import app.aaps.plugins.automation.actions.ActionStopTempTarget
 import app.aaps.plugins.automation.compose.iconColor
@@ -66,7 +71,11 @@ private fun actionCategoryOf(cls: KClass<*>): ActionCategory = when (cls) {
     ActionSMBChange::class,
     ActionSmoothingChange::class,
     ActionStopProcessing::class,
-    ActionRunAutotune::class -> ActionCategory.Loop
+    ActionRunAutotune::class,
+    ActionSetAcceWeight::class,
+    ActionSetIobTH::class,
+    ActionAutoisfEnable::class,
+    ActionAutoisfDisable::class -> ActionCategory.Loop
 
     ActionRunScene::class,
     ActionEnableScene::class,
@@ -78,6 +87,7 @@ private fun actionCategoryOf(cls: KClass<*>): ActionCategory = when (cls) {
     ActionCarePortalEvent::class -> ActionCategory.Alerts
 
     ActionSettingsExport::class -> ActionCategory.System
+    ActionSetAutomationState::class -> ActionCategory.Other
     else -> ActionCategory.Other
 }
 

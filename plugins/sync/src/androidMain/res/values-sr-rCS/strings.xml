@@ -60,4 +60,6 @@
     <string name="sms_iob">IOB:</string>
     <string name="sms_bolus">Bolus:</string>
     <string name="sms_basal">Basal:</string>
+    <string name="quick_wizard_not_available">Izabrani brzi čarobnjak više nije dostupan, molimo osvežite svoju pločicu</string>
+    <string name="quick_wizard_message">Brzi čarobnjak: %1$s\nInsulin: %2$.2fU\nUH: %3$dg</string>
 </resources>

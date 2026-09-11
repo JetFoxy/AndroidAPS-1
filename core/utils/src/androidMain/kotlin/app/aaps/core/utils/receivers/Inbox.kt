@@ -38,7 +38,6 @@ abstract class Inbox<T : Any>(
  * with no drainer is the only way to leak, and that is a wiring bug caught the
  * first time a developer notices a missing-data symptom.
  */
-
 class DataInbox(
     private val context: Context
 ) {

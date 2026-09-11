@@ -1,0 +1,100 @@
+<h2>Платформа: веб-сервис vs Telegram-бот</h2>
+<p class="subtitle">Оба читают Nightscout, но дают разный опыт</p>
+
+<div class="split">
+
+<div class="mockup" style="flex:1">
+  <div class="mockup-header" style="background:#1565c0">🌐 Веб-сервис</div>
+  <div class="mockup-body" style="font-size:12px;line-height:1.7;padding:12px">
+    <div style="background:#0d1117;border-radius:8px;padding:10px;margin-bottom:10px;font-family:monospace;font-size:11px;color:#90caf9">
+      dynisf.tools/analyze?ns=my.ns.url
+    </div>
+
+    <div style="background:#1a2744;border-radius:6px;padding:8px;margin-bottom:8px">
+      <div style="font-size:10px;color:#888;margin-bottom:4px">КРИВАЯ ISF (интерактивная)</div>
+      <div style="height:60px;background:#0d1117;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#1a73e8;font-size:20px">📈</div>
+      <div style="font-size:10px;color:#aaa;margin-top:4px">velocity=42, adj=50% → при BG 9.0: ISF 3.1</div>
+    </div>
+
+    <div style="background:#1a2d1a;border-radius:6px;padding:8px;margin-bottom:8px">
+      <div style="font-size:10px;color:#43a047;font-weight:700">АНАЛИЗ ПОСЛЕДНИХ 7 ДНЕЙ</div>
+      <div style="font-size:11px;color:#a5d6a7;margin-top:4px">
+        Гипо после коррекции: 3 раза<br>
+        Среднее отклонение ISF: +18%<br>
+        TDD стабильность: 82%
+      </div>
+    </div>
+
+    <div style="background:#2d1f0d;border-radius:6px;padding:8px">
+      <div style="font-size:10px;color:#fbc02d;font-weight:700">💡 РЕКОМЕНДАЦИЯ</div>
+      <div style="font-size:11px;color:#fff59d;margin-top:4px">
+        Velocity 42 → попробуй 36–38<br>
+        AdjFactor можно оставить 50%
+      </div>
+    </div>
+
+    <div style="margin-top:10px;display:flex;gap:6px">
+      <div style="flex:1;background:#1a73e8;border-radius:4px;padding:6px;text-align:center;font-size:11px;color:#fff">Обновить</div>
+      <div style="flex:1;background:#333;border-radius:4px;padding:6px;text-align:center;font-size:11px;color:#ccc">Поделиться</div>
+    </div>
+
+    <div style="margin-top:12px;border-top:1px solid #2a2a2a;padding-top:8px">
+      <div style="font-size:10px;color:#666">Плюсы</div>
+      <div style="font-size:11px;color:#aaa">✓ Богатая визуализация<br>✓ Интерактивная кривая<br>✓ Полный анализ на экране</div>
+      <div style="font-size:10px;color:#666;margin-top:6px">Минусы</div>
+      <div style="font-size:11px;color:#aaa">✗ Нужно открывать браузер<br>✗ Нет push-уведомлений<br>✗ Нужен хостинг</div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup" style="flex:1">
+  <div class="mockup-header" style="background:#0d47a1">✈️ Telegram-бот</div>
+  <div class="mockup-body" style="font-size:12px;padding:12px">
+
+    <div style="background:#17212b;border-radius:8px;padding:8px;margin-bottom:10px">
+      <!-- chat messages -->
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <div style="background:#2b5278;border-radius:8px;padding:6px 10px;font-size:11px;color:#fff;max-width:200px">/analyze</div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;justify-content:flex-start">
+        <div style="background:#182533;border-radius:8px;padding:6px 10px;font-size:11px;color:#e0e0e0;max-width:230px">
+          <strong>📊 Анализ за 7 дней</strong><br>
+          <span style="color:#a5d6a7">ISF профиля: 2.5</span><br>
+          Ср. эффективный ISF: <strong>3.1</strong><br>
+          Гипо после коррекции: <span style="color:#ef9a9a">3</span><br><br>
+          <span style="color:#fbc02d">⚠ velocity=42 высокий</span><br>
+          Попробуй <strong>36–38</strong>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <div style="background:#2b5278;border-radius:8px;padding:6px 10px;font-size:11px;color:#fff">/curve</div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;justify-content:flex-start">
+        <div style="background:#182533;border-radius:8px;padding:6px 10px;font-size:11px;color:#e0e0e0;max-width:230px">
+          <div style="background:#0d1117;border-radius:4px;padding:6px;text-align:center;color:#1a73e8;font-size:18px">📈</div>
+          <div style="font-size:10px;color:#888;margin-top:4px">velocity=42: при BG 9→ ISF 3.1</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;justify-content:flex-start">
+        <div style="background:#182533;border-radius:8px;padding:6px 10px;font-size:11px;color:#a5d6a7;max-width:230px">
+          ✓ Ежедневный отчёт включён. Буду присылать каждое утро.
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:4px;border-top:1px solid #2a2a2a;padding-top:8px">
+      <div style="font-size:10px;color:#666">Плюсы</div>
+      <div style="font-size:11px;color:#aaa">✓ Всегда под рукой<br>✓ Push: утренний отчёт<br>✓ Сообщество уже там<br>✓ Просто поделиться</div>
+      <div style="font-size:10px;color:#666;margin-top:6px">Минусы</div>
+      <div style="font-size:11px;color:#aaa">✗ Кривая — только картинка<br>✗ Нет интерактивности<br>✗ Зависимость от Telegram</div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<div style="margin-top:16px;background:#1a2030;border-radius:8px;padding:12px;font-size:13px;color:#b0c4de">
+  <strong style="color:#90caf9">💡 Идея:</strong> Telegram-бот + статичный веб-дашборд по ссылке.<br>
+  Бот отвечает на вопросы и шлёт отчёты. По команде <code>/dashboard</code> — ссылка на страницу с интерактивной кривой.<br>
+  Разработка: бот проще и быстрее. Веб-страница добавляется позже.
+</div>
