@@ -22,6 +22,10 @@ class CmdSettingSetTest {
     private fun le16(b: ByteArray, offset: Int): Int =
         (b[offset].toInt() and 0xff) or ((b[offset + 1].toInt() and 0xff) shl 8)
 
+    private fun le32(b: ByteArray, offset: Int): Long =
+        (b[offset].toLong() and 0xff) or ((b[offset + 1].toLong() and 0xff) shl 8) or
+            ((b[offset + 2].toLong() and 0xff) shl 16) or ((b[offset + 3].toLong() and 0xff) shl 24)
+
     /** `05 05` response captured at 02:06:41 UTC, threshold standing at 20 U. */
     private val capturedGet20U = hex("00000000c0a80000800c1000c306080010034006")
 
@@ -143,6 +147,67 @@ class CmdSettingSetTest {
 
         assertEquals(0, le16(viaThreshold, 0) or (le16(viaThreshold, 2) shl 16))
         assertEquals(0, le16(viaLimits, 0) or (le16(viaLimits, 2) shl 16))
+    }
+
+    /**
+     * 2026-09-11 field finding: `capturedGet20U`'s [4:8] already carries the live 12 h value this
+     * whole feature is about (43200 s), confirmed above in
+     * `every byte outside the threshold field is echoed back untouched`. [CmdSettingSet.withAutoOffTime]
+     * is the write side -- exercised here the same way [withLowInsulinThreshold] is above.
+     */
+    @Test
+    fun `withAutoOffTime encodes hours as seconds at byte 4`() {
+        val updated = CmdSettingSet.withAutoOffTime(capturedGet20U, 8)
+
+        assertEquals(8 * 3600L, le32(updated, 4))
+    }
+
+    @Test
+    fun `withAutoOffTime changes only the auto-off field, preserving the low-insulin threshold byte for byte`() {
+        val updated = CmdSettingSet.withAutoOffTime(capturedGet20U, 8)
+
+        assertEquals(le16(capturedGet20U, 8), le16(updated, 8), "low-insulin threshold must survive an auto-off write untouched")
+        assertArrayEquals(capturedGet20U.copyOfRange(8, 20), updated.copyOfRange(8, 20))
+    }
+
+    @Test
+    fun `withAutoOffTime clamps an out-of-range positive value, never trusting it raw from the preference`() {
+        assertEquals(CmdSettingSet.MAX_AUTO_OFF_HOURS * 3600L, le32(CmdSettingSet.withAutoOffTime(capturedGet20U, 999), 4))
+    }
+
+    /**
+     * `0` is not an out-of-range duration to be clamped up to [CmdSettingSet.MIN_AUTO_OFF_HOURS] --
+     * it is the pump's own wire encoding for "the switch is off" (LumipodBooleanKey.AutoOffEnabled's
+     * kdoc). Any non-positive input must produce a literal 0, the same as an explicit disable.
+     */
+    @Test
+    fun `withAutoOffTime writes a literal zero for zero or negative hours, matching the pump's own disabled encoding`() {
+        assertEquals(0L, le32(CmdSettingSet.withAutoOffTime(capturedGet20U, 0), 4))
+        assertEquals(0L, le32(CmdSettingSet.withAutoOffTime(capturedGet20U, -5), 4))
+    }
+
+    @Test
+    fun `withAutoOffTime does not mutate its input array`() {
+        val original = capturedGet20U.copyOf()
+        CmdSettingSet.withAutoOffTime(capturedGet20U, 8)
+
+        assertArrayEquals(original, capturedGet20U)
+    }
+
+    @Test
+    fun `withAutoOffTime rejects a blob of the wrong size rather than writing past it`() {
+        assertThrows<IllegalArgumentException> {
+            CmdSettingSet.withAutoOffTime(ByteArray(19), 8)
+        }
+    }
+
+    @Test
+    fun `auto-off change survives a simulated profile switch, and vice versa`() {
+        val afterAutoOffChange = CmdSettingSet.withAutoOffTime(capturedGet20U, 8)
+        assertEquals(8 * 3600L, le32(afterAutoOffChange, 4))
+
+        val afterProfileSwitch = CmdSettingSet.withBasalAndBolusLimits(afterAutoOffChange, maxBolus = 8.0, maxBasal = 1.5)
+        assertEquals(8 * 3600L, le32(afterProfileSwitch, 4), "profile switch must not revert the auto-off timer the user just set")
     }
 
     @Test

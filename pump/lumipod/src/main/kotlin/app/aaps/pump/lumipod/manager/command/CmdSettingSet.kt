@@ -80,6 +80,35 @@ class CmdSettingSet(
         const val EXPIRATION_TIME_OFFSET: Int = 0
 
         /**
+         * Byte offset of `AUTO_OFF_TIME` inside the 20-byte settings blob (LE32) -- see
+         * [BASAL_RATE_LIMIT_OFFSET]'s field table. Unlike [EXPIRATION_TIME_OFFSET], this field is
+         * genuinely honoured by the pump: PLAN P.0.1 proved the pump *ignores* writes to
+         * `[12:14]`/`[14:16]` (OCCLUSION_LIMIT/UNIT_AMOUNT always echoed back their old value
+         * regardless of what was written), while `[4:8]` changed and stuck -- confirmed again by the
+         * official app's own settings screen (`PumpSettingFragment.onSingleClick`, `setting_auto_close2`),
+         * which sends exactly `hours * 60 * 60` at config index 1.
+         *
+         * 2026-09-11 field finding: this is the pump's own delivery auto-suspend safety timer
+         * (official strings: `pump_alarm_auto_off` = "Auto Suspend Delivery is activated %s hours,
+         * Delivery stopped!!!"). A live pump was observed carrying `43200` (12 h) here, and its
+         * `ALARM_PUMP_AUTO_OFF`/`WARNING_PUMP_ABOUT_TO_AUTO_OFF` event codes (port 4, type 6) fired
+         * on schedule -- this is almost certainly the "pump goes into an error the official app
+         * never shows and needs a force-unpair to clear" pattern reported from the field, since
+         * nothing in this driver (or, per this same RE, the official app itself) ever resets the
+         * timer -- only rewriting the setting changes it. See [withAutoOffTime].
+         */
+        const val AUTO_OFF_TIME_OFFSET: Int = 4
+
+        /**
+         * Official-app UI bounds for [withAutoOffTime]'s `hours` argument were not recovered from
+         * the decompile (the picker widget's min/max live in a resource this RE pass didn't chase
+         * down) -- these are a conservative placeholder, not a confirmed limit. Tighten or loosen
+         * once the real range is known.
+         */
+        const val MIN_AUTO_OFF_HOURS: Int = 1
+        const val MAX_AUTO_OFF_HOURS: Int = 72
+
+        /**
          * Byte offset of `BASAL_RATE_LIMIT` inside the 20-byte settings blob (LE16).
          *
          * The official app's own `PumpSetting.java` names the eight fields of this blob, in order:
@@ -143,6 +172,32 @@ class CmdSettingSet(
                 zeroExpirationTime(it)
                 it[LOW_ALARM_OFFSET] = steps.toByte()
                 it[LOW_ALARM_OFFSET + 1] = (steps shr 8).toByte()
+            }
+        }
+
+        /**
+         * Read-modify-write of the pump's auto-off delivery-suspend timer: returns a copy of
+         * [settings] with only [AUTO_OFF_TIME_OFFSET]`..+3` replaced by `hours * 3600` as LE32.
+         * Every other byte -- including [LOW_ALARM_OFFSET] and the basal/bolus limits -- is echoed
+         * back untouched, same as [withLowInsulinThreshold] and [withBasalAndBolusLimits].
+         *
+         * `hours <= 0` writes a literal `0` -- **not** clamped up to [MIN_AUTO_OFF_HOURS] -- because
+         * `0` is not an out-of-range duration here, it is the pump's own wire encoding for
+         * "disabled" (see [app.aaps.pump.lumipod.keys.LumipodBooleanKey.AutoOffEnabled]'s kdoc: the official app decodes a GET
+         * reply's value of `0` as its switch being off). A positive [hours] is still coerced into
+         * [MIN_AUTO_OFF_HOURS]`..`[MAX_AUTO_OFF_HOURS] rather than trusted, for the same reason
+         * [withLowInsulinThreshold] clamps its argument: this comes from a persisted preference, and
+         * a stale or hand-edited value must not reach the wire unclamped.
+         */
+        fun withAutoOffTime(settings: ByteArray, hours: Int): ByteArray {
+            require(settings.size == SETTINGS_SIZE) { "Settings payload must be $SETTINGS_SIZE bytes, was ${settings.size}" }
+            val seconds = if (hours <= 0) 0 else hours.coerceIn(MIN_AUTO_OFF_HOURS, MAX_AUTO_OFF_HOURS) * 3600
+            return settings.copyOf().also {
+                zeroExpirationTime(it)
+                it[AUTO_OFF_TIME_OFFSET] = seconds.toByte()
+                it[AUTO_OFF_TIME_OFFSET + 1] = (seconds shr 8).toByte()
+                it[AUTO_OFF_TIME_OFFSET + 2] = (seconds shr 16).toByte()
+                it[AUTO_OFF_TIME_OFFSET + 3] = (seconds shr 24).toByte()
             }
         }
 

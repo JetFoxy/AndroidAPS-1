@@ -47,6 +47,8 @@
     <string name="lumipod_bolus_speed_3">3</string>
     <string name="lumipod_bolus_speed_15">15</string>
     <string name="lumipod_settings_low_insulin_threshold">Low insulin threshold (U)</string>
+    <string name="lumipod_settings_auto_off_enabled">Enable pump auto-off delivery timer</string>
+    <string name="lumipod_settings_auto_off_time">Auto-off delivery timer (hours)</string>
     <string name="lumipod_reservoir_low">Reservoir low: %1$d U left</string>
     <string name="lumipod_reservoir_critical">Reservoir critically low: %1$d U left</string>
     <string name="lumipod_battery_low">Pump battery low: %1$d%%</string>

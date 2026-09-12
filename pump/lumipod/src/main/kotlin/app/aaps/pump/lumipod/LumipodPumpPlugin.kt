@@ -51,6 +51,7 @@ import app.aaps.pump.equil.keys.EquilBooleanPreferenceKey
 import app.aaps.pump.equil.keys.EquilStringKey
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.command.BaseCmd
+import app.aaps.pump.lumipod.keys.LumipodBooleanKey
 import app.aaps.pump.lumipod.keys.LumipodIntKey
 import app.aaps.pump.lumipod.keys.LumipodIntentKey
 import app.aaps.pump.lumipod.keys.LumipodStringKey
@@ -73,7 +74,6 @@ import app.aaps.pump.lumipod.manager.command.CmdLumipodUnPair
 import app.aaps.pump.lumipod.manager.command.CmdRunningModeGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingSet
-import app.aaps.pump.lumipod.manager.command.CmdTempBasalGet
 import app.aaps.pump.lumipod.manager.command.CmdTempBasalSet
 import app.aaps.pump.lumipod.manager.command.CmdTimeSet
 import app.aaps.core.interfaces.utils.DateUtil
@@ -135,7 +135,7 @@ class LumipodPumpPlugin @Inject constructor(
         .description(TextRef.AndroidRes(R.string.lumipod_pump_description)),
     ownPreferences = EquilBooleanKey.entries + EquilBooleanPreferenceKey.entries +
         EquilStringKey.entries + LumipodStringKey.entries +
-        LumipodIntKey.entries + LumipodIntentKey.entries,
+        LumipodIntKey.entries + LumipodIntentKey.entries + LumipodBooleanKey.entries,
     aapsLogger, rh, preferences, commandQueue
 ), Pump {
 
@@ -251,6 +251,15 @@ class LumipodPumpPlugin @Inject constructor(
         preferences.observe(LumipodIntKey.LowInsulinThreshold).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) {
             updateLowInsulinThreshold()
         }
+        // 2026-09-11: fires on either half of the auto-off pair changing -- the switch
+        // (LumipodBooleanKey.AutoOffEnabled) decides 0-vs-nonzero, the hours preference only
+        // supplies the nonzero value. See updateAutoOffTime()'s own comment for why.
+        preferences.observe(LumipodIntKey.AutoOffTimeHours).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) {
+            updateAutoOffTime()
+        }
+        preferences.observe(LumipodBooleanKey.AutoOffEnabled).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) {
+            updateAutoOffTime()
+        }
         preferences.observe(DoubleKey.SafetyMaxBolus).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) { resendPumpSettings() }
         preferences.observe(DoubleKey.ApsMaxBasal).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) { resendPumpSettings() }
     }
@@ -273,6 +282,25 @@ class LumipodPumpPlugin @Inject constructor(
         // offset, the 50 U clamp and the echo-back of every other byte now live in one tested place
         // next to the payload layout that defines them.
         val updated = CmdSettingSet.withLowInsulinThreshold(settings, preferences.get(LumipodIntKey.LowInsulinThreshold))
+        commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
+    }
+
+    // 2026-09-11: exposes the pump's own delivery auto-suspend safety timer (see
+    // LumipodIntKey.AutoOffTimeHours' kdoc) so it can be raised, lowered or otherwise deliberately
+    // set from AAPS instead of only being whatever the official app last configured -- nothing
+    // else ever resets or rewrites it, so it silently keeps whatever value pairing left behind.
+    // Fires on either half of the pair changing: the switch (LumipodBooleanKey.AutoOffEnabled)
+    // decides 0-vs-nonzero, the hours preference only supplies the nonzero value. Reading the
+    // switch here rather than trusting CmdSettingSet.withAutoOffTime's own hours<=0 handling alone
+    // is deliberate -- it is what lets turning the switch off write a real 0 without the user
+    // having to separately drive the hours picker down to some sentinel first.
+    private suspend fun updateAutoOffTime() {
+        val command = CmdSettingGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
+        val result = commandQueue.customCommand(command)
+        if (!result.success) return
+        val settings = command.settings ?: return
+        val hours = if (preferences.get(LumipodBooleanKey.AutoOffEnabled)) preferences.get(LumipodIntKey.AutoOffTimeHours) else 0
+        val updated = CmdSettingSet.withAutoOffTime(settings, hours)
         commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
     }
 
@@ -599,18 +627,35 @@ class LumipodPumpPlugin @Inject constructor(
             return pumpEnactResultProvider().enacted(false).success(false)
                 .comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
         }
-        var result = getTempBasalPump()
+        // 2026-09-11 field finding: getTempBasalPump() used to run before every single TBR set,
+        // spending one whole extra BLE round trip (plus its own EQUIL_BLE_NEXT_CMD pacing) purely
+        // to answer "is there an active TBR to cancel first" -- a question already answered
+        // locally. Every successful cancelTempBasal()/setTempBasal() call below updates
+        // equilManager's cached tempBasal record (see setTempBasal()'s equilManager.setTempBasal()
+        // calls), and AAPS's own closed loop is the only thing that ever changes TBRs on this pump,
+        // so the cache is a reliable stand-in for a live read. With the pump enforcing its own
+        // ~10-14s hard per-connection cap (root-caused via BLE HCI capture: pump-initiated
+        // disconnect, reason 0x13, independent of traffic), that extra round trip was consistently
+        // eating enough of the budget to push the real SET write's acknowledgement past the cap --
+        // observed in the field as a sustained near-100% ambiguous-outcome rate on TBR/bolus sets.
+        // Dropping the read cuts the common case from 3 round trips (get+cancel+set) to 2
+        // (cancel+set), or to 1 (set) when no TBR is locally active at all.
+        val activeTbr = equilManager.getTempBasal()?.let { record ->
+            val start = DateTime(record.startTime)
+            val end = start.plus(record.duration.toLong())
+            val now = DateTime.now()
+            (now.isAfter(start) || now.isEqual(start)) && now.isBefore(end)
+        } ?: false
+        var result = if (activeTbr) cancelTempBasal(true)
+        else pumpEnactResultProvider().success(true).enacted(false)
         if (result.success) {
-            if (result.enacted) result = cancelTempBasal(true)
+            SystemClock.sleep(EquilConst.EQUIL_BLE_NEXT_CMD)
+            result = setTempBasal(absoluteRate, durationInMinutes, false)
             if (result.success) {
-                SystemClock.sleep(EquilConst.EQUIL_BLE_NEXT_CMD)
-                result = setTempBasal(absoluteRate, durationInMinutes, false)
-                if (result.success) {
-                    result.isTempCancel = false
-                    result.duration = durationInMinutes
-                    result.isPercent = false
-                    result.absolute = absoluteRate
-                }
+                result.isTempCancel = false
+                result.duration = durationInMinutes
+                result.isPercent = false
+                result.absolute = absoluteRate
             }
         }
         return result
@@ -655,13 +700,6 @@ class LumipodPumpPlugin @Inject constructor(
     override fun executeCustomCommand(customCommand: CustomCommand): PumpEnactResult? {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod executeCustomCommand $customCommand")
         return if (customCommand is BaseCmd) executeViaOwner(customCommand) else null
-    }
-
-    private fun getTempBasalPump(): PumpEnactResult {
-        val command = CmdTempBasalGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
-        val result = executeViaOwner(command)
-        if (result.success) result.enacted(command.time != 0)
-        return result
     }
 
     private suspend fun setTempBasal(insulin: Double, duration: Int, cancel: Boolean): PumpEnactResult {
@@ -895,6 +933,14 @@ class LumipodPumpPlugin @Inject constructor(
             EquilBooleanPreferenceKey.EquilAlarmInsulin,
             LumipodIntKey.BolusSpeed,
             LumipodIntKey.LowInsulinThreshold,
+            // 2026-09-11: mirrors the official app's own switch (PumpSettingFragment's
+            // settingAutoClose.aSwitch) -- defaults OFF so opening this screen, or upgrading, never
+            // turns on a pump-side safety suspend nobody asked for. LumipodIntKey.AutoOffTimeHours'
+            // dependency on this key hides the hours row when it is off, matching the official
+            // app's own settingAutoClose2 visibility toggle. See LumipodBooleanKey.AutoOffEnabled's
+            // kdoc for why 0-vs-nonzero on the wire *is* this switch, not a separate flag.
+            LumipodBooleanKey.AutoOffEnabled,
+            LumipodIntKey.AutoOffTimeHours,
             // PLAN P.7: an action button, not a stored setting, and must NEVER fire on its own (see
             // clearPumpAlarm() kdoc). A user tap is the only thing that may trigger it.
             LumipodIntentKey.ClearPumpAlarm.withClick { pluginScope.launch { clearPumpAlarm() } }

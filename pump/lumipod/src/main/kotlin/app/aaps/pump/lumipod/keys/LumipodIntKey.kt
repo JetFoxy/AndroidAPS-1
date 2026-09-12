@@ -78,6 +78,29 @@ enum class LumipodIntKey(
         min = 0,
         max = 50,
         title = TextRef.AndroidRes(R.string.lumipod_settings_low_insulin_threshold)
+    ),
+
+    /**
+     * Pump-side delivery auto-suspend safety timer, in hours -- only meaningful while
+     * [app.aaps.pump.lumipod.keys.LumipodBooleanKey.AutoOffEnabled] is on (see its kdoc: on the
+     * wire, `0` *is* "disabled", there is no separate flag). Written into `01 05` at LE32[4] as
+     * `hours * 3600` -- see [app.aaps.pump.lumipod.manager.command.CmdSettingSet.withAutoOffTime]'s
+     * kdoc for the full RE trail (official app: `pump_alarm_auto_off`, `setting_auto_close2`).
+     *
+     * Default **12** mirrors the official app's own fallback (`PumpSettingFragment` resets the
+     * stored value to 12 h whenever the switch is turned on from a stored `0`) -- it is what this
+     * preference's own *hours* picker offers first if the user enables the timer, not a value that
+     * gets written on its own; [LumipodBooleanKey.AutoOffEnabled] defaulting to false is what keeps
+     * every existing install's pump behaviour unchanged until the user opts in. Bounds are an
+     * unconfirmed placeholder (see [app.aaps.pump.lumipod.manager.command.CmdSettingSet.MIN_AUTO_OFF_HOURS]).
+     */
+    AutoOffTimeHours(
+        key = "key_lumipod_auto_off_time_hours",
+        defaultValue = 12,
+        min = 1,
+        max = 72,
+        title = TextRef.AndroidRes(R.string.lumipod_settings_auto_off_time),
+        dependency = LumipodBooleanKey.AutoOffEnabled
     );
 
     companion object {
