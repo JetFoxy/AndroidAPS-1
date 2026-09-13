@@ -1,5 +1,6 @@
 package app.aaps.di.metro
 
+import app.aaps.implementation.androidNotification.AlarmMuteReceiver
 import app.aaps.implementation.receivers.BTReceiver
 import app.aaps.implementation.receivers.ChargingStateReceiver
 import app.aaps.implementation.receivers.NetworkChangeReceiver
@@ -87,4 +88,10 @@ object AppReceiversBindings {
     fun bindTimeDateOrTZChangeReceiver(
         injector: MembersInjector<TimeDateOrTZChangeReceiver>
     ): MembersInjector<*> = injector
+
+    @Provides
+    @FeatureMemberInjectors
+    @IntoMap
+    @ClassKey(AlarmMuteReceiver::class)
+    fun bindAlarmMuteReceiver(injector: MembersInjector<AlarmMuteReceiver>): MembersInjector<*> = injector
 }
