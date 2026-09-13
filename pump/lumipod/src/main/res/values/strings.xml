@@ -6,8 +6,8 @@
     <string name="lumipod_pair_title">Lumipod pairing</string>
     <string name="lumipod_name">Lumipod</string>
     <string name="lumipod_name_short">Lumipod</string>
-    <string name="lumipod_pump_description">Lumipod pump driver (pairing-only build — delivery not yet implemented)</string>
-    <string name="lumipod_delivery_not_implemented">Lumipod driver: delivery not implemented yet (pairing-only build)</string>
+    <string name="lumipod_pump_description">Lumipod pump driver — pairing, bolus, basal/temp basal delivery and alarms are supported; TDD history is not implemented yet</string>
+    <string name="lumipod_tdd_not_implemented">Lumipod driver: TDD history is not implemented yet</string>
     <string name="lumipod_pair_rejected">Pairing rejected — account not recognized by pump</string>
     <string name="lumipod_not_paired">Not paired</string>
     <string name="lumipod_paired_status">Paired: %1$s (%2$s)</string>

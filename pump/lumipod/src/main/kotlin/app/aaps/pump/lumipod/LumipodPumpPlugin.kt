@@ -800,7 +800,7 @@ class LumipodPumpPlugin @Inject constructor(
     private fun notImplemented(method: String): PumpEnactResult {
         aapsLogger.error(LTag.PUMPCOMM, "Lumipod $method: not implemented in phase 5")
         return pumpEnactResultProvider().success(false).enacted(false)
-            .comment(rh.gs(R.string.lumipod_delivery_not_implemented))
+            .comment(rh.gs(R.string.lumipod_tdd_not_implemented))
     }
 
     private fun playAlarm() {
