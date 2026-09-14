@@ -67,7 +67,6 @@ import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.ApsStrings
-import app.aaps.plugins.aps.R
 import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
@@ -358,7 +357,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
         var targetBg = profileFunction.getProfile()?.getTargetMgdl() ?: 100.0
         persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())?.let { tempTarget ->
             isTempTarget = true
-            targetBg = hardLimits.verifyHardLimits(tempTarget.target(), app.aaps.core.ui.R.string.temp_target_value, HardLimits.LIMIT_TEMP_TARGET_BG)
+            targetBg = hardLimits.verifyHardLimits(tempTarget.target(), CoreUiStrings.temp_target_value, HardLimits.LIMIT_TEMP_TARGET_BG)
         }
         if (isTempTarget) {
             if ((preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens) && targetBg > normalTarget)
@@ -432,7 +431,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
                 IntKey.ApsDynIsfAdjustmentFactor.max.toDouble()
             ) && hardLimits.checkHardLimits(
                 preferences.get(IntKey.ApsDynIsfVelocity).toDouble(),
-                R.string.dyn_isf_velocity_title,
+                ApsStrings.dyn_isf_velocity_title,
                 IntKey.ApsDynIsfVelocity.min.toDouble(),
                 IntKey.ApsDynIsfVelocity.max.toDouble()
             )
@@ -843,7 +842,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "smb_delivery_settings",
-                titleResId = R.string.smb_delivery_settings_title,
+                title = ApsStrings.smb_delivery_settings_title,
                 items = listOf(
                     DoubleKey.ApsAutoIsfSmbDeliveryRatio,
                     DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
@@ -853,7 +852,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "dynamic_cr_settings",
-                titleResId = R.string.dynamic_cr_formula_title,
+                title = ApsStrings.dynamic_cr_formula_title,
                 items = listOf(
                     BooleanKey.ApsUseDynamicCarbRatio,
                     BooleanKey.ApsAutoCr,
@@ -864,7 +863,7 @@ open class OpenAPSSMBPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "activity_monitor",
-                titleResId = R.string.pref_title_aps_activity_detection,
+                title = ApsStrings.pref_title_aps_activity_detection,
                 items = listOf(
                     BooleanKey.ApsActivityDetection,
                     BooleanKey.ApsAutoIsfUseActivityClassifier,

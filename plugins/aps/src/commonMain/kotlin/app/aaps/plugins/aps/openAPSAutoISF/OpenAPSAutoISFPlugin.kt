@@ -69,7 +69,6 @@ import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.ApsStrings
-import app.aaps.plugins.aps.R
 import app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector
 import app.aaps.plugins.aps.openAPSSMB.ActivityClass
 import app.aaps.plugins.aps.openAPSSMB.ActivityClassifier
@@ -1300,7 +1299,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "activity_monitor",
-                titleResId = R.string.pref_title_aps_activity_detection,
+                title = ApsStrings.pref_title_aps_activity_detection,
                 items = listOf(
                     BooleanKey.ActivityMonitorDetection,
                     DoubleKey.ActivityScaleFactor,
@@ -1316,7 +1315,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "Libre_special_settings",
-                titleResId = R.string.fslCal_Offset_title,
+                title = ApsStrings.fslCal_Offset_title,
                 items = listOf(
                     BooleanKey.FslCalibrationTrigger,
                     BooleanKey.FslCalibrationEnd,
@@ -1328,7 +1327,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
             ),
             PreferenceSubScreenDef(
                 key = "dynamic_cr_settings",
-                titleResId = R.string.dynamic_cr_formula_title,
+                title = ApsStrings.dynamic_cr_formula_title,
                 items = listOf(
                     BooleanKey.ApsUseDynamicCarbRatio,
                     BooleanKey.ApsAutoCr,
