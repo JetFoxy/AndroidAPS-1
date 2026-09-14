@@ -25,7 +25,7 @@ class TriggerCyclePhaseTest : TriggerTestBase() {
     @Test
     fun shouldRun_usesPeriodCalendarCurrentPhaseLabel() = runTest {
         whenever(periodCalendar.getCurrentPhaseLabel()).thenReturn("OV")
-        val trigger = TriggerCyclePhase(injector)
+        val trigger = TriggerCyclePhase(triggerDeps)
         trigger.phaseLabel.value = "OV"
 
         assertThat(trigger.shouldRun()).isTrue()
@@ -34,7 +34,7 @@ class TriggerCyclePhaseTest : TriggerTestBase() {
     @Test
     fun shouldRun_firesOnceThenSuppressesWhileInSamePhase() = runTest {
         whenever(periodCalendar.getCurrentPhaseLabel()).thenReturn("OV")
-        val trigger = TriggerCyclePhase(injector)
+        val trigger = TriggerCyclePhase(triggerDeps)
         trigger.phaseLabel.value = "OV"
 
         // Edge-triggered: fires once on entering the phase, then stays quiet so it
@@ -46,7 +46,7 @@ class TriggerCyclePhaseTest : TriggerTestBase() {
 
     @Test
     fun shouldRun_reArmsAfterLeavingAndReenteringPhase() = runTest {
-        val trigger = TriggerCyclePhase(injector)
+        val trigger = TriggerCyclePhase(triggerDeps)
         trigger.phaseLabel.value = "OV"
 
         whenever(periodCalendar.getCurrentPhaseLabel()).thenReturn("OV")
@@ -64,6 +64,6 @@ class TriggerCyclePhaseTest : TriggerTestBase() {
     fun phaseLabels_readConfiguredLabelsFromPeriodCalendar() {
         whenever(periodCalendar.getPhaseLabels()).thenReturn(listOf("ME", "OV"))
 
-        assertThat(TriggerCyclePhase(injector).phaseLabels).containsExactly("ME", "OV").inOrder()
+        assertThat(TriggerCyclePhase(triggerDeps).phaseLabels).containsExactly("ME", "OV").inOrder()
     }
 }

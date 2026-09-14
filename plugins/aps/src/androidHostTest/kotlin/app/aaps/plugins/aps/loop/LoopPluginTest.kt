@@ -87,6 +87,7 @@ class LoopPluginTest : TestBaseWithProfile() {
             processedDeviceStatusData, pumpStatusProvider, decimalFormatter, ch, loopNotifier, testScope
         )
         whenever(activePlugin.activePump).thenReturn(virtualPumpPlugin)
+        whenever(runningConfiguration.configuration()).thenReturn(JsonObject(emptyMap()))
     }
 
     @Test

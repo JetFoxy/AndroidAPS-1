@@ -2,7 +2,7 @@ package app.aaps.plugins.automation.actions
 
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.interfaces.DoublePreferenceKey
-import app.aaps.plugins.automation.R
+import app.aaps.plugins.automation.AutomationStrings
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
@@ -20,15 +20,15 @@ class ActionSetAcceWeightTest : ActionsTestBase() {
     private lateinit var sut: ActionSetAcceWeight
 
     @BeforeEach fun setUp() {
-        doReturn("Set bgAccel_ISF_weight to 0.50").whenever(rh).gs(eq(R.string.automate_set_acce_weight), eq(0.5))
-        whenever(rh.gs(R.string.weight_new)).thenReturn("new value")
-        whenever(rh.gs(R.string.weight_old)).thenReturn("as before")
+        doReturn("Set bgAccel_ISF_weight to 0.50").whenever(rh).gs(eq(AutomationStrings.automate_set_acce_weight), eq(0.5))
+        whenever(rh.gs(AutomationStrings.weight_new)).thenReturn("new value")
+        whenever(rh.gs(AutomationStrings.weight_old)).thenReturn("as before")
 
-        sut = ActionSetAcceWeight(injector)
+        sut = ActionSetAcceWeight(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {
-        assertThat(sut.friendlyName()).isEqualTo(R.string.autoisf_acce_weight)
+        assertThat(sut.friendlyName()).isEqualTo(AutomationStrings.autoisf_acce_weight)
     }
 
     @Test fun shortDescriptionTest() = runTest {

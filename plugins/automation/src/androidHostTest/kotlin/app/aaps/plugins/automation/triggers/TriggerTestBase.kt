@@ -27,6 +27,7 @@ open class TriggerTestBase : TestBaseWithProfile() {
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var pumpPluginWithConcentration: PumpWithConcentration
     @Mock lateinit var automationStateInterface: AutomationStateInterface
+    @Mock lateinit var btConnectionSource: BtConnectionSource
     val pumpDescription = PumpDescription()
 
     @BeforeEach

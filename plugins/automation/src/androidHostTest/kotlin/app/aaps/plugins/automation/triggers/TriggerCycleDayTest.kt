@@ -25,7 +25,7 @@ class TriggerCycleDayTest : TriggerTestBase() {
     @Test
     fun shouldRun_usesPeriodCalendarCurrentDay() = runTest {
         whenever(periodCalendar.getCurrentCycleDay()).thenReturn(7)
-        val trigger = TriggerCycleDay(injector)
+        val trigger = TriggerCycleDay(triggerDeps)
         trigger.day.value = 7
 
         assertThat(trigger.shouldRun()).isTrue()
@@ -34,7 +34,7 @@ class TriggerCycleDayTest : TriggerTestBase() {
     @Test
     fun shouldRun_falseWhenCycleNotStarted() = runTest {
         whenever(periodCalendar.getCurrentCycleDay()).thenReturn(0)
-        val trigger = TriggerCycleDay(injector)
+        val trigger = TriggerCycleDay(triggerDeps)
         trigger.day.value = 1
 
         assertThat(trigger.shouldRun()).isFalse()
@@ -43,7 +43,7 @@ class TriggerCycleDayTest : TriggerTestBase() {
     @Test
     fun shouldRun_firesOnceThenSuppressesWhileSameDay() = runTest {
         whenever(periodCalendar.getCurrentCycleDay()).thenReturn(7)
-        val trigger = TriggerCycleDay(injector)
+        val trigger = TriggerCycleDay(triggerDeps)
         trigger.day.value = 7
 
         // Edge-triggered: one shot per cycle day, so a profile switch is not
@@ -55,7 +55,7 @@ class TriggerCycleDayTest : TriggerTestBase() {
 
     @Test
     fun shouldRun_reArmsAfterDayChangesAndReturns() = runTest {
-        val trigger = TriggerCycleDay(injector)
+        val trigger = TriggerCycleDay(triggerDeps)
         trigger.day.value = 7
 
         whenever(periodCalendar.getCurrentCycleDay()).thenReturn(7)

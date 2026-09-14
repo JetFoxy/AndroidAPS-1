@@ -2,7 +2,7 @@ package app.aaps.plugins.automation.actions
 
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.BooleanPreferenceKey
-import app.aaps.plugins.automation.R
+import app.aaps.plugins.automation.AutomationStrings
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
@@ -18,15 +18,15 @@ class ActionAutoisfDisableTest : ActionsTestBase() {
     private lateinit var sut: ActionAutoisfDisable
 
     @BeforeEach fun setUp() {
-        whenever(rh.gs(R.string.disableautoisf)).thenReturn("Disable glucose ISF weights(autoISF)")
-        whenever(rh.gs(R.string.autoisf_disabled)).thenReturn("AutoISF has been disabled")
-        whenever(rh.gs(R.string.autoisf_alreadydisabled)).thenReturn("AutoISF already disabled")
+        whenever(rh.gs(AutomationStrings.disableautoisf)).thenReturn("Disable glucose ISF weights(autoISF)")
+        whenever(rh.gs(AutomationStrings.autoisf_disabled)).thenReturn("AutoISF has been disabled")
+        whenever(rh.gs(AutomationStrings.autoisf_alreadydisabled)).thenReturn("AutoISF already disabled")
 
-        sut = ActionAutoisfDisable(injector)
+        sut = ActionAutoisfDisable(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {
-        assertThat(sut.friendlyName()).isEqualTo(R.string.disableautoisf)
+        assertThat(sut.friendlyName()).isEqualTo(AutomationStrings.disableautoisf)
     }
 
     @Test fun shortDescriptionTest() = runTest {

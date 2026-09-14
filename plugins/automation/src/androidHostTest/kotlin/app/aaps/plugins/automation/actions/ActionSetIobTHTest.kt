@@ -2,7 +2,7 @@ package app.aaps.plugins.automation.actions
 
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.IntPreferenceKey
-import app.aaps.plugins.automation.R
+import app.aaps.plugins.automation.AutomationStrings
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
@@ -20,15 +20,15 @@ class ActionSetIobTHTest : ActionsTestBase() {
     private lateinit var sut: ActionSetIobTH
 
     @BeforeEach fun setUp() {
-        doReturn("Set iobTH to 80%").whenever(rh).gs(eq(R.string.automate_set_iobTH_percent), eq(80))
-        whenever(rh.gs(R.string.weight_new)).thenReturn("new value")
-        whenever(rh.gs(R.string.weight_old)).thenReturn("as before")
+        doReturn("Set iobTH to 80%").whenever(rh).gs(eq(AutomationStrings.automate_set_iobTH_percent), eq(80))
+        whenever(rh.gs(AutomationStrings.weight_new)).thenReturn("new value")
+        whenever(rh.gs(AutomationStrings.weight_old)).thenReturn("as before")
 
-        sut = ActionSetIobTH(injector)
+        sut = ActionSetIobTH(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {
-        assertThat(sut.friendlyName()).isEqualTo(R.string.autoisf_iobTH_percent)
+        assertThat(sut.friendlyName()).isEqualTo(AutomationStrings.autoisf_iobTH_percent)
     }
 
     @Test fun shortDescriptionTest() = runTest {

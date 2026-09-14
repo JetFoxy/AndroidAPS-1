@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.quickWizard.viewmodels
 
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.profile.ProfileFunction
@@ -63,6 +64,7 @@ internal class QuickWizardManagementViewModelTest {
         // Synchronous init wiring that must return non-null flows/streams to avoid construction NPEs.
         whenever(quickWizard.changes).thenReturn(MutableStateFlow(0))
         whenever(rxBus.toFlow(EventQuickWizardChange::class)).thenReturn(emptyFlow())
+        whenever(profileFunction.getUnits()).thenReturn(GlucoseUnit.MGDL)
         sut = QuickWizardManagementViewModel(
             quickWizard, rxBus, constraintChecker, preferences, profileFunction, profileUtil, rh, dateUtil, aapsLogger
         )
@@ -251,7 +253,6 @@ internal class QuickWizardManagementViewModelTest {
 
     @Test
     fun `a replacement of the entry list aborts the commit`() = runTest {
-        whenever(rh.gs(any<Int>())).thenReturn("message")
         // The screens name their strings now, so the TextRef overload is the one they call.
         whenever(rh.gs(any<TextRef>())).thenReturn("message")
         givenEntries("a", "b", "c")
