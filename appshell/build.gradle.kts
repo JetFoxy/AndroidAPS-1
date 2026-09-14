@@ -31,6 +31,11 @@ plugins {
  * The navigation dependency is already the JetBrains republish, so nothing is waiting on that.
  * `:plugins:sync` is multiplatform now too - an older note here said otherwise.
  */
+
+// Fork-only plugin modules that are plain Android libraries (no iOS/desktop variant). See the
+// filter in commonMain below.
+val androidOnlyPlugins = setOf(":plugins:automation-state", ":plugins:period-calendar")
+
 kotlin {
     android {
         namespace = "app.aaps.appshell"
@@ -71,8 +76,13 @@ kotlin {
                 // Feature plugins self-register into the plugin map. This list moved here from `:app`
                 // with the navigation graph that routes to them; `api` so `:app` still builds its
                 // graph against them. Adding or removing a plugin stays an edit in settings.gradle.
+                //
+                // Fork-only, Android-only plugin modules are skipped: this module also builds for
+                // iOS and desktop, and an Android library has no variant for those targets. They are
+                // wired into :app directly instead, which is the only platform that needs them.
                 rootProject.subprojects
                     .filter { it.path.startsWith(":plugins:") && it.buildFile.exists() }
+                    .filterNot { it.path in androidOnlyPlugins }
                     .forEach { api(project(it.path)) }
 
                 api(libs.cmp.runtime)
