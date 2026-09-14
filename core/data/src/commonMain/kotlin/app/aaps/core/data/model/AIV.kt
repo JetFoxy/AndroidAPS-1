@@ -1,6 +1,6 @@
 package app.aaps.core.data.model
 
-import java.util.TimeZone
+import app.aaps.core.data.time.systemUtcOffsetAt
 
 /** AutoISF algorithm component values calculated every 5 minutes. */
 data class AIV(
@@ -21,7 +21,7 @@ data class AIV(
     var finalIsf: Double,
     /** Effective IOB threshold. */
     var iobThEffective: Double,
-    var utcOffset: Long = TimeZone.getDefault().getOffset(timestamp).toLong(),
+    var utcOffset: Long = systemUtcOffsetAt(timestamp),
     var version: Int = 0,
     var dateCreated: Long = -1,
     var isValid: Boolean = true,

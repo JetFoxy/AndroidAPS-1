@@ -1,5 +1,7 @@
 package app.aaps.plugins.aps.openAPSSMB
 
+import kotlin.concurrent.Volatile
+
 object ActivityClassifier {
 
     // Values match DetectedActivity constants from com.google.android.gms.location

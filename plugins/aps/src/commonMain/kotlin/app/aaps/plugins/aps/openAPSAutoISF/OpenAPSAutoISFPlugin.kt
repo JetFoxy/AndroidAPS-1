@@ -727,7 +727,7 @@ open class OpenAPSAutoISFPlugin @Inject constructor(
 
     suspend fun activityMonitor(isTempTarget: Boolean, bg: Double, target_bg: Double, now: Int): Double {
         if (preferences.get(BooleanKey.ActivityMonitorShowStepsFromSmartphone)) {
-            val nowMillis = System.currentTimeMillis()
+            val nowMillis = dateUtil.now()
             val stepsCount = SC(
                 duration = 0,
                 timestamp = nowMillis,

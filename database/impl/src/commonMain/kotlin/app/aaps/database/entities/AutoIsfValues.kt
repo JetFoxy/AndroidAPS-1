@@ -7,7 +7,6 @@ import androidx.room.PrimaryKey
 import app.aaps.database.entities.embedments.InterfaceIDs
 import app.aaps.database.entities.interfaces.DBEntryWithTime
 import app.aaps.database.entities.interfaces.TraceableDBEntry
-import java.util.TimeZone
 
 /** AutoISF algorithm component values calculated every 5 minutes. */
 @Entity(
@@ -33,7 +32,7 @@ data class AutoIsfValues(
     var finalIsf: Double,
     /** Effective IOB threshold. */
     var iobThEffective: Double,
-    override var utcOffset: Long = TimeZone.getDefault().getOffset(timestamp).toLong(),
+    override var utcOffset: Long = defaultUtcOffset(timestamp),
     override var version: Int = 0,
     override var dateCreated: Long = -1,
     override var isValid: Boolean = true,

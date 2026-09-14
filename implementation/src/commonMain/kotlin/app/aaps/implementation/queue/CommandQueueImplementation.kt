@@ -401,10 +401,10 @@ class CommandQueueImplementation @Inject constructor(
         }
     }
 
-    // Every other queue accessor (add/pickup/clear/removeAll) reads/writes under synchronized(queue);
-    // an unguarded read here can observe a stale pre-add size on another thread and make QueueWorker
+    // Every other queue accessor (add/pickup/clear/removeAll) reads/writes under queueLock; an
+    // unguarded read here can observe a stale pre-add size on another thread and make QueueWorker
     // treat a just-queued command as absent, stranding it with no future trigger to pick it up.
-    override fun size(): Int = synchronized(queue) { queue.size }
+    override fun size(): Int = queueLock.withLock { queue.size }
 
     override fun performing(): Command? = performing
 
