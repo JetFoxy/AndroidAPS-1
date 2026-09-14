@@ -42,6 +42,7 @@ import app.aaps.wear.interaction.actions.RunningModeTimedActivity
 import app.aaps.wear.interaction.actions.TempTargetActivity
 import app.aaps.wear.interaction.actions.TreatmentActivity
 import app.aaps.wear.interaction.actions.WizardActivity
+import app.aaps.wear.interaction.actions.WizardResultActivity
 import app.aaps.wear.interaction.activities.BgGraphActivity
 import app.aaps.wear.interaction.activities.LoopStatusActivity
 import app.aaps.wear.interaction.menus.FillMenuActivity
@@ -466,4 +467,10 @@ object WearMemberInjectors {
     @IntoMap
     @ClassKey(WizardActivity::class)
     fun bindWizardActivity(injector: MembersInjector<WizardActivity>): MembersInjector<*> = injector
+
+    @Provides
+    @FeatureMemberInjectors
+    @IntoMap
+    @ClassKey(WizardResultActivity::class)
+    fun bindWizardResultActivity(injector: MembersInjector<WizardResultActivity>): MembersInjector<*> = injector
 }

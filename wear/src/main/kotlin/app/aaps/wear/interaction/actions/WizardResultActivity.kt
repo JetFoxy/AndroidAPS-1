@@ -53,9 +53,9 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventWearToMobile
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.wear.R
-import dagger.android.support.DaggerAppCompatActivity
+import app.aaps.wear.di.WearMetroActivity
+import dev.zacsweers.metro.Inject
 import java.text.DecimalFormat
-import javax.inject.Inject
 
 data class WizardCalculationRow(
     val label: String,
@@ -71,7 +71,7 @@ private val Divider         = Color(0xFF37474F)
 private val SummaryCardBg   = Color(0xFF0D47A1)
 private val CalcCardBg      = Color(0xFF263238)
 
-class WizardResultActivity : DaggerAppCompatActivity() {
+class WizardResultActivity : WearMetroActivity() {
 
     @Inject lateinit var rxBus: RxBus
 
