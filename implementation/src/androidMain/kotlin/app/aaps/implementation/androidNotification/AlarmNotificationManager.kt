@@ -76,6 +76,9 @@ class AlarmNotificationManager @Inject constructor(
         /** Request code for the notification Mute action PendingIntent. */
         private const val MUTE_REQUEST_CODE = 4714
 
+        /** Request code for the "Mute 5 min" (snooze) action PendingIntent. */
+        private const val MUTE_5MIN_REQUEST_CODE = 4715
+
         /**
          * Delay before the screen-wake / activity-launch alarms fire. Small buffer so both
          * setAlarmClock alarms register before firing; a ~1.5s wait to light the screen is
@@ -270,11 +273,23 @@ class AlarmNotificationManager @Inject constructor(
         // is audible from the notification regardless of whether the FSI activity ever launches.
         val channelId = channelIdForSound(sound ?: AlarmSound.ERROR, overrideDnd)
 
-        // Mute action so the user can silence the looping alarm straight from the lock-screen
-        // notification when ErrorActivity isn't in the foreground (see AlarmMuteReceiver).
+        // Mute / Mute 5 min actions so the user can silence the looping alarm straight from the
+        // lock-screen notification when ErrorActivity isn't in the foreground (see AlarmMuteReceiver).
+        // "Mute 5 min" carries the alarm's own text and sound so the receiver can re-post it when the
+        // snooze expires.
         val mutePendingIntent = PendingIntent.getBroadcast(
             context, MUTE_REQUEST_CODE,
             Intent(context, AlarmMuteReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val mute5MinPendingIntent = PendingIntent.getBroadcast(
+            context, MUTE_5MIN_REQUEST_CODE,
+            Intent(context, AlarmMuteReceiver::class.java).apply {
+                putExtra(AlarmMuteReceiver.EXTRA_SNOOZE_MINUTES, AlarmMuteReceiver.SNOOZE_MINUTES)
+                putExtra(AlarmMuteReceiver.EXTRA_STATUS, status)
+                putExtra(AlarmMuteReceiver.EXTRA_TITLE, title)
+                putExtra(AlarmMuteReceiver.EXTRA_SOUND, sound?.name)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -289,6 +304,7 @@ class AlarmNotificationManager @Inject constructor(
             .setAutoCancel(false)
             .setContentIntent(pendingIntent)
             .addAction(0, rh.gs(app.aaps.core.ui.R.string.mute), mutePendingIntent)
+            .addAction(0, rh.gs(app.aaps.core.ui.R.string.mute5min), mute5MinPendingIntent)
             .build()
 
         try {
