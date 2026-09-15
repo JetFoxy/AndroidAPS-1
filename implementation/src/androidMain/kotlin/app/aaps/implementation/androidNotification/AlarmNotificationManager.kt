@@ -413,11 +413,20 @@ class AlarmNotificationManager @Inject constructor(
     }
 
     /**
-     * Cancel all active AAPS alarm notifications (full-screen + every tracked sound alarm).
+     * Cancel all active AAPS alarm notifications (full-screen + every tracked sound alarm), and stop
+     * the looping full-screen audio.
+     *
+     * The audio is not part of the system tray: cancelling the notification leaves
+     * [AlarmSoundPlayer.OWNER_FULLSCREEN] playing, and this is the path a "Mute" from the lock-screen
+     * notification reaches (nothing else runs in that case - ErrorActivity is not in the foreground).
+     * The pre-Metro `NotificationManagerImpl.muteAllAlarms` stopped this owner explicitly; the port
+     * to `CommonNotificationManager` kept only the notification cancel, so the alarm kept sounding.
+     *
      * Used by the global stop paths: user-acknowledge from ErrorActivity, app onTerminate,
      * Wear "mute all" gesture.
      */
     fun cancelAlarm() {
+        alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_FULLSCREEN)
         mgr.cancel(NOTIFICATION_ID_FULL_SCREEN)
         synchronized(activeSoundKeys) {
             activeSoundKeys.forEach { mgr.cancel(SOUND_ID_OFFSET + it) }
