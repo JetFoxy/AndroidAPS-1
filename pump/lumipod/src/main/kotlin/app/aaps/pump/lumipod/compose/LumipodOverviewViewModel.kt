@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,12 +19,15 @@ import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.core.ui.compose.pump.PumpInfoRow
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
 import app.aaps.core.ui.compose.pump.tickerFlow
+import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.LumipodPumpPlugin
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -31,6 +35,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.aaps.core.ui.R as CoreUiR
 import app.aaps.core.interfaces.R as CoreInterfacesR
+
+/** Restores the two buttons the pre-Compose LumipodFragment had: pairing has no fill/prime step
+ *  chained onto it, so both need their own entry point once a screen is reachable again. */
+sealed class LumipodOverviewEvent {
+    data object StartPair : LumipodOverviewEvent()
+    data object StartFill : LumipodOverviewEvent()
+}
 
 // Registers itself: @ViewModelKey infers the key from the class. No graph entry, and deliberately
 // unscoped so each screen gets its own.
@@ -43,11 +54,17 @@ class LumipodOverviewViewModel(
     private val dateUtil: DateUtil,
     private val ch: ConcentrationHelper,
     private val plugin: LumipodPumpPlugin,
+    private val equilManager: EquilManager,
     private val commandQueue: CommandQueue,
     rxBus: RxBus
 ) : ViewModel() {
 
     private val communicationStatus = PumpCommunicationStatus(rxBus, commandQueue, rh, viewModelScope)
+
+    private val _events = MutableSharedFlow<LumipodOverviewEvent>(extraBufferCapacity = 1)
+    val events: SharedFlow<LumipodOverviewEvent> = _events
+
+    private fun isPaired(): Boolean = !equilManager.equilState?.address.isNullOrEmpty()
 
     val uiState: StateFlow<PumpOverviewUiState> = combine(
         plugin.batteryLevel,
@@ -66,6 +83,14 @@ class LumipodOverviewViewModel(
     fun onConnectToggleClick() {
         if (plugin.isConnected() || plugin.isConnecting()) plugin.disconnect("LumipodOverviewViewModel-manualToggle")
         else plugin.connect("LumipodOverviewViewModel-manualToggle")
+    }
+
+    fun onPairClick() {
+        _events.tryEmit(LumipodOverviewEvent.StartPair)
+    }
+
+    fun onFillClick() {
+        _events.tryEmit(LumipodOverviewEvent.StartFill)
     }
 
     private fun buildUiState(): PumpOverviewUiState {
@@ -101,14 +126,36 @@ class LumipodOverviewViewModel(
             }
         }
 
-        val managementActions = listOf(
-            PumpAction(
-                label = if (plugin.isConnected() || plugin.isConnecting()) "Disconnect" else "Connect",
-                icon = if (plugin.isConnected() || plugin.isConnecting()) Icons.Filled.BluetoothDisabled else Icons.Filled.Bluetooth,
-                category = ActionCategory.MANAGEMENT,
-                onClick = { onConnectToggleClick() }
-            )
-        )
+        val paired = isPaired()
+        val managementActions = buildList {
+            if (paired) {
+                add(
+                    PumpAction(
+                        label = if (plugin.isConnected() || plugin.isConnecting()) "Disconnect" else "Connect",
+                        icon = if (plugin.isConnected() || plugin.isConnecting()) Icons.Filled.BluetoothDisabled else Icons.Filled.Bluetooth,
+                        category = ActionCategory.MANAGEMENT,
+                        onClick = { onConnectToggleClick() }
+                    )
+                )
+                add(
+                    PumpAction(
+                        label = "Fill / Prime",
+                        icon = Icons.Filled.SwapHoriz,
+                        category = ActionCategory.MANAGEMENT,
+                        onClick = { onFillClick() }
+                    )
+                )
+            } else {
+                add(
+                    PumpAction(
+                        label = "Pair",
+                        icon = Icons.Filled.Bluetooth,
+                        category = ActionCategory.MANAGEMENT,
+                        onClick = { onPairClick() }
+                    )
+                )
+            }
+        }
 
         return PumpOverviewUiState(
             statusBanner = communicationStatus.statusBanner(),
