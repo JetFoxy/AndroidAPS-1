@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="xindana_plugin_name">Xindana</string>
+	<string name="xindana_plugin_shortname">Xindana</string>
+	<string name="xindana_plugin_description">Поддержка помпы Apex китайской версии</string>
+</resources>

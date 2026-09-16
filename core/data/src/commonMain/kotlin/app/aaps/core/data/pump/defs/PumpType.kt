@@ -494,10 +494,10 @@ enum class PumpType(
         source = Source.ApexTruCareIII,
         useHardwareLink = true,
     ),
-    APEX_CN(
-        description = "APEX (CN)",
+    XINDANA(
+        description = "Xindana",
         manufacturer = ManufacturerType.Apex,
-        model = "APEX CN",
+        model = "Xindana",
         extendedBolusSettings = DoseSettings(0.01, 15, 24 * 60, 0.01),
         tbrSettings = DoseSettings(0.01, 15, 24 * 60, 0.0),
         pumpTempBasalType = PumpTempBasalType.Absolute,
@@ -507,7 +507,7 @@ enum class PumpType(
         baseBasalSpecialSteps = DoseStepSize.Apex,
         specialBolusSize = DoseStepSize.Apex,
         pumpCapability = PumpCapability.ApexCapabilities,
-        source = Source.ApexCN,
+        source = Source.Xindana,
         useHardwareLink = true,
     ),
 
@@ -564,7 +564,7 @@ enum class PumpType(
         Unknown,
         EQuil,
         ApexTruCareIII,
-        ApexCN,
+        Xindana,
         MedLinkMedtronic
     }
 
