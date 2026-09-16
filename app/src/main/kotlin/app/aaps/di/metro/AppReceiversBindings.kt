@@ -98,10 +98,4 @@ object AppReceiversBindings {
     fun bindTimeDateOrTZChangeReceiver(
         injector: MembersInjector<TimeDateOrTZChangeReceiver>
     ): MembersInjector<*> = injector
-
-    @Provides
-    @FeatureMemberInjectors
-    @IntoMap
-    @ClassKey(AlarmMuteReceiver::class)
-    fun bindAlarmMuteReceiver(injector: MembersInjector<AlarmMuteReceiver>): MembersInjector<*> = injector
 }
