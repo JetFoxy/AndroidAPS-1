@@ -273,16 +273,34 @@ class LumipodPumpPlugin @Inject constructor(
     private suspend fun updateLowInsulinThreshold() {
         val command = CmdSettingGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
         val result = commandQueue.customCommand(command)
-        if (!result.success) return
-        val settings = command.settings ?: return
+        // 2026-09-16 field report: changing this preference produced the local AAPS warning but the
+        // pump's own alarm never followed, and nothing here could say why -- a failed GET/SET round
+        // trip returned silently, indistinguishable from a successful one except by testing on
+        // hardware. Both halves now log loudly on failure so the next report has a cause instead of
+        // a guess.
+        if (!result.success) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateLowInsulinThreshold: settings read failed, threshold not written to pump (${result.comment})")
+            return
+        }
+        val settings = command.settings
+        if (settings == null) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateLowInsulinThreshold: settings read succeeded but returned no payload, threshold not written to pump")
+            return
+        }
         // PLAN P.1: the threshold lives at byte 8, not byte 4. This used to write settings[4]/[5],
         // which is the low half of `autoCloseTime` (43200 = 12 h) -- so the preference never
         // reached the pump at all (no AAPS-side attempt could ever provoke the low-reservoir alarm)
         // and every change clobbered a confirmed-writable timer with `units * RATE_SCALE`. The
         // offset, the 50 U clamp and the echo-back of every other byte now live in one tested place
         // next to the payload layout that defines them.
-        val updated = CmdSettingSet.withLowInsulinThreshold(settings, preferences.get(LumipodIntKey.LowInsulinThreshold))
-        commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
+        val threshold = preferences.get(LumipodIntKey.LowInsulinThreshold)
+        val updated = CmdSettingSet.withLowInsulinThreshold(settings, threshold)
+        val setResult = commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
+        if (!setResult.success) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateLowInsulinThreshold: write to pump failed, threshold=$threshold (${setResult.comment})")
+        } else {
+            aapsLogger.debug(LTag.PUMPCOMM, "Lumipod updateLowInsulinThreshold: pump threshold set to $threshold U")
+        }
     }
 
     // 2026-09-11: exposes the pump's own delivery auto-suspend safety timer (see
@@ -297,11 +315,25 @@ class LumipodPumpPlugin @Inject constructor(
     private suspend fun updateAutoOffTime() {
         val command = CmdSettingGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
         val result = commandQueue.customCommand(command)
-        if (!result.success) return
-        val settings = command.settings ?: return
+        // 2026-09-16: same silent-failure gap as updateLowInsulinThreshold() -- see that function's
+        // comment for why this now logs instead of returning quietly.
+        if (!result.success) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateAutoOffTime: settings read failed, auto-off not written to pump (${result.comment})")
+            return
+        }
+        val settings = command.settings
+        if (settings == null) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateAutoOffTime: settings read succeeded but returned no payload, auto-off not written to pump")
+            return
+        }
         val hours = if (preferences.get(LumipodBooleanKey.AutoOffEnabled)) preferences.get(LumipodIntKey.AutoOffTimeHours) else 0
         val updated = CmdSettingSet.withAutoOffTime(settings, hours)
-        commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
+        val setResult = commandQueue.customCommand(CmdSettingSet(updated, aapsLogger, preferences, equilManager, lumipodOperationalState))
+        if (!setResult.success) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateAutoOffTime: write to pump failed, hours=$hours (${setResult.comment})")
+        } else {
+            aapsLogger.debug(LTag.PUMPCOMM, "Lumipod updateAutoOffTime: pump auto-off set to $hours h")
+        }
     }
 
     /**
