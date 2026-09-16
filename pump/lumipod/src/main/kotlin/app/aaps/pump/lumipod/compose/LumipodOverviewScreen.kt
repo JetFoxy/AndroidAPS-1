@@ -1,6 +1,9 @@
 package app.aaps.pump.lumipod.compose
 
+import android.app.Activity
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,20 +45,27 @@ class LumipodComposeContent : ComposablePluginContent {
         val context = LocalContext.current
         var showHistory by remember { mutableStateOf(false) }
         var showUnpair by remember { mutableStateOf(false) }
+        var showChangeReservoir by remember { mutableStateOf(false) }
+        val changeReservoirViewModel: LumipodChangeReservoirViewModel = metroViewModel()
+
+        val fillLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            changeReservoirViewModel.onFillResult(result.resultCode == Activity.RESULT_OK)
+        }
 
         LaunchedEffect(Unit) {
             viewModel.events.collect { event ->
                 when (event) {
-                    LumipodOverviewEvent.StartPair    -> context.startActivity(Intent(context, LumipodPairActivity::class.java))
-                    LumipodOverviewEvent.StartFill    -> context.startActivity(Intent(context, LumipodFillActivity::class.java))
-                    LumipodOverviewEvent.StartHistory -> showHistory = true
-                    LumipodOverviewEvent.StartUnpair  -> showUnpair = true
+                    LumipodOverviewEvent.StartPair             -> context.startActivity(Intent(context, LumipodPairActivity::class.java))
+                    LumipodOverviewEvent.StartFill              -> context.startActivity(Intent(context, LumipodFillActivity::class.java))
+                    LumipodOverviewEvent.StartHistory           -> showHistory = true
+                    LumipodOverviewEvent.StartUnpair            -> showUnpair = true
+                    LumipodOverviewEvent.StartChangeReservoir   -> showChangeReservoir = true
                 }
             }
         }
 
-        LaunchedEffect(showHistory, showUnpair) {
-            if (!showHistory && !showUnpair) {
+        LaunchedEffect(showHistory, showUnpair, showChangeReservoir) {
+            if (!showHistory && !showUnpair && !showChangeReservoir) {
                 setToolbarConfig(
                     ToolbarConfig(
                         title = "Lumipod",
@@ -92,6 +102,19 @@ class LumipodComposeContent : ComposablePluginContent {
                 unpairViewModel.events.collect { event ->
                     when (event) {
                         LumipodUnpairEvent.Finish -> showUnpair = false
+                    }
+                }
+            }
+        } else if (showChangeReservoir) {
+            LumipodChangeReservoirScreen(
+                viewModel = changeReservoirViewModel,
+                onCancel = { showChangeReservoir = false }
+            )
+            LaunchedEffect(changeReservoirViewModel) {
+                changeReservoirViewModel.events.collect { event ->
+                    when (event) {
+                        LumipodChangeReservoirEvent.LaunchFill -> fillLauncher.launch(Intent(context, LumipodFillActivity::class.java))
+                        LumipodChangeReservoirEvent.Finish     -> showChangeReservoir = false
                     }
                 }
             }

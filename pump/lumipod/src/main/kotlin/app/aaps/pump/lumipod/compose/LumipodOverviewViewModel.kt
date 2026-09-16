@@ -44,6 +44,7 @@ sealed class LumipodOverviewEvent {
     data object StartFill : LumipodOverviewEvent()
     data object StartHistory : LumipodOverviewEvent()
     data object StartUnpair : LumipodOverviewEvent()
+    data object StartChangeReservoir : LumipodOverviewEvent()
 }
 
 // Registers itself: @ViewModelKey infers the key from the class. No graph entry, and deliberately
@@ -104,6 +105,10 @@ class LumipodOverviewViewModel(
         _events.tryEmit(LumipodOverviewEvent.StartUnpair)
     }
 
+    fun onChangeReservoirClick() {
+        _events.tryEmit(LumipodOverviewEvent.StartChangeReservoir)
+    }
+
     private fun buildUiState(): PumpOverviewUiState {
         val battery = plugin.batteryLevel.value
         val reservoir = plugin.reservoirLevel.value
@@ -154,6 +159,14 @@ class LumipodOverviewViewModel(
                         icon = Icons.Filled.SwapHoriz,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onFillClick() }
+                    )
+                )
+                add(
+                    PumpAction(
+                        label = "Change Reservoir",
+                        icon = Icons.Filled.SwapHoriz,
+                        category = ActionCategory.MANAGEMENT,
+                        onClick = { onChangeReservoirClick() }
                     )
                 )
                 add(
