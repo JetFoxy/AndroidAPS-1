@@ -11,12 +11,14 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class LumipodUnpairStep {
     DETACH, CONFIRM
@@ -74,8 +76,12 @@ class LumipodUnpairViewModel(
         _isLoading.value = true
         _errorMessage.value = null
         viewModelScope.launch {
+            // forceDisconnectAndUnpair() is a plain blocking call (LumipodCommandOwner.runBlocking
+            // under the hood) - it must never run on viewModelScope's default Main dispatcher, or
+            // the BLE round-trip freezes the UI thread for its duration (this is what produced the
+            // "waited 5001ms for MotionEvent" ANR).
             val message = try {
-                plugin.forceDisconnectAndUnpair()
+                withContext(Dispatchers.IO) { plugin.forceDisconnectAndUnpair() }
                 rh.gs(R.string.equil_device_unpaired)
             } catch (e: Exception) {
                 rh.gs(R.string.equil_removed_anyway)

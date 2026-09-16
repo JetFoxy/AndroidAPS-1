@@ -27,6 +27,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,8 +86,13 @@ class LumipodOverviewViewModel(
     }
 
     fun onConnectToggleClick() {
-        if (plugin.isConnected() || plugin.isConnecting()) plugin.disconnect("LumipodOverviewViewModel-manualToggle")
-        else plugin.connect("LumipodOverviewViewModel-manualToggle")
+        // connect()/disconnect() are plain blocking calls (LumipodCommandOwner.runBlocking under
+        // the hood) - must run off the main thread or the BLE round-trip freezes the UI (same
+        // ANR class as LumipodUnpairViewModel.confirmUnpair(), see its comment).
+        viewModelScope.launch(Dispatchers.IO) {
+            if (plugin.isConnected() || plugin.isConnecting()) plugin.disconnect("LumipodOverviewViewModel-manualToggle")
+            else plugin.connect("LumipodOverviewViewModel-manualToggle")
+        }
     }
 
     fun onPairClick() {
