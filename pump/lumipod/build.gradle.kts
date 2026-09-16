@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     debugImplementation(libs.androidx.ui.tooling)
     implementation(libs.com.google.code.gson)
+    implementation(libs.com.github.bumptech.glide.compose)
 
     api(libs.androidx.room.runtime)
     api(libs.androidx.room.rxjava3)

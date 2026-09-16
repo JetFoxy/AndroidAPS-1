@@ -1,6 +1,9 @@
 package app.aaps.pump.lumipod.compose
 
 import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
@@ -9,7 +12,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
@@ -30,42 +40,82 @@ class LumipodComposeContent : ComposablePluginContent {
         val viewModel: LumipodOverviewViewModel = metroViewModel()
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val context = LocalContext.current
+        var showHistory by remember { mutableStateOf(false) }
+        var showUnpair by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             viewModel.events.collect { event ->
-                val activity = when (event) {
-                    LumipodOverviewEvent.StartPair -> LumipodPairActivity::class.java
-                    LumipodOverviewEvent.StartFill -> LumipodFillActivity::class.java
+                when (event) {
+                    LumipodOverviewEvent.StartPair    -> context.startActivity(Intent(context, LumipodPairActivity::class.java))
+                    LumipodOverviewEvent.StartFill    -> context.startActivity(Intent(context, LumipodFillActivity::class.java))
+                    LumipodOverviewEvent.StartHistory -> showHistory = true
+                    LumipodOverviewEvent.StartUnpair  -> showUnpair = true
                 }
-                context.startActivity(Intent(context, activity))
             }
         }
 
-        LaunchedEffect(Unit) {
-            setToolbarConfig(
-                ToolbarConfig(
-                    title = "Lumipod",
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = {
-                        if (onSettings != null) {
-                            IconButton(onClick = { onSettings.invoke() }) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+        LaunchedEffect(showHistory, showUnpair) {
+            if (!showHistory && !showUnpair) {
+                setToolbarConfig(
+                    ToolbarConfig(
+                        title = "Lumipod",
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                        actions = {
+                            if (onSettings != null) {
+                                IconButton(onClick = { onSettings.invoke() }) {
+                                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                }
                             }
                         }
-                    }
+                    )
                 )
-            )
+            }
         }
 
-        LumipodOverviewScreen(uiState = uiState)
+        if (showHistory) {
+            val historyViewModel: LumipodHistoryViewModel = metroViewModel()
+            LumipodHistoryScreen(
+                viewModel = historyViewModel,
+                onNavigateBack = { showHistory = false }
+            )
+        } else if (showUnpair) {
+            val unpairViewModel: LumipodUnpairViewModel = metroViewModel()
+            LumipodUnpairScreen(
+                viewModel = unpairViewModel,
+                onCancel = { showUnpair = false }
+            )
+            LaunchedEffect(unpairViewModel) {
+                unpairViewModel.events.collect { event ->
+                    when (event) {
+                        LumipodUnpairEvent.Finish -> showUnpair = false
+                    }
+                }
+            }
+        } else {
+            LumipodOverviewScreen(uiState = uiState)
+        }
     }
 }
 
+private val PUMP_IMAGE_HEIGHT = 128.dp
+
 @Composable
 fun LumipodOverviewScreen(uiState: PumpOverviewUiState) {
-    PumpOverviewScreen(state = uiState)
+    PumpOverviewScreen(
+        state = uiState,
+        customContent = {
+            Image(
+                painter = painterResource(id = app.aaps.core.ui.R.drawable.ic_equil_128),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(PUMP_IMAGE_HEIGHT),
+                contentScale = ContentScale.Fit
+            )
+        }
+    )
 }

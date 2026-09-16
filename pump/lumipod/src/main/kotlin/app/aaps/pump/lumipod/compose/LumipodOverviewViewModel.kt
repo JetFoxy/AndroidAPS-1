@@ -3,6 +3,7 @@ package app.aaps.pump.lumipod.compose
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Stable
@@ -41,6 +42,8 @@ import app.aaps.core.interfaces.R as CoreInterfacesR
 sealed class LumipodOverviewEvent {
     data object StartPair : LumipodOverviewEvent()
     data object StartFill : LumipodOverviewEvent()
+    data object StartHistory : LumipodOverviewEvent()
+    data object StartUnpair : LumipodOverviewEvent()
 }
 
 // Registers itself: @ViewModelKey infers the key from the class. No graph entry, and deliberately
@@ -91,6 +94,14 @@ class LumipodOverviewViewModel(
 
     fun onFillClick() {
         _events.tryEmit(LumipodOverviewEvent.StartFill)
+    }
+
+    fun onHistoryClick() {
+        _events.tryEmit(LumipodOverviewEvent.StartHistory)
+    }
+
+    fun onUnpairClick() {
+        _events.tryEmit(LumipodOverviewEvent.StartUnpair)
     }
 
     private fun buildUiState(): PumpOverviewUiState {
@@ -145,6 +156,14 @@ class LumipodOverviewViewModel(
                         onClick = { onFillClick() }
                     )
                 )
+                add(
+                    PumpAction(
+                        label = "Unpair",
+                        icon = Icons.Filled.BluetoothDisabled,
+                        category = ActionCategory.MANAGEMENT,
+                        onClick = { onUnpairClick() }
+                    )
+                )
             } else {
                 add(
                     PumpAction(
@@ -155,6 +174,14 @@ class LumipodOverviewViewModel(
                     )
                 )
             }
+            add(
+                PumpAction(
+                    label = rh.gs(CoreUiR.string.history),
+                    icon = Icons.Filled.History,
+                    category = ActionCategory.MANAGEMENT,
+                    onClick = { onHistoryClick() }
+                )
+            )
         }
 
         return PumpOverviewUiState(
