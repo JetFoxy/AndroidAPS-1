@@ -68,6 +68,7 @@ class ApexCnPumpPlugin @Inject constructor(
 ) : PumpPluginBase(
 	pluginDescription = PluginDescription()
 		.mainType(PluginType.PUMP)
+		.composeContent { _ -> app.aaps.pump.apexcn.compose.ApexCnComposeContent() }
 		.pluginName(TextRef.AndroidRes(R.string.apex_cn_plugin_name))
 		.shortName(TextRef.AndroidRes(R.string.apex_cn_plugin_shortname))
 		.description(TextRef.AndroidRes(R.string.apex_cn_plugin_description)),

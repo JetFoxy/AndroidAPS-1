@@ -1,41 +1,50 @@
 package app.aaps.pump.apexcn.compose
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
+import app.aaps.core.ui.compose.metroViewModel
 import app.aaps.core.ui.compose.pump.PumpOverviewScreen
-import app.aaps.core.ui.compose.pump.PumpOverviewUiState
-import app.aaps.pump.apexcn.R
 
 class ApexCnComposeContent : ComposablePluginContent {
+
     @Composable
     override fun Render(
         setToolbarConfig: (ToolbarConfig) -> Unit,
         onNavigateBack: () -> Unit,
-        onSettings: (() -> Unit)?,
+        onSettings: (() -> Unit)?
     ) {
+        val viewModel: ApexCnOverviewViewModel = metroViewModel()
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
         LaunchedEffect(Unit) {
             setToolbarConfig(
                 ToolbarConfig(
-                    title = stringResource(id = R.string.apex_cn_plugin_name),
+                    title = "Apex-CN Pump",
                     navigationIcon = {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     },
-                    actions = {},
-                ),
+                    actions = {
+                        if (onSettings != null) {
+                            IconButton(onClick = { onSettings.invoke() }) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                            }
+                        }
+                    }
+                )
             )
         }
 
-        PumpOverviewScreen(
-            state = PumpOverviewUiState(),
-            modifier = Modifier.fillMaxSize(),
-        )
+        PumpOverviewScreen(state = uiState)
     }
 }

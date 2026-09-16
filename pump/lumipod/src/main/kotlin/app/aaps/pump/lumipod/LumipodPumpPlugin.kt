@@ -129,6 +129,7 @@ class LumipodPumpPlugin @Inject constructor(
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
+        .composeContent { _ -> app.aaps.pump.lumipod.compose.LumipodComposeContent() }
         .icon(IcPluginEquil)
         .pluginName(TextRef.AndroidRes(R.string.lumipod_name))
         .shortName(TextRef.AndroidRes(R.string.lumipod_name_short))

@@ -65,6 +65,7 @@ class MedLinkPumpPlugin @Inject constructor(
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
+        .composeContent { _ -> app.aaps.pump.medlink.compose.MedLinkComposeContent() }
         .pluginName(TextRef.AndroidRes(R.string.medlink_plugin_name))
         .shortName(TextRef.AndroidRes(R.string.medlink_plugin_shortname))
         .description(TextRef.AndroidRes(R.string.medlink_plugin_description)),
