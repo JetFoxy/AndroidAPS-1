@@ -1,5 +1,6 @@
 package app.aaps.di.metro
 
+import app.aaps.implementation.androidNotification.AlarmMuteReceiver
 import app.aaps.persistentNotification.DummyService
 import app.aaps.plugins.automation.TimerReminderReceiver
 import app.aaps.plugins.automation.services.LocationService
@@ -52,6 +53,18 @@ class ReceiverInjectorsTest {
     @Test
     fun `the automation receiver and service reach the same map`() {
         assertThat(injectors.keys).containsAtLeast(TimerReminderReceiver::class, LocationService::class)
+    }
+
+    /**
+     * Android builds this one from a notification action button, so it needs an entry like the rest.
+     * It was converted to `MetroBroadcastReceiver` without one, and tapping Mute or Dismiss on the
+     * background alarm notification crashed with "No Metro binding for AlarmMuteReceiver" - upstream
+     * issue #5124. Nothing failed at build time, and no test covered it, because this file names the
+     * classes it checks by hand.
+     */
+    @Test
+    fun `the alarm notification receiver has an injector`() {
+        assertThat(injectors.keys).contains(AlarmMuteReceiver::class)
     }
 
     @Test
