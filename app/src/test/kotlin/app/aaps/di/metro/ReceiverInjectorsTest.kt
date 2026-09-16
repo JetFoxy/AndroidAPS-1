@@ -35,6 +35,18 @@ class ReceiverInjectorsTest {
         )
     }
 
+    /**
+     * Android builds this one from a notification action button, so it needs an entry like the rest.
+     * It was converted to `MetroBroadcastReceiver` without one, and tapping Mute or Dismiss on the
+     * background alarm notification crashed with "No Metro binding for AlarmMuteReceiver" - issue
+     * #5124. Nothing failed at build time, and no test covered it, because this file names the
+     * classes it checks by hand.
+     */
+    @Test
+    fun `the alarm notification receiver has an injector`() {
+        assertThat(injectors.keys).contains(AlarmMuteReceiver::class)
+    }
+
     @Test
     fun `the persistent notification service and receiver have injectors`() {
         // DummyService is a Service, not a receiver. It reaches the same class-keyed map through

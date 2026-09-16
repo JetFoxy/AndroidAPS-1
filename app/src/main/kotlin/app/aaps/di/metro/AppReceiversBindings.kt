@@ -33,6 +33,16 @@ import dev.zacsweers.metro.Provides
 @BindingContainer
 object AppReceiversBindings {
 
+    // Android builds this one from a notification action, so it must be in the map like the rest.
+    // It was converted to MetroBroadcastReceiver without an entry here, and tapping Mute or Dismiss
+    // on the background alarm notification then died with "No Metro binding for AlarmMuteReceiver"
+    // (issue #5124).
+    @Provides
+    @FeatureMemberInjectors
+    @IntoMap
+    @ClassKey(AlarmMuteReceiver::class)
+    fun bindAlarmMuteReceiver(injector: MembersInjector<AlarmMuteReceiver>): MembersInjector<*> = injector
+
     @Provides
     @FeatureMemberInjectors
     @IntoMap
