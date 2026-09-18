@@ -56,7 +56,8 @@ data class InterfaceIDs @Ignore constructor(
         EQUIL,
         APEX_TRUCARE_III,
         XINDANA,
-        MEDLINK_MEDTRONIC_554_754_VEO;
+        MEDLINK_MEDTRONIC_554_754_VEO,
+        CARELEVO;
 
         companion object {
 

@@ -23,6 +23,7 @@
     <string name="no_connectivity">没有连线</string>
     <string name="unsupported_ns_version">不支持的 Nightscout 版本</string>
     <string name="ns_malfunction">NSClient 故障。请考虑重新启动NS 和 NSClient 。</string>
+    <!-- Authorized clients (paired devices that can issue signed commands) -->
     <string name="authorized_clients_title">已授权的客户端</string>
     <string name="authorized_clients_add">添加客户端</string>
     <string name="authorized_clients_comm_switch_title">允许客户端控制</string>
