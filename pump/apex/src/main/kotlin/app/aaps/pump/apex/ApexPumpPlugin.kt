@@ -15,6 +15,7 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.constraints.PluginConstraints
+import app.aaps.core.interfaces.constraints.PumpPluginConstraints
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.PluginDescription
@@ -109,7 +110,7 @@ class ApexPumpPlugin @Inject constructor(
         .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
     ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
     aapsLogger, rh, preferences, commandQueue
-), Pump, PluginConstraints {
+), Pump, PluginConstraints, PumpPluginConstraints {
 
     private val eventJobs = mutableListOf<Job>()
     private var lastProfileCheckMs = 0L
@@ -176,6 +177,11 @@ class ApexPumpPlugin @Inject constructor(
         }
         return absoluteRate
     }
+
+    override fun applyBolusConstraints(insulin: PumpInsulin): PumpInsulin =
+        if (pump.maxBolus > 0) PumpInsulin(insulin.cU.coerceAtMost(pump.maxBolus)) else insulin
+
+    override fun applyExtendedBolusConstraints(insulin: PumpInsulin): PumpInsulin = applyBolusConstraints(insulin)
 
     override val isFakingTempsByExtendedBoluses = false
     override fun canHandleDST() = false
