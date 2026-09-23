@@ -2,6 +2,7 @@ package app.aaps.plugins.periodcalendar
 
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.periodcalendar.PeriodCalendar
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
@@ -29,6 +30,7 @@ class PeriodCalendarPlugin
         aapsLogger: AAPSLogger,
         rh: ResourceHelper,
         private val cycleCounterService: CycleCounterService,
+        notificationManager: NotificationManager,
     ) : PluginBase(
             PluginDescription()
                 .mainType(PluginType.GENERAL)
@@ -40,6 +42,7 @@ class PeriodCalendarPlugin
                 .enableByDefault(true),
             aapsLogger,
             rh,
+            notificationManager,
         ),
         PeriodCalendar {
 

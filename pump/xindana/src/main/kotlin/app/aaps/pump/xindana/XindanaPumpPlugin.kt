@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.PluginConstraints
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.profile.ProfileFunction
@@ -64,7 +65,8 @@ class XindanaPumpPlugin @Inject constructor(
 	val dateUtil: DateUtil,
 	val config: Config,
 	val profileFunction: ProfileFunction,
-	private val pumpEnactResultProvider: () -> PumpEnactResult
+	private val pumpEnactResultProvider: () -> PumpEnactResult,
+	notificationManager: NotificationManager
 ) : PumpPluginBase(
 	pluginDescription = PluginDescription()
 		.mainType(PluginType.PUMP)
@@ -73,7 +75,7 @@ class XindanaPumpPlugin @Inject constructor(
 		.shortName(TextRef.AndroidRes(R.string.xindana_plugin_shortname))
 		.description(TextRef.AndroidRes(R.string.xindana_plugin_description)),
 	ownPreferences = XindanaStringKey.entries,
-	aapsLogger, rh, preferences, commandQueue
+	aapsLogger, rh, preferences, commandQueue, notificationManager
 ), Pump, PluginConstraints {
 
 	private var scope: CoroutineScope? = null

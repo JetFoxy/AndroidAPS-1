@@ -288,8 +288,11 @@ class PluginStore(
         get() = getSpecificPluginsListByInterface(IobCobCalculator::class).first() as IobCobCalculator
     override val activeObjectives: Objectives?
         get() = getSpecificPluginsListByInterface(Objectives::class).firstOrNull() as Objectives?
+    // Reads via firstEnabledIn, not getTheOneEnabledInArray: the latter disables every other enabled
+    // plugin in the category as a side effect (see activePumpInternal above), which a property getter
+    // must not do.
     override val activeNsClient: NsClient?
-        get() = getTheOneEnabledInArray(getSpecificPluginsListByInterface(NsClient::class), PluginType.SYNC) as NsClient?
+        get() = firstEnabledIn(PluginType.SYNC) as NsClient?
 
     @Suppress("UNCHECKED_CAST")
     override val firstActiveSync: Sync?

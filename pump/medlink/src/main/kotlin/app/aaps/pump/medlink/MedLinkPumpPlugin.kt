@@ -10,6 +10,7 @@ import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.pump.defs.fillFor
@@ -62,6 +63,7 @@ class MedLinkPumpPlugin @Inject constructor(
     private val dateUtil: DateUtil,
     private val pump: MedLinkPump,
     private val pumpEnactResultProvider: () -> PumpEnactResult,
+    notificationManager: NotificationManager,
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -70,7 +72,7 @@ class MedLinkPumpPlugin @Inject constructor(
         .shortName(TextRef.AndroidRes(R.string.medlink_plugin_shortname))
         .description(TextRef.AndroidRes(R.string.medlink_plugin_description)),
     ownPreferences = MedLinkStringKey.entries,
-    aapsLogger, rh, preferences, commandQueue
+    aapsLogger, rh, preferences, commandQueue, notificationManager
 ), Pump {
 
     private var scope: CoroutineScope? = null

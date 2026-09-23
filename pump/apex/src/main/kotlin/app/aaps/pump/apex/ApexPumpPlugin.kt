@@ -18,6 +18,7 @@ import app.aaps.core.interfaces.constraints.PluginConstraints
 import app.aaps.core.interfaces.constraints.PumpPluginConstraints
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
@@ -100,7 +101,8 @@ class ApexPumpPlugin @Inject constructor(
     val config: Config,
     private val constraintsChecker: ConstraintsChecker,
     private val profileFunction: ProfileFunction,
-    @ApplicationScope private val appScope: CoroutineScope
+    @ApplicationScope private val appScope: CoroutineScope,
+    notificationManager: NotificationManager
 ): PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -109,7 +111,7 @@ class ApexPumpPlugin @Inject constructor(
         .shortName(TextRef.AndroidRes(R.string.apex_plugin_shortname))
         .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
     ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
-    aapsLogger, rh, preferences, commandQueue
+    aapsLogger, rh, preferences, commandQueue, notificationManager
 ), Pump, PluginConstraints, PumpPluginConstraints {
 
     private val eventJobs = mutableListOf<Job>()
