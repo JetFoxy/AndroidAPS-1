@@ -703,6 +703,17 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
                 sp.remove(key)
             }
         }
+        // Move the widget "show status" flag off the appwidget_ prefix, same reason and pattern as
+        // WidgetUseBlack above: `appwidget_status_<id>` sat inside WidgetOpacity's `appwidget_` prefix.
+        for ((key, value) in keys) {
+            val id = key.removePrefix("appwidget_status_").toIntOrNull()
+            if (key.startsWith("appwidget_status_") && id != null) {
+                LegacyPreferenceValue.asBoolean(value)?.let { showStatus ->
+                    preferences.put(BooleanComposedKey.WidgetShowStatus, id, value = showStatus)
+                } ?: skipLegacyKey(key, "expected true or false, found ${describeType(value)}")
+                sp.remove(key)
+            }
+        }
         // Migrate Objectives
         for ((key, value) in keys) {
             val parts = key.split("_")
