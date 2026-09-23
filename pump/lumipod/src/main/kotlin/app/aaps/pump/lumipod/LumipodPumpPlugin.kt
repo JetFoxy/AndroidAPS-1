@@ -125,7 +125,7 @@ class LumipodPumpPlugin @Inject constructor(
     private val pumpEnactResultProvider: () -> PumpEnactResult,
     private val constraintsChecker: ConstraintsChecker,
     private val dateUtil: DateUtil,
-    private val notificationManager: NotificationManager
+    notificationManager: NotificationManager
 ) : PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
@@ -137,7 +137,7 @@ class LumipodPumpPlugin @Inject constructor(
     ownPreferences = EquilBooleanKey.entries + EquilBooleanPreferenceKey.entries +
         EquilStringKey.entries + LumipodStringKey.entries +
         LumipodIntKey.entries + LumipodIntentKey.entries + LumipodBooleanKey.entries,
-    aapsLogger, rh, preferences, commandQueue
+    aapsLogger, rh, preferences, commandQueue, notificationManager
 ), Pump {
 
     override val pumpDescription: PumpDescription = PumpDescription().fillFor(PumpType.EQUIL).apply {
