@@ -2,6 +2,7 @@ package app.aaps.plugins.automationstate
 
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
@@ -24,7 +25,8 @@ import dev.zacsweers.metro.IntKey as MetroIntKey
 class AutomationStatePlugin @Inject constructor(
     aapsLogger: AAPSLogger,
     rh: ResourceHelper,
-    preferences: Preferences
+    preferences: Preferences,
+    notificationManager: NotificationManager
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.GENERAL)
@@ -34,5 +36,5 @@ class AutomationStatePlugin @Inject constructor(
         .description(TextRef.AndroidRes(R.string.description_automation_states))
         .enableByDefault(true),
     ownPreferences = emptyList(),
-    aapsLogger, rh, preferences
+    aapsLogger, rh, preferences, notificationManager
 ) 
