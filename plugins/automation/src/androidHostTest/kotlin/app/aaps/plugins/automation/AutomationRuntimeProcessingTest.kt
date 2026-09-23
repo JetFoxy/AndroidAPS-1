@@ -2,6 +2,7 @@ package app.aaps.plugins.automation
 
 import app.aaps.core.data.model.RM
 import app.aaps.core.interfaces.alerts.ReminderScheduler
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
@@ -72,6 +73,7 @@ class AutomationRuntimeProcessingTest : TestBaseWithProfile() {
     @Mock lateinit var receiverStatusStore: ReceiverStatusStore
     @Mock lateinit var uel: UserEntryLogger
     @Mock lateinit var sceneApi: SceneAutomationApi
+    @Mock lateinit var automationStateInterface: AutomationStateInterface
 
     private val loopPlugin: PluginBase = mock(extraInterfaces = arrayOf(Loop::class))
     private val loop: Loop get() = loopPlugin as Loop
@@ -82,7 +84,7 @@ class AutomationRuntimeProcessingTest : TestBaseWithProfile() {
             activePlugin, iobCobCalculator, smbGlucoseStatusProvider, dateUtil
         )
     }
-    private val triggerFactory: TriggerFactory by lazy { TriggerFactory(triggerDeps, { runtime }, sceneApi, receiverStatusStore) }
+    private val triggerFactory: TriggerFactory by lazy { TriggerFactory(triggerDeps, { runtime }, sceneApi, receiverStatusStore, automationStateInterface) }
     private val eventFactory by lazy { AutomationEventFactory(aapsLogger, dateUtil, actionFactory, triggerFactory, triggerDeps) }
     private lateinit var runtime: AutomationRuntime
 
