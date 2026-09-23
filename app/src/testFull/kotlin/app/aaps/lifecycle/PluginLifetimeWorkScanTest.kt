@@ -59,6 +59,8 @@ class PluginLifetimeWorkScanTest {
         "OmnipodErosPumpPlugin#pumpDescription" to "the statusChecker chain it re-posts is removed in onStop",
         "OmnipodErosPumpPlugin#onStart" to "the statusChecker it posts is removed in onStop",
         "LoopPlugin#onStart" to "the two appScope collectors are kept in `collectors` and cancelled in onStop",
+        "ApexPumpPlugin#onStart" to "the two appScope collectors (EventAppExit unbind, EventApexPumpDataChanged heartbeat) are kept " +
+            "in `eventJobs` and onStop cancels and clears all of them, same pattern as LoopPlugin#onStart",
     )
 
     /**
@@ -77,6 +79,19 @@ class PluginLifetimeWorkScanTest {
                 "queue hold covers the restart window, and both are MEANT to outlive the screen - owning them would cancel a " +
                 "pump command when the user navigates away. Left as is. What is untidy rather than unsafe: they call refresh() " +
                 "on an overview state that stop() may already have torn down.",
+        "ApexPumpPlugin#checkProfileAfterHeartbeat" to
+            "one-shot appScope.launch(Dispatchers.IO) that reads profileFunction.isProfileChangePending() and re-sends " +
+                "EventProfileChangeRequested if so; not tracked or cancelled on stop. Debounced to once per 5s via " +
+                "lastProfileCheckMs, called from the EventApexPumpDataChanged collector in onStart. Surviving a stop only " +
+                "means a stray resync-check event fires after the driver is gone - it reads pending state and asks for a " +
+                "resync elsewhere, it does not talk to the pump directly.",
+        "ApexPumpPlugin#reservoirFlowConverted" to
+            "stateIn(appScope, Eagerly, ...) makes this a process-lifetime hot flow over pump.reservoirLevelFlow, not tied " +
+                "to plugin start/stop. Read-only projection of the underlying pump state for the `reservoirLevel` property; " +
+                "nothing is written to the pump because this exists, and it has no per-enable teardown story.",
+        "ApexPumpPlugin#lastBolusAmountFlowConverted" to
+            "same as ApexPumpPlugin#reservoirFlowConverted above: stateIn(appScope, Eagerly, ...) over " +
+                "pump.lastBolusAmountFlow, process-lifetime, read-only, not cancelled on stop.",
     )
 
     private data class Hit(val key: String, val matched: String, val where: String)
@@ -298,6 +313,30 @@ class PluginLifetimeWorkScanTest {
                 "actual harm here, because it is the only record that the correction worked. Cancelling would " +
                 "not stop the delivery anyway; the command is already in the queue by then. This is the site " +
                 "that rules out a per-enable pluginScope for this driver."
+        ),
+
+        "LumipodPumpPlugin.kt#getPumpStatus" to Site(
+            1,
+            "customCommand(CmdHistoryGet) and customCommand(CmdRunningModeGet), both reads, queued before " +
+                "the await (see the fire-and-forget comment right above this call, which exists to dodge a " +
+                "queue-worker deadlock, not to survive a stop). SAFE to abandon; both commands are already " +
+                "queued by the time a cancel could land."
+        ),
+        "LumipodPumpPlugin.kt#stopBolusDelivering" to Site(
+            1,
+            "pumpSync.syncBolusWithPumpId, recording the amount actually delivered when a bolus is cancelled " +
+                "mid-flight; launched only because pumpSync is suspend and stopBolusDelivering() is not (see " +
+                "the comment above this call). Unlike the reads elsewhere in this map, cancelling here would " +
+                "lose the write itself, not just its result - but stopBolusDelivering only runs from a " +
+                "deliberate bolus-cancel action, not concurrently with the plugin being torn down, so the two " +
+                "racing is not a path that exists today."
+        ),
+        "LumipodPumpPlugin.kt#getPreferenceScreenContent" to Site(
+            1,
+            "clearPumpAlarm(), from LumipodIntentKey.ClearPumpAlarm.withClick - fires only on a deliberate tap " +
+                "of the Clear Pump Alarm button (see the PLAN P.7 comment on that entry), never on its own. It " +
+                "queues CmdEventConfirmSet then awaits the result. SAFE to abandon, same reasoning as " +
+                "EquilPumpPlugin#getPumpStatus above: the command is already queued before any cancel point."
         )
     )
 

@@ -465,7 +465,7 @@ open class OpenAPSSMBPlugin(
         val dynIsfResult = calculateRawDynIsf(epsProfile, epsProfile.value.originalPercentage / 100.0)
 
         // Activity-aware ISF adjustment — opt-in, gated the same way as OpenAPSAutoISFPlugin
-        val useActivityClassifier = preferences.get(BooleanKey.ApsActivityDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
+        val useActivityClassifier = preferences.get(BooleanKey.ActivityMonitorDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
         val useActivityTargetOffset = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
         var activityClass = ActivityClass.REST
         if (useActivityClassifier) {
@@ -866,7 +866,7 @@ open class OpenAPSSMBPlugin(
                 key = "activity_monitor",
                 title = ApsStrings.pref_title_aps_activity_detection,
                 items = listOf(
-                    BooleanKey.ApsActivityDetection,
+                    BooleanKey.ActivityMonitorDetection,
                     BooleanKey.ApsAutoIsfUseActivityClassifier,
                     BooleanKey.ApsAutoIsfUseActivityTargetOffset,
                     IntKey.ActivityRestingHr
