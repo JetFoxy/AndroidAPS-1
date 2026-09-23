@@ -9,7 +9,21 @@ enum class BooleanComposedKey(
 ) : BooleanComposedNonPreferenceKey {
 
     Log("log_", "%s", false),
-    WidgetUseBlack("appwidget_use_black_", "%d", false),
-    WidgetShowStatus("appwidget_status_", "%d", true),
+    /**
+     * Stored as `widget_use_black_<widget id>`, NOT under `appwidget_`.
+     *
+     * It used to be `appwidget_use_black_`, which sits inside `IntComposedKey.WidgetOpacity`'s
+     * `appwidget_` prefix - so the stored key matched both, and a prefix lookup answered with
+     * whichever came first out of the registration order. That reads a Boolean as an Int.
+     * `ComposedKeyPrefixTest` now fails if any prefix swallows another; `MainApp.doMigrations` moves
+     * the old values across.
+     */
+    WidgetUseBlack("widget_use_black_", "%d", false),
+    /**
+     * Stored as `widget_status_<widget id>`, NOT under `appwidget_`, for the same reason as
+     * [WidgetUseBlack]: `appwidget_status_<id>` sat inside `IntComposedKey.WidgetOpacity`'s
+     * `appwidget_` prefix. `MainApp.doMigrations` moves the old values across.
+     */
+    WidgetShowStatus("widget_status_", "%d", true),
     ConfigBuilderEnabled("ConfigBuilder_Enabled_", "%s", false),
 }

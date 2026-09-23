@@ -47,3 +47,7 @@ ios/app/build*/
 ios/app/Version.xcconfig
 
 medtrum_re/
+
+# Office owner/lock files (~$foo.xlsx). They are transient, machine-local and must never
+# reach history - one was staged for commit alongside _docs/import.xlsx.
+~$*

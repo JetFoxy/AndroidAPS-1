@@ -13,7 +13,6 @@ import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
-import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.ui.IconsProvider
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
@@ -91,7 +90,6 @@ abstract class CarelevoPumpPluginTestBase {
     @Mock lateinit var aapsSchedulers: AapsSchedulers
     @Mock lateinit var dateUtil: DateUtil
     @Mock lateinit var pumpSync: PumpSync
-    @Mock lateinit var sp: SP
 
     @Mock lateinit var fabricPrivacy: FabricPrivacy
 
@@ -235,7 +233,6 @@ abstract class CarelevoPumpPluginTestBase {
             preferences = preferences,
             commandQueue = commandQueue,
             aapsSchedulers = aapsSchedulers,
-            sp = sp,
             fabricPrivacy = fabricPrivacy,
             profileFunction = profileFunction,
             context = context,
@@ -252,7 +249,8 @@ abstract class CarelevoPumpPluginTestBase {
             tempBasalCoordinator = tempBasalCoordinator,
             connectionCoordinator = connectionCoordinator,
             settingsCoordinator = settingsCoordinator,
-            activationExecutor = activationExecutor
+            activationExecutor = activationExecutor,
+            notificationManager = mock()
         )
         plugin.bleSession = bleSession
         whenever { bleSession.readInfusionInfo(any()) }.thenReturn(
@@ -312,6 +310,7 @@ abstract class CarelevoPumpPluginTestBase {
         override var isTempCancel: Boolean = false
         override var bolusDelivered: Double = 0.0
         override var queued: Boolean = false
+        override var cancelled: Boolean = false
 
         override fun success(success: Boolean): PumpEnactResult = apply { this.success = success }
         override fun enacted(enacted: Boolean): PumpEnactResult = apply { this.enacted = enacted }
@@ -324,5 +323,6 @@ abstract class CarelevoPumpPluginTestBase {
         override fun isTempCancel(isTempCancel: Boolean): PumpEnactResult = apply { this.isTempCancel = isTempCancel }
         override fun bolusDelivered(bolusDelivered: Double): PumpEnactResult = apply { this.bolusDelivered = bolusDelivered }
         override fun queued(queued: Boolean): PumpEnactResult = apply { this.queued = queued }
+        override fun cancelled(cancelled: Boolean): PumpEnactResult = apply { this.cancelled = cancelled }
     }
 }

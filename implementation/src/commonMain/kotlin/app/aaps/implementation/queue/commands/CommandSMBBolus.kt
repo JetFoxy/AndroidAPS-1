@@ -59,9 +59,9 @@ class CommandSMBBolus(
 
     override fun log(): String = "SMB BOLUS ${rh.gs(InterfacesStrings.format_insulin_units, detailedBolusInfo.insulin)}"
 
-    override fun cancel(comment: TextRef, success: Boolean) {
-        super.cancel(comment, success)
-        bolusProgressData.clear()
+    override fun cancel(comment: TextRef, success: Boolean, cancelled: Boolean) {
+        super.cancel(comment, success, cancelled)
+        // Generation-scoped: never wipe a newer bolus that was enqueued behind this SMB (see BolusProgressData.clear).
         bolusProgressData.clear(bolusGeneration)
     }
 }
