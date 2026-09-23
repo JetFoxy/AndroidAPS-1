@@ -461,7 +461,6 @@ class AlarmNotificationManager(
      * Wear "mute all" gesture.
      */
     fun cancelAlarm() {
-        alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_FULLSCREEN)
         mgr.cancel(NOTIFICATION_ID_FULL_SCREEN)
         synchronized(activeSoundKeys) {
             activeSoundKeys.forEach { mgr.cancel(SOUND_ID_OFFSET + it) }
