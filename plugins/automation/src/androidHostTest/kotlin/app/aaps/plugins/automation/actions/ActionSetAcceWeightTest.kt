@@ -20,11 +20,8 @@ class ActionSetAcceWeightTest : ActionsTestBase() {
     private lateinit var sut: ActionSetAcceWeight
 
     @BeforeEach fun setUp() {
-        doReturn("Set bgAccel_ISF_weight to 0.50").whenever(rh).gs(eq(AutomationStrings.automate_set_acce_weight), eq(0.5))
-        whenever(rh.gs(AutomationStrings.weight_new)).thenReturn("new value")
-        whenever(rh.gs(AutomationStrings.weight_old)).thenReturn("as before")
 
-        sut = ActionSetAcceWeight(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
+        sut = ActionSetAcceWeight(aapsLogger, text, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {

@@ -9,7 +9,6 @@ import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
-import app.aaps.core.interfaces.plugin.EnforcedState
 import app.aaps.core.interfaces.profiling.Profiler
 import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
@@ -48,16 +47,9 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `an engineering dev build leaves the choice to the user`() {
-        whenever(config.isEngineeringMode()).thenReturn(true)
-        whenever(config.isDev()).thenReturn(true)
-        assertThat(openAPSAutoISFPlugin.enforcedState()).isNull()
-    }
-
-    @Test
-    fun `any other build forces it off`() {
+    fun `no build forces AutoISF off, the fork keeps it selectable outside engineering dev builds`() {
         whenever(config.isEngineeringMode()).thenReturn(false)
-        assertThat(openAPSAutoISFPlugin.enforcedState()).isEqualTo(EnforcedState.Disabled)
+        assertThat(openAPSAutoISFPlugin.enforcedState()).isNull()
     }
 
     @Test

@@ -20,11 +20,8 @@ class ActionSetIobTHTest : ActionsTestBase() {
     private lateinit var sut: ActionSetIobTH
 
     @BeforeEach fun setUp() {
-        doReturn("Set iobTH to 80%").whenever(rh).gs(eq(AutomationStrings.automate_set_iobTH_percent), eq(80))
-        whenever(rh.gs(AutomationStrings.weight_new)).thenReturn("new value")
-        whenever(rh.gs(AutomationStrings.weight_old)).thenReturn("as before")
 
-        sut = ActionSetIobTH(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
+        sut = ActionSetIobTH(aapsLogger, text, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {

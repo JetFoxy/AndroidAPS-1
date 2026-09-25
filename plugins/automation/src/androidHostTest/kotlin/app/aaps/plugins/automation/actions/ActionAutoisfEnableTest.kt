@@ -18,11 +18,8 @@ class ActionAutoisfEnableTest : ActionsTestBase() {
     private lateinit var sut: ActionAutoisfEnable
 
     @BeforeEach fun setUp() {
-        whenever(rh.gs(AutomationStrings.enableautoisf)).thenReturn("Enable glucose ISF weights(autoISF)")
-        whenever(rh.gs(AutomationStrings.autoisf_enabled)).thenReturn("AutoISF has been enabled")
-        whenever(rh.gs(AutomationStrings.autoisf_alreadyenabled)).thenReturn("AutoISF already enabled")
 
-        sut = ActionAutoisfEnable(aapsLogger, rh, { pumpEnactResultProvider() }, uel, preferences)
+        sut = ActionAutoisfEnable(aapsLogger, text, { pumpEnactResultProvider() }, uel, preferences)
     }
 
     @Test fun friendlyNameTest() = runTest {
