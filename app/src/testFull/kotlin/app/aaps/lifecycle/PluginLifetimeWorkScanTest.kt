@@ -61,12 +61,14 @@ class PluginLifetimeWorkScanTest {
         "LoopPlugin#onStart" to "the two appScope collectors are kept in `collectors` and cancelled in onStop",
         "ApexPumpPlugin#onStart" to "the two appScope collectors (EventAppExit unbind, EventApexPumpDataChanged heartbeat) are kept " +
             "in `eventJobs` and onStop cancels and clears all of them, same pattern as LoopPlugin#onStart",
+        "InsightPlugin#serviceConnection" to
+            "the lastDataTime collector is held in lastDataTimeJob and cancelled in onStop and on service disconnect",
     )
 
     /**
      * Work that OUTLIVES `onStop` - whether or not that is a problem on its own. The reason says which.
-     * This is the worklist for the `onStop` parity step of `_docs/PREFERENCE_MIGRATIONS_PLAN.md`, and it
-     * should only ever get shorter. Nothing may be added here without a decision recorded next to it.
+     * This is the worklist for the `onStop` parity step, and it should only ever get shorter.
+     * Nothing may be added here without a decision recorded next to it.
      */
     private val survivesStop: Map<String, String> = mapOf(
         "VirtualPumpPlugin#deliverTreatment" to

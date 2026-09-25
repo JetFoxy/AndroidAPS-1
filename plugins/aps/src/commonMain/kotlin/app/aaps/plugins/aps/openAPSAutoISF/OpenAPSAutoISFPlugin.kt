@@ -259,24 +259,6 @@ open class OpenAPSAutoISFPlugin(
     internal fun getHalfBasalExerciseTargetMgdl(): Int =
         profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.ApsAutoIsfHalfBasalExerciseTarget)).toInt()
 
-    override fun specialEnableCondition(): Boolean {
-        return try {
-            activePlugin.activePump.pumpDescription.isTempBasalCapable
-        } catch (_: Exception) {
-            // may fail during initialization
-            true
-        }
-    }
-
-    override fun specialShowInListCondition(): Boolean {
-        try {
-            val pump = activePlugin.activePump
-            return pump.pumpDescription.isTempBasalCapable
-        } catch (_: Exception) {
-            return true
-        }
-    }
-
     private val autoIsfCache = LongSparseArray<Double>()
 
     /** Guards [autoIsfCache]. Was `synchronized(autoIsfCache)`, which is JVM only. */

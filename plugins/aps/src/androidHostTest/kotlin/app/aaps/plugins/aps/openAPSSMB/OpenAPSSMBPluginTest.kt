@@ -46,16 +46,11 @@ class OpenAPSSMBPluginTest : TestBaseWithProfile() {
         openAPSSMBPlugin.setPluginEnabledBlocking(PluginType.APS, true)
     }
 
+    /** See the note in `OpenAPSAMAPluginTest`: construction is the coverage this class still carries. */
     @Test
-    fun specialEnableConditionTest() {
-        assertThat(openAPSSMBPlugin.specialEnableCondition()).isTrue()
+    fun `the plugin constructs and is an APS`() {
+        assertThat(openAPSSMBPlugin.getType()).isEqualTo(PluginType.APS)
     }
-
-    @Test
-    fun specialShowInListConditionTest() {
-        assertThat(openAPSSMBPlugin.specialShowInListCondition()).isTrue()
-    }
-
     @Test
     fun invokeUsesConvertedHalfBasalExerciseTargetForSmbIobCalculation() {
         val halfBasalExerciseTargetMmol = 6.7
