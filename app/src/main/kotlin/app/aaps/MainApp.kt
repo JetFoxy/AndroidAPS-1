@@ -2,7 +2,6 @@ package app.aaps
 
 import app.aaps.di.GeneratedStringOwners
 import android.app.Application
-import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
@@ -14,10 +13,6 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
-import com.google.android.gms.location.ActivityRecognition
-import com.google.android.gms.location.ActivityTransition
-import com.google.android.gms.location.ActivityTransitionRequest
-import com.google.android.gms.location.DetectedActivity
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
 import app.aaps.core.data.configuration.Constants
@@ -154,6 +149,7 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
     private val uiInteraction get() = metroGraphs.uiInteraction
     private val processLifecycleListener get() = metroGraphs.processLifecycleListener
     private val localAlertUtils get() = metroGraphs.localAlertUtils
+    private val activityMonitoringRegistrar get() = metroGraphs.activityMonitoringRegistrar
     private val notificationManager get() = metroGraphs.notificationManager
     private val rh get() = metroGraphs.resourceHelper
     private val loop get() = metroGraphs.loop
@@ -418,25 +414,11 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
         config.initCompleted()
         rxBus.send(EventAppInitialized())
 
-        // Register step counter so StepService receives data for AutoISF and DynamicISF
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                aapsLogger.warn(LTag.CORE, "ACTIVITY_RECOGNITION not granted — step counter disabled until permission granted and app restarted")
-            } else {
-                val sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-                val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-                if (stepSensor != null) {
-                    sensorManager.registerListener(StepService, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
-                    aapsLogger.debug(LTag.CORE, "Step counter sensor registered")
-                } else {
-                    aapsLogger.warn(LTag.CORE, "Step counter sensor not available on this device")
-                }
-            }
-        } catch (e: Exception) {
-            aapsLogger.error(LTag.CORE, "Failed to register step counter sensor", e)
-        }
+        // Step counter (StepService) and activity-transition updates (ActivityRecognitionReceiver) for
+        // AutoISF/SMB's ActivityClassifier - both gated on ACTIVITY_RECOGNITION, and re-tried on every
+        // resume (see ComposeMainActivity.refreshOnResume) since the user may grant it later via the
+        // Permissions sheet without restarting the app.
+        activityMonitoringRegistrar.registerIfPermitted(this)
 
         // Register accelerometer so PhoneMovementDetector can tell AutoISF's activity monitor whether the phone is being carried
         try {
@@ -450,30 +432,6 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
             }
         } catch (e: Exception) {
             aapsLogger.error(LTag.CORE, "Failed to register accelerometer sensor", e)
-        }
-
-        // Register activity recognition for phone-based activity type detection
-        try {
-            val activityIntent = Intent(this, ActivityRecognitionReceiver::class.java)
-            val activityPendingIntent = PendingIntent.getBroadcast(
-                this, 1, activityIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            val transitions = listOf(
-                ActivityTransition.Builder().setActivityType(DetectedActivity.WALKING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.WALKING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.RUNNING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.RUNNING).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.ON_BICYCLE).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.ON_BICYCLE).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build(),
-                ActivityTransition.Builder().setActivityType(DetectedActivity.STILL).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
-            )
-            ActivityRecognition.getClient(this)
-                .requestActivityTransitionUpdates(ActivityTransitionRequest(transitions), activityPendingIntent)
-                .addOnSuccessListener { aapsLogger.debug(LTag.CORE, "Activity recognition transitions registered") }
-                .addOnFailureListener { e -> aapsLogger.warn(LTag.CORE, "Activity recognition registration failed: ${e.message}") }
-        } catch (e: Exception) {
-            aapsLogger.error(LTag.CORE, "Failed to register activity recognition", e)
         }
 
         aapsLogger.debug("doInit end")

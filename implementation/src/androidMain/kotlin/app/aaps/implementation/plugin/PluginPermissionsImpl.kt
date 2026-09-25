@@ -124,6 +124,20 @@ class PluginPermissionsImpl(
                 special = true,
             )
         )
+        // Feeds StepService and ActivityRecognitionReceiver, which AutoISF/SMB's ActivityClassifier
+        // reads (see ActivityMonitoringRegistrar) and which the existing "steps from smartphone"
+        // preference (BooleanKey.ActivityMonitorShowStepsFromSmartphone) needs to write real data.
+        // Below Q it is a normal install-time permission, so there is nothing to request. Standard
+        // runtime dialog works on Q+, so special stays false.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            add(
+                PermissionGroup(
+                    permissions = listOf(Manifest.permission.ACTIVITY_RECOGNITION),
+                    rationaleTitle = TextRef.AndroidRes(R.string.permission_activity_recognition_title),
+                    rationaleDescription = TextRef.AndroidRes(R.string.permission_activity_recognition_description),
+                )
+            )
+        }
     }
 
     private fun isPermissionMissing(context: Context, perm: String): Boolean =

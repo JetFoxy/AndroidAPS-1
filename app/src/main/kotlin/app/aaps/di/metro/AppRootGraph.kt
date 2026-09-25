@@ -3,6 +3,7 @@ package app.aaps.di.metro
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.work.WorkManager
+import app.aaps.ActivityMonitoringRegistrar
 import app.aaps.core.interfaces.alerts.LocalAlertUtils
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensData
@@ -349,6 +350,9 @@ interface AppRootGraph : MetroViewModelMultibindings {
 
     /** Read by `MainApp`. */
     val activityMonitor: ActivityMonitor
+
+    /** Read by `MainApp` (at startup) and `ComposeMainActivity` (on every resume). */
+    val activityMonitoringRegistrar: ActivityMonitoringRegistrar
 
     /** The one application scope. */
     @ApplicationScope val appScope: CoroutineScope
