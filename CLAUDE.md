@@ -1,10 +1,25 @@
 # Claude Compatibility
 
-Use `AGENTS.md` as the primary project instruction file. It is shared across Codex, Claude, and
-other repository agents.
+`AGENTS.md` is the primary project instruction file, shared across Codex, Claude, and other
+repository agents. Read it first; do not duplicate its rules here.
 
-Read `.ai/procedures/*.md` only when the task calls for them.
-Read `.ai/context-scope.md` before broad repo exploration; it is the shared context filter and is
-mirrored by `.claudeignore`.
+On-demand context (read only when the task calls for it):
 
-Do not add Claude-specific behavior here unless `AGENTS.md` cannot express it cleanly.
+- `.ai/context-scope.md` — context filter. There is **no** `.claudeignore` in this repo;
+  `.repomixignore` is the real exclusion list used when packing.
+- `.ai/repo-map.md` — module inventory, per-branch module divergence, where-to-look table.
+- `.ai/branching.md` — branches, worktrees, remotes, dual-branch porting protocol.
+- `.ai/procedures/*.md` — migrations, Compose dialog design, Crowdin.
+- `doc/AGENTS.md` — hot zones and parallel-agent coordination.
+
+## Claude-Specific Tooling
+
+- **Targeted lookups**: Grep / Glob / Read with explicit line ranges. Prefer `ast-grep run -p ...`
+  via Bash to get a symbol's line range before reading it.
+- **Broad analysis**: repomix MCP (`pack_codebase`, `grep_repomix_output`, `read_repomix_output`)
+  respecting `.repomixignore`. Do not pass `--compress` — it yields ~0% reduction on this repo's
+  Kotlin and buys nothing.
+- **Logs and BLE captures**: delegate to a haiku subagent rather than reading them inline.
+- Do not spawn implementing subagents; the user dispatches those.
+
+Add Claude-specific behavior here only when `AGENTS.md` cannot express it cleanly.
