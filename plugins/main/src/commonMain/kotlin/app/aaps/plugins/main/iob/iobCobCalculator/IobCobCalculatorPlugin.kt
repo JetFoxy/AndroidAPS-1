@@ -70,6 +70,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -109,6 +110,9 @@ class IobCobCalculatorPlugin(
     private var iobTable = LongSparseArray<IobTotal>() // oldest at index 0
     private var basalDataTable = LongSparseArray<BasalData>() // oldest at index 0
 
+    // The calculation publishes a new store here from its own thread, and the UI, loop and watch read
+    // it from others. @Volatile makes the new store visible to them at once.
+    @Volatile
     override var ads: AutosensDataStore = AutosensDataStoreObject()
 
     private val dataLock = AapsLock()

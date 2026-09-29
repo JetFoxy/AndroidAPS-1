@@ -174,13 +174,17 @@ class PrepareGraphDataRunner(
     }
 
     private suspend fun AutosensDataStore.smoothData() {
-        val workingCopy = dataLock.withLock {
-            bucketedData?.map { it.copy(smoothed = null, calibrated = null) }?.toMutableList()
-        } ?: return
-        val calibrated = activePlugin.activeCalibration.calibrate(workingCopy, CalibrationContext.NONE)
-        val smoothed = activePlugin.activeSmoothing.smooth(calibrated)
+        val (workingCopy, statusCopy) = dataLock.withLock {
+            bucketedData?.map { it.copy(smoothed = null, calibrated = null) }?.toMutableList() to
+                statusData?.map { it.copy(smoothed = null, calibrated = null) }?.toMutableList()
+        }
+        if (workingCopy == null) return
+        val smoothing = activePlugin.activeSmoothing
+        val smoothed = smoothing.smooth(activePlugin.activeCalibration.calibrate(workingCopy, CalibrationContext.NONE))
+        val smoothedStatus = statusCopy?.let { smoothing.smoothWithoutLearning(activePlugin.activeCalibration.calibrate(it, CalibrationContext.NONE)) }
         dataLock.withLock {
             bucketedData = smoothed
+            statusData = smoothedStatus
         }
     }
 

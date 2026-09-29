@@ -32,7 +32,7 @@ class GlucoseStatusCalculatorAutoIsf(
 ) {
 
     fun getGlucoseStatusData(allowOldData: Boolean): GlucoseStatusAutoIsf? {
-        val data = iobCobCalculator.ads.getBucketedDataTableCopy() ?: return null
+        val data = iobCobCalculator.ads.getStatusDataCopy() ?: return null
         val orig = iobCobCalculator.ads.getBgReadingsDataTableCopy()
 
         var sizeRecords = data.size

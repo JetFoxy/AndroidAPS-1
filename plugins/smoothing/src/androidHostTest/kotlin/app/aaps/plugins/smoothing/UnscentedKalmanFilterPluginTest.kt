@@ -8,6 +8,9 @@ import app.aaps.core.keys.interfaces.Preferences
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.time.measureTime
 
 /**
  * Behavioural tests for the Unscented Kalman Filter smoother. `smooth()` is pure JVM math (no Android runtime),
@@ -88,5 +91,81 @@ internal class UnscentedKalmanFilterPluginTest {
         val a = plugin().smooth(series(120.0, 118.0, 122.0, 119.0, 121.0, 120.0, 118.0))
         val b = plugin().smooth(series(120.0, 118.0, 122.0, 119.0, 121.0, 120.0, 118.0))
         a.indices.forEach { assertThat(b[it].smoothed!!).isWithin(1e-9).of(a[it].smoothed!!) }
+    }
+
+    // ---------- Second pass for the status data ----------
+
+    private val gridBase = 1_700_000_000_000L - (1_700_000_000_000L % (5 * 60_000L))
+
+    /** Noisy BG for a 1 minute source; the same value for the same minute. */
+    private fun bgAtMinute(minute: Long): Double = 140.0 + 40.0 * sin(minute / 30.0) + (minute * 7919 % 9) - 4.0
+
+    /** 5 minute buckets that start at [headMinute] and go back 34 hours, on a 1 minute source (direct hits). */
+    private fun grid(headMinute: Long): MutableList<InMemoryGlucoseValue> =
+        (0 until 408).map { i ->
+            val minute = headMinute - i * 5
+            InMemoryGlucoseValue(timestamp = gridBase + minute * 60_000L, value = bgAtMinute(minute))
+        }.toMutableList()
+
+    private fun smoothed(list: List<InMemoryGlucoseValue>) = list.map { it.smoothed!! }
+
+    @Test fun `a pass without learning does not change the next normal pass`() {
+        val reference = plugin()
+        reference.smooth(grid(0))
+        val expected = smoothed(reference.smooth(grid(5)))
+
+        val withStatus = plugin()
+        withStatus.smooth(grid(0))
+        withStatus.smoothWithoutLearning(grid(3))
+        withStatus.smoothWithoutLearning(grid(4))
+        val actual = smoothed(withStatus.smooth(grid(5)))
+
+        actual.indices.forEach { assertThat(actual[it]).isWithin(1e-9).of(expected[it]) }
+    }
+
+    @Test fun `a pass without learning gives the same values as a fresh normal pass`() {
+        val learned = plugin()
+        learned.smooth(grid(0))
+        val status = smoothed(learned.smoothWithoutLearning(grid(3)))
+
+        // The same learned state, then the shifted grid through the normal path.
+        val normal = plugin()
+        normal.smooth(grid(0))
+        val expected = smoothed(normal.smooth(grid(3)))
+
+        status.indices.forEach { assertThat(status[it]).isWithin(1e-9).of(expected[it]) }
+    }
+
+    // Negative control: this is why the second pass must not learn. The normal pass on the shifted
+    // grid moves lastProcessedTimestamp 3 minutes ahead of the fixed grid, so the next cycle looks like
+    // time went backwards and the learning is thrown away.
+    @Test fun `a learning pass on the shifted grid would disturb the next cycle`() {
+        val reference = plugin()
+        reference.smooth(grid(0))
+        reference.smooth(grid(0))
+        val expected = smoothed(reference.smooth(grid(5)))
+
+        val learningTwice = plugin()
+        learningTwice.smooth(grid(0))
+        learningTwice.smooth(grid(3))
+        learningTwice.smooth(grid(0))
+        val actual = smoothed(learningTwice.smooth(grid(5)))
+
+        assertThat(actual.indices.any { abs(actual[it] - expected[it]) > 1e-6 }).isTrue()
+    }
+
+    @Test fun `load - UKF cost of the status data pass`() {
+        val ukf = plugin()
+        repeat(20) { ukf.smooth(grid(it * 5L)) } // warm up the JIT
+        val normal = mutableListOf<Long>()
+        val status = mutableListOf<Long>()
+        for (cycle in 20 until 220) {
+            val head = cycle * 5L
+            normal.add(measureTime { ukf.smooth(grid(head)) }.inWholeMicroseconds)
+            status.add(measureTime { ukf.smoothWithoutLearning(grid(head + 3)) }.inWholeMicroseconds)
+        }
+        println("UKF on 408 buckets: normal pass ${"%.2f".format(normal.average() / 1000)} ms, status pass ${"%.2f".format(status.average() / 1000)} ms")
+
+        assertThat(status.average()).isLessThan(normal.average() * 2.0)
     }
 }

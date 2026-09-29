@@ -67,6 +67,10 @@ class AutosensDataStoreObject : AutosensDataStore {
         get() = dataLock.withLock { field }
         set(value) { dataLock.withLock { field = value } }
 
+    override var statusData: MutableList<InMemoryGlucoseValue>? = null
+        get() = dataLock.withLock { field }
+        set(value) { dataLock.withLock { field = value } }
+
     override fun clone(): AutosensDataStore =
         AutosensDataStoreObject().also {
             dataLock.withLock {
@@ -79,10 +83,12 @@ class AutosensDataStoreObject : AutosensDataStore {
                 it.bgReadings = this.bgReadings.toMutableList()
                 it.autosensDataTable = LongSparseArray<AutosensData>(this.autosensDataTable.size).apply { putAll(this@AutosensDataStoreObject.autosensDataTable) }
                 it.bucketedData = this.bucketedData?.toMutableList()
+                it.statusData = this.statusData?.toMutableList()
             }
         }
 
     override fun getBucketedDataTableCopy(): MutableList<InMemoryGlucoseValue>? = dataLock.withLock { bucketedData?.toMutableList() }
+    override fun getStatusDataCopy(): MutableList<InMemoryGlucoseValue>? = dataLock.withLock { (statusData ?: bucketedData)?.toMutableList() }
     override fun getBgReadingsDataTableCopy(): List<GV> = dataLock.withLock { bgReadings.toMutableList() }
 
     override fun reset() {
@@ -156,6 +162,11 @@ class AutosensDataStoreObject : AutosensDataStore {
     override fun actualBg(): InMemoryGlucoseValue? {
         val lastBg = lastBg() ?: return null
         return if (lastBg.timestamp > Clock.System.now().toEpochMilliseconds() - T.mins(9).msecs()) lastBg else null
+    }
+
+    override fun actualStatusBg(): InMemoryGlucoseValue? {
+        val newest = dataLock.withLock { (statusData ?: bucketedData)?.firstOrNull() } ?: return null
+        return if (newest.timestamp > Clock.System.now().toEpochMilliseconds() - T.mins(9).msecs()) newest else null
     }
 
     override fun lastDataTime(dateUtil: DateUtil): String =
@@ -232,6 +243,8 @@ class AutosensDataStoreObject : AutosensDataStore {
 
     fun isAbout5minData(aapsLogger: AAPSLogger): Boolean {
         dataLock.withLock {
+            // One read of the property. Each bgReadings[i] below would otherwise take the lock again.
+            val bgReadings = bgReadings
             if (bgReadings.size < 3) return true
 
             var totalDiff: Long = 0
@@ -263,10 +276,13 @@ class AutosensDataStoreObject : AutosensDataStore {
             reset()
         }
         lastUsed5minCalculation = fiveMinData
+        // Only the recalculated path can put the newest reading between two grid points.
+        statusData = null
         if (fiveMinData) createBucketedData5min(aapsLogger, dateUtil) else createBucketedDataRecalculated(aapsLogger, dateUtil)
     }
 
     fun findNewer(time: Long): GV? {
+        val bgReadings = bgReadings
         var lastFound = bgReadings[0]
         if (lastFound.timestamp < time) return null
         for (i in 1 until bgReadings.size) {
@@ -279,6 +295,7 @@ class AutosensDataStoreObject : AutosensDataStore {
     }
 
     fun findOlder(time: Long): GV? {
+        val bgReadings = bgReadings
         var lastFound = bgReadings[bgReadings.size - 1]
         if (lastFound.timestamp > time) return null
         for (i in bgReadings.size - 2 downTo 0) {
@@ -291,12 +308,12 @@ class AutosensDataStoreObject : AutosensDataStore {
     }
 
     private fun createBucketedDataRecalculated(aapsLogger: AAPSLogger, dateUtil: DateUtil) {
-        if (bgReadings.size < 3) {
+        val readings = bgReadings
+        if (readings.size < 3) {
             bucketedData = null
             return
         }
-        val lastBg = bgReadings[0]
-        val newBucketedData = ArrayList<InMemoryGlucoseValue>()
+        val lastBg = readings[0]
         val adjustedTime = adjustToReferenceTime(lastBg.timestamp)
         // adjustToReferenceTime snaps to the NEAREST grid point, so the newest grid point can land after
         // the newest reading. Dropping to T-5min for that leaves the newest reading out of the bucketed
@@ -322,11 +339,52 @@ class AutosensDataStoreObject : AutosensDataStore {
             currentTime -= T.mins(5).msecs()
             bucket
         } else null
+        val newBucketedData = bucketsDownFrom(readings, currentTime)
+        // Only when the loop found something to bucket. On its own this bucket would turn a result that
+        // used to be empty into a single point, and GlucoseStatus answers a lone point with delta 0
+        // instead of null, so the APS would run on a made up flat trend instead of declining to run.
+        if (firstBucket != null && newBucketedData.isNotEmpty()) newBucketedData.add(0, firstBucket)
+        bucketedData = newBucketedData
+
+        // The grid above keeps its phase for the autosens cache, so the newest reading is often not in
+        // it. The same buckets started at the newest reading are what the grid looked like before the
+        // anchor was kept (issue #5066), and what the glucose status needs.
+        statusData =
+            if (newBucketedData.isEmpty() || newBucketedData[0].timestamp == lastBg.timestamp) null
+            else bucketsDownFrom(readings, lastBg.timestamp)
+    }
+
+    /**
+     * 5 minute buckets from [startTime] down to the oldest reading, newest first.
+     *
+     * Gives the same readings as [findNewer] and [findOlder] for every bucket, but in one pass. Those
+     * two start from an end of the list for every bucket and read the locked [bgReadings] property on
+     * every step: about 830,000 steps and 1.3 million lock round trips for a 34 hour window of 1 minute
+     * data. Measured on a phone that was 60 ms per pass; this loop takes well under 1 ms.
+     */
+    private fun bucketsDownFrom(readings: List<GV>, startTime: Long): MutableList<InMemoryGlucoseValue> {
+        val newBucketedData = ArrayList<InMemoryGlucoseValue>()
+        val lastBg = readings[0]
+        val oldest = readings[readings.size - 1]
+        var currentTime = startTime
+        // First reading at or before currentTime. The list is newest first and currentTime only goes
+        // down, so this index only moves forward.
+        var index = 0
         while (true) {
-            // test if current value is older than current time
-            val newer = findNewer(currentTime)
-            val older = findOlder(currentTime)
-            if (newer == null || older == null) break
+            if (lastBg.timestamp < currentTime || oldest.timestamp > currentTime) break
+            while (readings[index].timestamp > currentTime) index++
+            val newer: GV
+            val older: GV
+            if (readings[index].timestamp == currentTime) {
+                // Same choice as findNewer and findOlder when several readings share this timestamp.
+                newer = if (index == 0 && readings.size > 1 && readings[1].timestamp == currentTime) readings[1] else readings[index]
+                var last = index
+                while (last + 1 < readings.size && readings[last + 1].timestamp == currentTime) last++
+                older = readings[last]
+            } else {
+                newer = readings[index - 1]
+                older = readings[index]
+            }
             if (older.timestamp == newer.timestamp) { // direct hit
                 newBucketedData.add(InMemoryGlucoseValue.fromGv(newer))
             } else {
@@ -340,14 +398,12 @@ class AutosensDataStoreObject : AutosensDataStore {
             }
             currentTime -= T.mins(5).msecs()
         }
-        // Only when the loop found something to bucket. On its own this bucket would turn a result that
-        // used to be empty into a single point, and GlucoseStatus answers a lone point with delta 0
-        // instead of null, so the APS would run on a made up flat trend instead of declining to run.
-        if (firstBucket != null && newBucketedData.isNotEmpty()) newBucketedData.add(0, firstBucket)
-        bucketedData = newBucketedData
+        return newBucketedData
     }
 
     private fun createBucketedData5min(aapsLogger: AAPSLogger, dateUtil: DateUtil) {
+        // One read of the property. Each bgReadings[i] below would otherwise take the lock again.
+        val bgReadings = bgReadings
         if (bgReadings.size < 3) {
             bucketedData = null
             return
