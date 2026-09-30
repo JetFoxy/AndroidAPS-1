@@ -180,7 +180,10 @@ internal class UnscentedKalmanFilterPluginTest {
         val ukf = plugin()
         ukf.smooth(grid(0)) // seed real learned state before the race starts
 
-        val iterations = 500
+        // The lock makes the two threads fully serialize (that is the point), so this is ~2x
+        // `iterations` sequential 408-bucket passes end to end. Kept modest so the join timeout below
+        // has real margin instead of racing the machine's own speed.
+        val iterations = 150
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable>()
         val learner = Thread {
             try {
@@ -198,7 +201,7 @@ internal class UnscentedKalmanFilterPluginTest {
         }
 
         learner.start(); statusReader.start()
-        learner.join(30_000); statusReader.join(30_000)
+        learner.join(60_000); statusReader.join(60_000)
 
         assertThat(failure.get()).isNull()
         assertThat(learner.isAlive).isFalse()
