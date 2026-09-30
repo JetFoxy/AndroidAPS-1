@@ -227,16 +227,21 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
     @Test
     fun `five minute source out of phase with the grid has no filled gaps`() {
         // The case from the #5148 addendum: readings at :x1:00, grid anchored at :x0:00, and one 60 s
-        // irregularity in the history, so the recalculated path is used.
+        // irregularity in the history.
+        //
+        // With isAbout5minData now only sampling the newest SAMPLE_SIZE gaps, a single old irregularity
+        // this far back (index 60 of 120) no longer routes every pass to the recalculated path - instead
+        // createBucketedData5min() sees it (still within its own 90 s re-anchor tolerance) and re-anchors
+        // the whole list onto a consistent grid on its own, healing the phase shift completely rather
+        // than living with a permanent offset. Verified by running this scenario: lastUsed5minCalculation
+        // comes back true and every one of the 120 buckets is filledGap=false.
         val store = AutosensDataStoreObject()
         store.referenceTime = minute(0)
         val readings = regular(minute(61), 300, 120).mapIndexed { i, gv -> if (i == 60) gv.copy(timestamp = gv.timestamp - T.mins(1).msecs()) else gv }
         val (bucketed, _) = gapFlags(store, readings)
 
-        assertThat(store.lastUsed5minCalculation).isFalse()
-        assertThat(store.getBucketedDataTableCopy()!![1].timestamp % T.mins(5).msecs()).isEqualTo(minute(0) % T.mins(5).msecs())
-        // Only the two buckets next to the shifted reading span more than 5:30; nothing else is a gap.
-        assertThat(bucketed.count { it }).isAtMost(2)
+        assertThat(store.lastUsed5minCalculation).isTrue()
+        assertThat(bucketed.count { it }).isEqualTo(0)
     }
 
     @Test
