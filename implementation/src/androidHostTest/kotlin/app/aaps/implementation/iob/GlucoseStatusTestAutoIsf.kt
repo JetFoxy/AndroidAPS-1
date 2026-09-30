@@ -105,9 +105,10 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     // interpolated, which filledGap correctly flags - and this calculator correctly refuses those for
     // the fit. The bucketed grid below is entirely filledGap, so the old (bucketed-only) behaviour
     // would give bgAcceleration=0/duraISFminutes=0 no matter how the raw stream looks. With the raw
-    // stream fast enough (3 minutes here, not Libre, not 1 minute), the fit runs on it instead and
-    // produces real numbers.
-    @Test fun aThreeMinuteNonLibreSourceUsesTheRawStreamNotTheStarvedGrid() {
+    // stream fast enough (3 minutes here) AND on a sensor ADVANCED_FILTERING_SENSORS already trusts
+    // (Dexcom G6 native via xDrip - not Libre, not 1 minute), the fit runs on it instead and produces
+    // real numbers.
+    @Test fun aThreeMinuteTrustedNonLibreSourceUsesTheRawStreamNotTheStarvedGrid() {
         whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateFullyGapFlaggedBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(generateThreeMinuteRawStream())
 
@@ -119,16 +120,31 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         assertThat(glucoseStatus.bgAcceleration).isNotEqualTo(0.0)
     }
 
-    // Sanity check for the above: a source that has recently been slower than ~4 minutes on average
-    // must not switch to the raw path - the bucketed grid is the right answer there, same as before
-    // this change. Only two raw readings 6 minutes apart, well outside the gate.
-    @Test fun aSlowSourceStaysOnTheBucketedGridEvenWithRawReadingsPresent() {
+    // The trust gate matters on its own, separately from cadence: a source fast enough to qualify but
+    // NOT in ADVANCED_FILTERING_SENSORS (the same list SafetyPlugin.isAdvancedFilteringEnabled() gates
+    // SMB itself on) must still be refused, same as it always was. Otherwise identical to the trusted
+    // version above - same starved grid, same 3 minute raw stream, only the sensor differs.
+    @Test fun aThreeMinuteUntrustedSourceStaysOnTheStarvedGrid() {
+        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateFullyGapFlaggedBgData())
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(generateThreeMinuteRawStream(sourceSensor = SourceSensor.UNKNOWN))
+
+        val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+
+        assertThat(glucoseStatus.duraISFminutes).isEqualTo(0.0)
+        assertThat(glucoseStatus.parabolaMinutes).isEqualTo(0.0)
+        assertThat(glucoseStatus.bgAcceleration).isEqualTo(0.0)
+    }
+
+    // Sanity check: a trusted source that has recently been slower than ~4 minutes on average must not
+    // switch to the raw path - the bucketed grid is the right answer there, same as before this
+    // change. Only three trusted-sensor raw readings 6 minutes apart, well outside the cadence gate.
+    @Test fun aSlowTrustedSourceStaysOnTheBucketedGridEvenWithRawReadingsPresent() {
         whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateValidBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(
             listOf(
-                GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
-                GV(id = 0, timestamp = 1514766900000 - T.mins(6).msecs(), raw = 0.0, value = 226.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
-                GV(id = 0, timestamp = 1514766900000 - T.mins(12).msecs(), raw = 0.0, value = 228.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
+                GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(6).msecs(), raw = 0.0, value = 226.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(12).msecs(), raw = 0.0, value = 228.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
             )
         )
 
@@ -185,12 +201,12 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     }
 
     /** 20 readings 3 minutes apart, not Libre, curving so the fit has real acceleration to find. */
-    private fun generateThreeMinuteRawStream(): List<GV> {
+    private fun generateThreeMinuteRawStream(sourceSensor: SourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP): List<GV> {
         val newest = 1514766900000L
         return (0 until 20).map { k ->
             GV(
                 id = 0, timestamp = newest - T.mins((k * 3).toLong()).msecs(),
-                raw = 0.0, value = 200.0 + 0.4 * k * k, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN
+                raw = 0.0, value = 200.0 + 0.4 * k * k, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = sourceSensor
             )
         }
     }

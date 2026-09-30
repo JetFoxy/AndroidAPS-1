@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
+import app.aaps.core.data.model.advancedFilteringSupported
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -58,19 +59,25 @@ class GlucoseStatusCalculatorAutoIsf(
         val fslSmooth = fsl?.value
 
         // Fit directly on the raw stream instead of the bucketed grid whenever the source has recently
-        // been running faster than the grid's own 5 minute spacing - not just for one CGM brand. A fast
-        // or phase-shifted source leaves most 5 minute buckets interpolated (filledGap=true), and this
-        // calculator correctly refuses those for the fit; on the grid that means bgAcceleration and
+        // been running faster than the grid's own 5 minute spacing - not just for one CGM brand, but
+        // still only for a sensor this app already trusts for SMB-relevant filtering (the same
+        // ADVANCED_FILTERING_SENSORS list SafetyPlugin.isAdvancedFilteringEnabled() gates SMB itself
+        // on, with the same AlwaysPromoteAdvancedFiltering escape hatch). A fast or phase-shifted
+        // source leaves most 5 minute buckets interpolated (filledGap=true), and this calculator
+        // correctly refuses those for the fit; on the grid that means bgAcceleration and
         // duraISFminutes sit at zero for as long as the source stays off-phase (issues #3688, #5148).
-        // The raw stream has no such gap - every point in it is a real measurement - so there is nothing
-        // to refuse. Below ~90s the recent-Libre-only behaviour is unchanged (fslMinDur=10); slower fast
-        // sources (e.g. a 3 minute CGM) get the same fslMinDur as the bucketed path (15), since fewer
-        // real samples land inside the fit window per minute of history.
+        // The raw stream has no such gap - every point in it is a real measurement - so there is
+        // nothing to refuse, but an untrusted or unvalidated source is still worth refusing on its own
+        // merits, same as it already is for SMB. Below ~90s the recent-Libre-only behaviour is
+        // unchanged (fslMinDur=10); slower fast sources (e.g. a 3 minute CGM) get the same fslMinDur as
+        // the bucketed path (15), since fewer real samples land inside the fit window per minute of
+        // history.
         var useRawFit = false
         var fslMinDur = 15
         if (orig.size > 2) {
+            val sourceTrusted = orig[0].sourceSensor.advancedFilteringSupported() || preferences.get(BooleanKey.AlwaysPromoteAdvancedFiltering)
             val recentSpacingMs = (orig[0].timestamp - orig[2].timestamp) / 2.0
-            if (recentSpacingMs < 4 * 60_000) {
+            if (sourceTrusted && recentSpacingMs < 4 * 60_000) {
                 useRawFit = true
                 sizeRecords = orig.size
                 fslMinDur = if (recentSpacingMs < 90_000) 10 else 15
