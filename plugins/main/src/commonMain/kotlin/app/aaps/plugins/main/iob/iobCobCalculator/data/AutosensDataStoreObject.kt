@@ -14,7 +14,6 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.objects.extensions.fromGv
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlin.time.Clock
 
@@ -390,8 +389,12 @@ class AutosensDataStoreObject : AutosensDataStore {
             } else {
                 val bgDelta = newer.value - older.value
                 val timeDiffToNew = newer.timestamp - currentTime
-                val timeDiffToOlder = currentTime - older.timestamp
-                val filledGap = min(timeDiffToOlder, timeDiffToNew) > T.secs(IRREGULAR_DATA_SEC).msecs()
+                // A gap is a value made up across a missing reading, so it depends on how far apart the two
+                // readings are, not on how far the grid point is from them. "Nearest reading more than 30 s
+                // away" marked two of three buckets on a 3 minute source, and every bucket on a 5 minute
+                // source 60 s out of phase with the grid, although no reading was missing. AutoISF skips
+                // gap points, so its parabola and duraISF never ran for those sources (issues #3688, #5148).
+                val filledGap = newer.timestamp - older.timestamp > T.mins(5).msecs() + T.secs(IRREGULAR_DATA_SEC).msecs()
                 val currentBg = newer.value - timeDiffToNew.toDouble() / (newer.timestamp - older.timestamp) * bgDelta
                 val newBgReading = InMemoryGlucoseValue(currentTime, currentBg.roundToLong().toDouble(), filledGap = filledGap, sourceSensor = lastBg.sourceSensor)
                 newBucketedData.add(newBgReading)

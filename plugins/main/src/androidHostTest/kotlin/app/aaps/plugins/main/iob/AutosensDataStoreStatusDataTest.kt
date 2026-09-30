@@ -168,8 +168,7 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
             } else {
                 val bgDelta = newer.value - older.value
                 val timeDiffToNew = newer.timestamp - currentTime
-                val timeDiffToOlder = currentTime - older.timestamp
-                val filledGap = minOf(timeDiffToOlder, timeDiffToNew) > T.secs(AutosensDataStoreObject.IRREGULAR_DATA_SEC).msecs()
+                val filledGap = newer.timestamp - older.timestamp > T.mins(5).msecs() + T.secs(AutosensDataStoreObject.IRREGULAR_DATA_SEC).msecs()
                 val currentBg = newer.value - timeDiffToNew.toDouble() / (newer.timestamp - older.timestamp) * bgDelta
                 result.add(InMemoryGlucoseValue(currentTime, currentBg.roundToLong().toDouble(), filledGap = filledGap, sourceSensor = lastBg.sourceSensor))
             }
@@ -193,6 +192,65 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
             time -= T.secs(stepSec).msecs() * (if (random.nextInt(60) == 0) random.nextLong(2, 8) else 1) // sometimes a gap
         }
         return out.sortedByDescending { it.timestamp }
+    }
+
+    // ---------- filledGap: a value made up across a missing reading ----------
+
+    /** Regular readings every [stepSec] seconds ending at [newest], newest first, without the ones in [missing]. */
+    private fun regular(newest: Long, stepSec: Long, count: Int, missing: Set<Int> = emptySet()): List<GV> =
+        (0 until count).filter { it !in missing }.map { i ->
+            val time = newest - i * T.secs(stepSec).msecs()
+            GV(raw = 0.0, noise = 0.0, value = bgAt(time), timestamp = time, sourceSensor = SourceSensor.LIBRE_2, trendArrow = TrendArrow.FLAT)
+        }
+
+    private fun gapFlags(store: AutosensDataStoreObject, readings: List<GV>): Pair<List<Boolean>, List<Boolean>> {
+        store.bgReadings = readings
+        store.createBucketedData(aapsLogger, dateUtil)
+        return store.getBucketedDataTableCopy()!!.map { it.filledGap } to store.getStatusDataCopy()!!.map { it.filledGap }
+    }
+
+    @Test
+    fun `three minute source has no filled gaps`() {
+        var store = AutosensDataStoreObject()
+        for (m in 0 until 15 step 3) {
+            val (bucketed, status) = gapFlags(store, regular(minute(m), 180, 200))
+            store = store.clone() as AutosensDataStoreObject
+
+            assertThat(store.lastUsed5minCalculation).isFalse()
+            assertThat(bucketed.count { it }).isEqualTo(0)
+            assertThat(status.count { it }).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun `five minute source out of phase with the grid has no filled gaps`() {
+        // The case from the #5148 addendum: readings at :x1:00, grid anchored at :x0:00, and one 60 s
+        // irregularity in the history, so the recalculated path is used.
+        val store = AutosensDataStoreObject()
+        store.referenceTime = minute(0)
+        val readings = regular(minute(61), 300, 120).mapIndexed { i, gv -> if (i == 60) gv.copy(timestamp = gv.timestamp - T.mins(1).msecs()) else gv }
+        val (bucketed, _) = gapFlags(store, readings)
+
+        assertThat(store.lastUsed5minCalculation).isFalse()
+        assertThat(bucketed[1].timestamp % T.mins(5).msecs()).isEqualTo(minute(0) % T.mins(5).msecs())
+        // Only the two buckets next to the shifted reading span more than 5:30; nothing else is a gap.
+        assertThat(bucketed.count { it }).isAtMost(2)
+    }
+
+    @Test
+    fun `a missing reading is still a filled gap`() {
+        // 3 minute source with readings 20 and 21 missing: a 9 minute hole
+        val (bucketed, status) = gapFlags(AutosensDataStoreObject(), regular(minute(0), 180, 200, missing = setOf(20, 21)))
+        val holeFrom = minute(0) - 22 * T.mins(3).msecs()
+        val holeTo = minute(0) - 19 * T.mins(3).msecs()
+        val statusBuckets = AutosensDataStoreObject().also {
+            it.bgReadings = regular(minute(0), 180, 200, missing = setOf(20, 21))
+            it.createBucketedData(aapsLogger, dateUtil)
+        }.getStatusDataCopy()!!
+
+        assertThat(status.count { it }).isGreaterThan(0)
+        statusBuckets.forEach { assertThat(it.filledGap).isEqualTo(it.timestamp in (holeFrom + 1) until holeTo) }
+        assertThat(bucketed.count { it }).isGreaterThan(0)
     }
 
     @Test
