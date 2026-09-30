@@ -62,8 +62,10 @@ class GlucoseStatusCalculatorAutoIsf(
         // been running faster than the grid's own 5 minute spacing - not just for one CGM brand, but
         // still only for a sensor this app already trusts for SMB-relevant filtering (the same
         // ADVANCED_FILTERING_SENSORS list SafetyPlugin.isAdvancedFilteringEnabled() gates SMB itself
-        // on, with the same AlwaysPromoteAdvancedFiltering escape hatch). A fast or phase-shifted
-        // source leaves most 5 minute buckets interpolated (filledGap=true), and this calculator
+        // on). AlwaysPromoteAdvancedFiltering is this fork's own local preference for bypassing that
+        // list for Safety's own gate - dev does not have it - honored here only so this gate stays
+        // consistent with this fork's Safety behavior, not because it is shared upstream. A fast or
+        // phase-shifted source leaves most 5 minute buckets interpolated (filledGap=true), and this calculator
         // correctly refuses those for the fit; on the grid that means bgAcceleration and
         // duraISFminutes sit at zero for as long as the source stays off-phase (issues #3688, #5148).
         // The raw stream has no such gap - every point in it is a real measurement - so there is
