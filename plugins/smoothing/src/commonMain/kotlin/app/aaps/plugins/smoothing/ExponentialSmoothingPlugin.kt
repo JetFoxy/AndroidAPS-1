@@ -146,4 +146,8 @@ class ExponentialSmoothingPlugin(
 
         return data
     }
+
+    // Every array above is a local built fresh from the input list, nothing is kept between calls,
+    // so a second pass on a shifted grid cannot disturb anything a normal pass learned.
+    override fun smoothWithoutLearning(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> = smooth(data)
 }
