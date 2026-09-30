@@ -56,9 +56,28 @@ class GlucoseStatusCalculatorAutoIsf(
         val fslValue = fsl?.raw
         val fslRaw = fsl?.noise
         val fslSmooth = fsl?.value
-        val fslReally = fsl != null && (cgm.text == "Libre2" || cgm.text == "Libre2 Native" || cgm.text == "Libre3")   // || cgm.text=="G7"
+
+        // Fit directly on the raw stream instead of the bucketed grid whenever the source has recently
+        // been running faster than the grid's own 5 minute spacing - not just for one CGM brand. A fast
+        // or phase-shifted source leaves most 5 minute buckets interpolated (filledGap=true), and this
+        // calculator correctly refuses those for the fit; on the grid that means bgAcceleration and
+        // duraISFminutes sit at zero for as long as the source stays off-phase (issues #3688, #5148).
+        // The raw stream has no such gap - every point in it is a real measurement - so there is nothing
+        // to refuse. Below ~90s the recent-Libre-only behaviour is unchanged (fslMinDur=10); slower fast
+        // sources (e.g. a 3 minute CGM) get the same fslMinDur as the bucketed path (15), since fewer
+        // real samples land inside the fit window per minute of history.
+        var useRawFit = false
         var fslMinDur = 15
-        if (sizeRecords == 1) {
+        if (orig.size > 2) {
+            val recentSpacingMs = (orig[0].timestamp - orig[2].timestamp) / 2.0
+            if (recentSpacingMs < 4 * 60_000) {
+                useRawFit = true
+                sizeRecords = orig.size
+                fslMinDur = if (recentSpacingMs < 90_000) 10 else 15
+            }
+        }
+
+        if (data.size == 1) {
             aapsLogger.debug(LTag.GLUCOSE, "sizeRecords==1")
             return GlucoseStatusAutoIsf(
                 glucose = now.recalculated,
@@ -82,26 +101,34 @@ class GlucoseStatusCalculatorAutoIsf(
 
         val deltaResult = deltaCalculator.calculateDeltas(data)
 
-        // calculate 2 variables for 5% range; still using 5 minute data
+        // calculate 2 variables for 5% range
+        //
+        // Raw readings are never filledGap (they are real measurements by definition), and the
+        // reference point is the raw newest reading rather than the bucketed one, for the same reason
+        // time0 is below: on a fast or phase-shifted source the bucketed nowDate can be stale by close
+        // to a bucket width, which would make every raw "then" look artificially far in the past.
+        val nowDateForSteadyState = if (useRawFit) orig[0].timestamp else nowDate
         val bw = 0.05
-        var sumBG: Double = now.recalculated
+        var sumBG: Double = if (useRawFit) orig[0].value else now.recalculated
         var oldAvg: Double = sumBG
         var minutesDur = 0L
         var n = 1
         for (i in 1 until sizeRecords) {
-            if (data[i].value > 39 && !data[i].filledGap) {
+            val thenValue = if (useRawFit) orig[i].value else data[i].value
+            val thenIsGap = !useRawFit && data[i].filledGap
+            if (thenValue > 39 && !thenIsGap) {
                 n += 1
-                val then = data[i]
-                val thenDate: Long = then.timestamp
+                val thenDate: Long = if (useRawFit) orig[i].timestamp else data[i].timestamp
+                val thenRecalculated = if (useRawFit) orig[i].value else data[i].recalculated
                 //  stop the series if there was a CGM gap greater than 13 minutes, i.e. 2 regular readings
                 //  needs shorter gap for Libre?
-                if (((nowDate - thenDate) / (1000.0 * 60)).roundToInt() - minutesDur > 13) {
+                if (((nowDateForSteadyState - thenDate) / (1000.0 * 60)).roundToInt() - minutesDur > 13) {
                     break
                 }
-                if (then.recalculated > oldAvg * (1 - bw) && then.recalculated < oldAvg * (1 + bw)) {
-                    sumBG += then.recalculated
+                if (thenRecalculated > oldAvg * (1 - bw) && thenRecalculated < oldAvg * (1 + bw)) {
+                    sumBG += thenRecalculated
                     oldAvg = sumBG / n  // was: (i + 1)
-                    minutesDur = ((nowDate - thenDate) / (1000.0 * 60)).roundToLong()
+                    minutesDur = ((nowDateForSteadyState - thenDate) / (1000.0 * 60)).roundToLong()
                 } else {
                     break
                 }
@@ -123,18 +150,8 @@ class GlucoseStatusCalculatorAutoIsf(
         var a1 = 0.0
         var a2 = 0.0
         //var b = 0.0
-        var use1MinuteRaw = false
-        if (fslReally) {
-            if (orig.size > 2) {
-                if (orig[0].timestamp - orig[2].timestamp < 3 * 60000) {
-                    use1MinuteRaw = true
-                    sizeRecords = orig.size
-                    fslMinDur = 10
-                }
-            }
-        }
         aapsLogger.debug(
-            LTag.GLUCOSE, "BgReadings stamp=$fslDate; raw=$fslRaw; value=$fslValue; Libre=$fslReally; fitMinutes=$fslMinDur; fslSmooth=$fslSmooth; " +
+            LTag.GLUCOSE, "BgReadings stamp=$fslDate; raw=$fslRaw; value=$fslValue; useRawFit=$useRawFit; fitMinutes=$fslMinDur; fslSmooth=$fslSmooth; " +
                 "BgBucketed value=$nowValue; recalc=$recalc; smooth=$smooth; filled=$filled; CGM=$cgm"
         )
 
@@ -149,26 +166,26 @@ class GlucoseStatusCalculatorAutoIsf(
             var sx4 = 0.0 // x^4
             var sxy = 0.0 // x*y
             var sx2y = 0.0 // x^2*y
-            val time0 = if (use1MinuteRaw) orig[0].timestamp else data[0].timestamp
+            val time0 = if (useRawFit) orig[0].timestamp else data[0].timestamp
             var tiLast = 0.0
             //# for best numerical accuracy time and bg must be of same order of magnitude
             // scaleTime/scaleBg=1 (raw seconds/mg per unit) is only safe for the 1-minute raw Libre
             // path, where the fit window is short. For the standard 5-minute bucketed path, keep the
             // original 300/50 scale - fitting on raw-second x values (up to ~2850) loses precision in
             // the x^4 terms of the normal-equations solve and skews which window is picked as best fit.
-            val scaleTime = if (use1MinuteRaw) 1.0 else 300.0 // in 5m; values are  0, -1, -2, -3, -4, ...
-            val scaleBg = if (use1MinuteRaw) 1.0 else 50.0    // TIR range is now 1.4 - 3.6
+            val scaleTime = if (useRawFit) 1.0 else 300.0 // in 5m; values are  0, -1, -2, -3, -4, ...
+            val scaleBg = if (useRawFit) 1.0 else 50.0    // TIR range is now 1.4 - 3.6
 
             // if (data[i].recalculated > 38) {  } // not checked in past 1.5 years
             var n = 0
             for (i in 0 until sizeRecords) {
-                val noGap = if (use1MinuteRaw) true else !data[i].filledGap
-                val usableValue = if (use1MinuteRaw) orig[i].value else data[i].recalculated
+                val noGap = if (useRawFit) true else !data[i].filledGap
+                val usableValue = if (useRawFit) orig[i].value else data[i].recalculated
                 if (usableValue > 39 && noGap) {
                     n += 1
                     val thenDate: Long
                     var bg: Double
-                    if (use1MinuteRaw) {
+                    if (useRawFit) {
                         val then = orig[i]
                         thenDate = then.timestamp
                         bg = then.value / scaleBg
@@ -181,7 +198,7 @@ class GlucoseStatusCalculatorAutoIsf(
                     if (-ti * scaleTime > 47 * 60) {                       // skip records older than 47.5 minutes
                         break
                     } else if (ti < tiLast - 11.0 * 60 / scaleTime) {      // stop scan if a CGM gap > 11 minutes is detected
-                        if (i < 3 || (use1MinuteRaw && -ti * scaleTime < fslMinDur * 60)) {   // history too short for fit
+                        if (i < 3 || (useRawFit && -ti * scaleTime < fslMinDur * 60)) {   // history too short for fit
                             duraP = -tiLast * scaleTime / 60.0
                             deltaPl = 0.0
                             deltaPn = 0.0
@@ -206,7 +223,7 @@ class GlucoseStatusCalculatorAutoIsf(
                     var detA = 0.0
                     var detB = 0.0
                     var detC = 0.0
-                    if (n > 3 && (!use1MinuteRaw || -ti * scaleTime > fslMinDur * 60)) {
+                    if (n > 3 && (!useRawFit || -ti * scaleTime > fslMinDur * 60)) {
                         detH = sx4 * (sx2 * n - sx * sx) - sx3 * (sx3 * n - sx * sx2) + sx2 * (sx3 * sx - sx2 * sx2)
                         detA = sx2y * (sx2 * n - sx * sx) - sxy * (sx3 * n - sx * sx2) + sy * (sx3 * sx - sx2 * sx2)
                         detB = sx4 * (sxy * n - sy * sx) - sx3 * (sx2y * n - sy * sx2) + sx2 * (sx2y * sx - sxy * sx2)
@@ -221,7 +238,7 @@ class GlucoseStatusCalculatorAutoIsf(
                         var sResidualSquares = 0.0
                         //var rawBg: Double
                         for (j in 0..i) {
-                            if (use1MinuteRaw) {
+                            if (useRawFit) {
                                 val before = orig[j]
                                 val scaledBg = before.value / scaleBg
                                 sSquares += (scaledBg - yMean).pow(2.0)
@@ -237,7 +254,7 @@ class GlucoseStatusCalculatorAutoIsf(
                                 sResidualSquares += (scaledBg - bgj / scaleBg).pow(2.0)
                             }
                         }
-                        var rSqu = if (use1MinuteRaw) 0.0 else 0.64
+                        var rSqu = if (useRawFit) 0.0 else 0.64
                         if (sSquares != 0.0) {
                             rSqu = 1 - sResidualSquares / sSquares
                         }

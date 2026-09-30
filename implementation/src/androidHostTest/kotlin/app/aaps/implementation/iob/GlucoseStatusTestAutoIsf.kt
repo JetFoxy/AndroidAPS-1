@@ -1,6 +1,7 @@
 package app.aaps.implementation.iob
 
 import app.aaps.core.data.iob.InMemoryGlucoseValue
+import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.time.T
@@ -100,6 +101,45 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         assertThat(DeltaCalculator.average(ArrayList())).isWithin(0.001).of(0.0)
     }
 
+    // #3688 / #5148: a 3 minute (or otherwise off-phase) source leaves most 5 minute buckets
+    // interpolated, which filledGap correctly flags - and this calculator correctly refuses those for
+    // the fit. The bucketed grid below is entirely filledGap, so the old (bucketed-only) behaviour
+    // would give bgAcceleration=0/duraISFminutes=0 no matter how the raw stream looks. With the raw
+    // stream fast enough (3 minutes here, not Libre, not 1 minute), the fit runs on it instead and
+    // produces real numbers.
+    @Test fun aThreeMinuteNonLibreSourceUsesTheRawStreamNotTheStarvedGrid() {
+        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateFullyGapFlaggedBgData())
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(generateThreeMinuteRawStream())
+
+        val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+
+        assertThat(glucoseStatus.duraISFminutes).isGreaterThan(0.0)
+        assertThat(glucoseStatus.parabolaMinutes).isGreaterThan(0.0)
+        assertThat(glucoseStatus.corrSqu).isGreaterThan(0.0)
+        assertThat(glucoseStatus.bgAcceleration).isNotEqualTo(0.0)
+    }
+
+    // Sanity check for the above: a source that has recently been slower than ~4 minutes on average
+    // must not switch to the raw path - the bucketed grid is the right answer there, same as before
+    // this change. Only two raw readings 6 minutes apart, well outside the gate.
+    @Test fun aSlowSourceStaysOnTheBucketedGridEvenWithRawReadingsPresent() {
+        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateValidBgData())
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(
+            listOf(
+                GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(6).msecs(), raw = 0.0, value = 226.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(12).msecs(), raw = 0.0, value = 228.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN),
+            )
+        )
+
+        val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+
+        // Same expectations as calculateValidGlucoseStatusAutoIsf() - identical bucketed input, and the
+        // raw stream present here must not change the result.
+        assertThat(glucoseStatus.bgAcceleration).isWithin(0.01).of(1.0)
+        assertThat(glucoseStatus.duraISFminutes).isEqualTo(35.0)
+    }
+
     // [{"mgdl":214,"mills":1521895773113,"device":"xDrip-DexcomG5","direction":"Flat","filtered":191040,"unfiltered":205024,"noise":1,"rssi":100},{"mgdl":219,"mills":1521896073352,"device":"xDrip-DexcomG5","direction":"Flat","filtered":200160,"unfiltered":209760,"noise":1,"rssi":100},{"mgdl":222,"mills":1521896372890,"device":"xDrip-DexcomG5","direction":"Flat","filtered":207360,"unfiltered":212512,"noise":1,"rssi":100},{"mgdl":220,"mills":1521896673062,"device":"xDrip-DexcomG5","direction":"Flat","filtered":211488,"unfiltered":210688,"noise":1,"rssi":100},{"mgdl":193,"mills":1521896972933,"device":"xDrip-DexcomG5","direction":"Flat","filtered":212384,"unfiltered":208960,"noise":1,"rssi":100},{"mgdl":181,"mills":1521897273336,"device":"xDrip-DexcomG5","direction":"SingleDown","filtered":210592,"unfiltered":204320,"noise":1,"rssi":100},{"mgdl":176,"mills":1521897572875,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":206720,"unfiltered":197440,"noise":1,"rssi":100},{"mgdl":168,"mills":1521897872929,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":201024,"unfiltered":187904,"noise":1,"rssi":100},{"mgdl":161,"mills":1521898172814,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":193376,"unfiltered":178144,"noise":1,"rssi":100},{"mgdl":148,"mills":1521898472879,"device":"xDrip-DexcomG5","direction":"SingleDown","filtered":183264,"unfiltered":161216,"noise":1,"rssi":100},{"mgdl":139,"mills":1521898772862,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":170784,"unfiltered":148928,"noise":1,"rssi":100},{"mgdl":132,"mills":1521899072896,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":157248,"unfiltered":139552,"noise":1,"rssi":100},{"mgdl":125,"mills":1521899372834,"device":"xDrip-DexcomG5","direction":"FortyFiveDown","filtered":144416,"unfiltered":129616.00000000001,"noise":1,"rssi":100},{"mgdl":128,"mills":1521899973456,"device":"xDrip-DexcomG5","direction":"Flat","filtered":130240.00000000001,"unfiltered":133536,"noise":1,"rssi":100},{"mgdl":132,"mills":1521900573287,"device":"xDrip-DexcomG5","direction":"Flat","filtered":133504,"unfiltered":138720,"noise":1,"rssi":100},{"mgdl":127,"mills":1521900873711,"device":"xDrip-DexcomG5","direction":"Flat","filtered":136480,"unfiltered":132992,"noise":1,"rssi":100},{"mgdl":127,"mills":1521901180151,"device":"xDrip-DexcomG5","direction":"Flat","filtered":136896,"unfiltered":132128,"noise":1,"rssi":100},{"mgdl":125,"mills":1521901473582,"device":"xDrip-DexcomG5","direction":"Flat","filtered":134624,"unfiltered":129696,"noise":1,"rssi":100},{"mgdl":120,"mills":1521901773597,"device":"xDrip-DexcomG5","direction":"Flat","filtered":130704.00000000001,"unfiltered":123376,"noise":1,"rssi":100},{"mgdl":116,"mills":1521902075855,"device":"xDrip-DexcomG5","direction":"Flat","filtered":126272,"unfiltered":118448,"noise":1,"rssi":100}]
     private fun generateValidBgData(): MutableList<InMemoryGlucoseValue> {
         val list: MutableList<InMemoryGlucoseValue> = ArrayList()
@@ -128,5 +168,30 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         val list: MutableList<InMemoryGlucoseValue> = ArrayList()
         list.add(InMemoryGlucoseValue(value = 214.0, timestamp = 1514766900000, trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.UNKNOWN))
         return list
+    }
+
+    /** Same shape as generateValidBgData(), but every point is filledGap - a fully starved grid. */
+    private fun generateFullyGapFlaggedBgData(): MutableList<InMemoryGlucoseValue> {
+        val list: MutableList<InMemoryGlucoseValue> = ArrayList()
+        for (i in 0 until 8) {
+            list.add(
+                InMemoryGlucoseValue(
+                    value = 214.0 + i * 2, timestamp = 1514766900000 - T.mins((i * 5).toLong()).msecs(),
+                    trendArrow = TrendArrow.FLAT, sourceSensor = SourceSensor.UNKNOWN, filledGap = true
+                )
+            )
+        }
+        return list
+    }
+
+    /** 20 readings 3 minutes apart, not Libre, curving so the fit has real acceleration to find. */
+    private fun generateThreeMinuteRawStream(): List<GV> {
+        val newest = 1514766900000L
+        return (0 until 20).map { k ->
+            GV(
+                id = 0, timestamp = newest - T.mins((k * 3).toLong()).msecs(),
+                raw = 0.0, value = 200.0 + 0.4 * k * k, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.UNKNOWN
+            )
+        }
     }
 }
