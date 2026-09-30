@@ -83,6 +83,9 @@ class AutosensDataStoreObject : AutosensDataStore {
                 it.autosensDataTable = LongSparseArray<AutosensData>(this.autosensDataTable.size).apply { putAll(this@AutosensDataStoreObject.autosensDataTable) }
                 it.bucketedData = this.bucketedData?.toMutableList()
                 it.statusData = this.statusData?.toMutableList()
+                // Without it the published clone always starts with null, so createBucketedData never sees
+                // a change between the 5 minute and the recalculated path and never clears the stale cache.
+                it.lastUsed5minCalculation = this.lastUsed5minCalculation
             }
         }
 

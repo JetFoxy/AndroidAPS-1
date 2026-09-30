@@ -115,6 +115,7 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
 
         assertThat(next.statusData).isNotNull()
         assertThat((next.clone() as AutosensDataStoreObject).statusData).isEqualTo(next.statusData)
+        assertThat((next.clone() as AutosensDataStoreObject).lastUsed5minCalculation).isFalse()
     }
 
     /**
