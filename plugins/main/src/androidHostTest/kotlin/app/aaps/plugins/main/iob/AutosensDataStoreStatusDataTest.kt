@@ -214,9 +214,9 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
         var store = AutosensDataStoreObject()
         for (m in 0 until 15 step 3) {
             val (bucketed, status) = gapFlags(store, regular(minute(m), 180, 200))
+            assertThat(store.lastUsed5minCalculation).isFalse()
             store = store.clone() as AutosensDataStoreObject
 
-            assertThat(store.lastUsed5minCalculation).isFalse()
             assertThat(bucketed.count { it }).isEqualTo(0)
             assertThat(status.count { it }).isEqualTo(0)
         }
