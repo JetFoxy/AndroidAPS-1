@@ -232,7 +232,7 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
         val (bucketed, _) = gapFlags(store, readings)
 
         assertThat(store.lastUsed5minCalculation).isFalse()
-        assertThat(bucketed[1].timestamp % T.mins(5).msecs()).isEqualTo(minute(0) % T.mins(5).msecs())
+        assertThat(store.getBucketedDataTableCopy()!![1].timestamp % T.mins(5).msecs()).isEqualTo(minute(0) % T.mins(5).msecs())
         // Only the two buckets next to the shifted reading span more than 5:30; nothing else is a gap.
         assertThat(bucketed.count { it }).isAtMost(2)
     }
