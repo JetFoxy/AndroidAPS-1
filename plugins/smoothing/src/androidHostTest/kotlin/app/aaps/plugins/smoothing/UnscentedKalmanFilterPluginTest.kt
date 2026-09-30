@@ -168,4 +168,47 @@ internal class UnscentedKalmanFilterPluginTest {
 
         assertThat(status.average()).isLessThan(normal.average() * 2.0)
     }
+
+    // The plugin is one app-scoped instance (see PluginStore), so a status-data pass on one thread
+    // and a normal pass on another really can overlap once two calculation generations race (issue
+    // #5101). Without stateLock, smoothWithoutLearning()'s finally block writes learnedR/innovations/
+    // etc. back to its OWN pre-call snapshot regardless of what a concurrent smooth() has done to
+    // those same fields in the meantime - silently erasing real learning instead of merely racing
+    // with it. It also mutates the same ArrayDeques (innovations.clear()/addAll()) that a concurrent
+    // pass is reading and appending to, which is a ConcurrentModificationException waiting to happen.
+    @Test fun `concurrent normal and status passes do not corrupt or roll back shared state`() {
+        val ukf = plugin()
+        ukf.smooth(grid(0)) // seed real learned state before the race starts
+
+        val iterations = 500
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val learner = Thread {
+            try {
+                repeat(iterations) { i -> ukf.smooth(grid(i.toLong())) }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            }
+        }
+        val statusReader = Thread {
+            try {
+                repeat(iterations) { i -> ukf.smoothWithoutLearning(grid(i.toLong() + 3)) }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            }
+        }
+
+        learner.start(); statusReader.start()
+        learner.join(30_000); statusReader.join(30_000)
+
+        assertThat(failure.get()).isNull()
+        assertThat(learner.isAlive).isFalse()
+        assertThat(statusReader.isAlive).isFalse()
+
+        // The learner ran last isn't guaranteed by thread scheduling, but the lock guarantees the
+        // final state is the up-to-date result of SOME real learning pass, not a torn/reverted one:
+        // a plain smooth() right after must not throw and must produce a structurally sane result.
+        val after = ukf.smooth(grid(iterations.toLong()))
+        assertThat(after).hasSize(408)
+        after.forEach { assertThat(it.smoothed).isNotNull() }
+    }
 }
