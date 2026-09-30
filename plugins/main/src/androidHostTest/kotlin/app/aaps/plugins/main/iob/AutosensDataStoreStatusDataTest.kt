@@ -169,7 +169,8 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
             } else {
                 val bgDelta = newer.value - older.value
                 val timeDiffToNew = newer.timestamp - currentTime
-                val filledGap = newer.timestamp - older.timestamp > T.mins(5).msecs() + T.secs(AutosensDataStoreObject.IRREGULAR_DATA_SEC).msecs()
+                val gapThreshold = store.typicalIntervalMs(store.bgReadings) + T.secs(AutosensDataStoreObject.IRREGULAR_DATA_SEC).msecs()
+                val filledGap = newer.timestamp - older.timestamp > gapThreshold
                 val currentBg = newer.value - timeDiffToNew.toDouble() / (newer.timestamp - older.timestamp) * bgDelta
                 result.add(InMemoryGlucoseValue(currentTime, currentBg.roundToLong().toDouble(), filledGap = filledGap, sourceSensor = lastBg.sourceSensor))
             }
@@ -239,6 +240,32 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun `an old glitch far back in the loaded window does not force a five minute source onto the recalculated path`() {
+        // isAbout5minData used to scan the whole loaded window (up to 34h): one 45 s irregularity from
+        // hours ago classified an otherwise steady 5 minute source as "not 5 minute data" for as long as
+        // that one reading stayed loaded, which (via the recalculated path) attached the SMB-interval
+        // loop cadence and a second grid to a source that never asked for either. Only the newest
+        // SAMPLE_SIZE gaps decide this now, so a glitch that far back no longer matters.
+        val readings = regular(minute(0), 300, 40).toMutableList() // ~3h20m of clean 5 minute data
+        readings[readings.lastIndex] = readings.last().copy(timestamp = readings.last().timestamp + T.secs(45).msecs())
+        val store = AutosensDataStoreObject()
+        store.bgReadings = readings
+
+        assertThat(store.isAbout5minData(aapsLogger)).isTrue()
+    }
+
+    @Test
+    fun `a recent glitch still classifies the source as not five minute data`() {
+        // Sanity check for the above: the cap only widens the horizon, it does not disable detection.
+        val readings = regular(minute(0), 300, 40).toMutableList()
+        readings[5] = readings[5].copy(timestamp = readings[5].timestamp + T.secs(45).msecs())
+        val store = AutosensDataStoreObject()
+        store.bgReadings = readings
+
+        assertThat(store.isAbout5minData(aapsLogger)).isFalse()
+    }
+
+    @Test
     fun `a missing reading is still a filled gap`() {
         // 3 minute source with readings 20 and 21 missing: a 9 minute hole
         val (bucketed, status) = gapFlags(AutosensDataStoreObject(), regular(minute(0), 180, 200, missing = setOf(20, 21)))
@@ -252,6 +279,26 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
         assertThat(status.count { it }).isGreaterThan(0)
         statusBuckets.forEach { assertThat(it.filledGap).isEqualTo(it.timestamp in (holeFrom + 1) until holeTo) }
         assertThat(bucketed.count { it }).isGreaterThan(0)
+    }
+
+    @Test
+    fun `a single missing reading on a one minute source is still a filled gap`() {
+        // A flat 5:30 threshold missed this: one missing reading on a 1 minute source only widens the
+        // bracket to 2 minutes, nowhere near 5:30, so it used to slip through unflagged into AutoISF's
+        // fit as if it were a real measurement. The threshold now scales with the source's own interval.
+        val store = AutosensDataStoreObject()
+        store.bgReadings = regular(minute(0), 60, 300, missing = setOf(20))
+        store.createBucketedData(aapsLogger, dateUtil)
+
+        // The 5 minute status grid steps land exactly on minute(0), minute(-5), minute(-10), ...; the
+        // bucket at minute(-20) is exactly where reading #20 would be, so it is the one bracketing the
+        // hole (readings #19 and #21 straddle it, 2 minutes apart).
+        val holeBucket = store.getStatusDataCopy()!!.first { it.timestamp == minute(-20) }
+        assertThat(holeBucket.filledGap).isTrue()
+
+        // Sanity: on the same source with nothing missing, nothing is flagged.
+        val (_, statusNoGap) = gapFlags(AutosensDataStoreObject(), regular(minute(0), 60, 300))
+        assertThat(statusNoGap.count { it }).isEqualTo(0)
     }
 
     @Test

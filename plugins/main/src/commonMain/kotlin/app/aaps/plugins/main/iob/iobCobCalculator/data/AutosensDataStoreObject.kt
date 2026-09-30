@@ -45,6 +45,9 @@ class AutosensDataStoreObject : AutosensDataStore {
 
         // Autosens/COB data (table or stored fallback) older than this is treated as stale and not handed out.
         val MAX_AUTOSENS_AGE_MS = T.mins(11).msecs()
+
+        // Gaps sampled to estimate the source's current reading interval (typicalIntervalMs).
+        private const val SAMPLE_SIZE = 30
     }
 
     // we need to make sure that bucketed_data will always have the same timestamp for correct use of cached values
@@ -249,8 +252,15 @@ class AutosensDataStoreObject : AutosensDataStore {
             val bgReadings = bgReadings
             if (bgReadings.size < 3) return true
 
+            // Only the newest SAMPLE_SIZE gaps: a source's cadence is what it is doing now, not what it
+            // did many hours ago. Without this cap, a single 31 second transmitter hiccup anywhere in the
+            // whole loaded window (up to 34h) would classify an otherwise steady 5 minute source as "not
+            // 5 minute data" for as long as that one reading stays loaded - and, since the recalculated
+            // path builds statusData, would keep attaching the SMB-interval loop cadence to a source that
+            // never asked for it.
+            val sampleCount = minOf(SAMPLE_SIZE, bgReadings.size - 1)
             var totalDiff: Long = 0
-            for (i in 1 until bgReadings.size) {
+            for (i in 1..sampleCount) {
                 val bgTime = bgReadings[i].timestamp
                 val lastBgTime = bgReadings[i - 1].timestamp
                 var diff = lastBgTime - bgTime
@@ -263,7 +273,7 @@ class AutosensDataStoreObject : AutosensDataStore {
                     return false
                 }
             }
-            val averageDiff = totalDiff / bgReadings.size / 1000
+            val averageDiff = totalDiff / sampleCount / 1000
             val is5minData = averageDiff < 1
             aapsLogger.debug(LTag.AUTOSENS, "Interval detection: values: ${bgReadings.size} averageDiff: $averageDiff[s] is5minData: $is5minData")
             return is5minData
@@ -368,6 +378,7 @@ class AutosensDataStoreObject : AutosensDataStore {
         val newBucketedData = ArrayList<InMemoryGlucoseValue>()
         val lastBg = readings[0]
         val oldest = readings[readings.size - 1]
+        val gapThreshold = typicalIntervalMs(readings) + T.secs(IRREGULAR_DATA_SEC).msecs()
         var currentTime = startTime
         // First reading at or before currentTime. The list is newest first and currentTime only goes
         // down, so this index only moves forward.
@@ -397,7 +408,12 @@ class AutosensDataStoreObject : AutosensDataStore {
                 // away" marked two of three buckets on a 3 minute source, and every bucket on a 5 minute
                 // source 60 s out of phase with the grid, although no reading was missing. AutoISF skips
                 // gap points, so its parabola and duraISF never ran for those sources (issues #3688, #5148).
-                val filledGap = newer.timestamp - older.timestamp > T.mins(5).msecs() + T.secs(IRREGULAR_DATA_SEC).msecs()
+                //
+                // The threshold scales with the source's own interval (gapThreshold, above), not a flat
+                // 5 minutes: on a 1 minute source a single missing reading only widens the bracket to 2
+                // minutes, well under 5:30, and used to slip through unflagged into a fit that assumes its
+                // inputs are real measurements.
+                val filledGap = newer.timestamp - older.timestamp > gapThreshold
                 val currentBg = newer.value - timeDiffToNew.toDouble() / (newer.timestamp - older.timestamp) * bgDelta
                 val newBgReading = InMemoryGlucoseValue(currentTime, currentBg.roundToLong().toDouble(), filledGap = filledGap, sourceSensor = lastBg.sourceSensor)
                 newBucketedData.add(newBgReading)
@@ -405,6 +421,24 @@ class AutosensDataStoreObject : AutosensDataStore {
             currentTime -= T.mins(5).msecs()
         }
         return newBucketedData
+    }
+
+    /**
+     * The source's normal spacing between consecutive readings, estimated once per bucketing pass
+     * from up to the newest [SAMPLE_SIZE] gaps rather than from the whole loaded window: cadence can
+     * change (a user switching CGM, or a source that becomes irregular), and only the recent behaviour
+     * should decide what counts as a gap right now.
+     *
+     * The median, not the mean: a couple of genuinely missing readings inside the sample would pull a
+     * mean upward and make [bucketsDownFrom] blind to exactly the kind of gap it exists to catch.
+     */
+    internal fun typicalIntervalMs(readings: List<GV>): Long {
+        val sampleSize = minOf(SAMPLE_SIZE, readings.size - 1)
+        if (sampleSize < 1) return T.mins(5).msecs()
+        val gaps = LongArray(sampleSize) { i -> readings[i].timestamp - readings[i + 1].timestamp }
+        gaps.sort()
+        val mid = sampleSize / 2
+        return if (sampleSize % 2 == 1) gaps[mid] else (gaps[mid - 1] + gaps[mid]) / 2
     }
 
     private fun createBucketedData5min(aapsLogger: AAPSLogger, dateUtil: DateUtil) {
