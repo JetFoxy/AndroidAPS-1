@@ -39,4 +39,8 @@ class NoSmoothingPlugin(
 ), Smoothing {
 
     override fun smooth(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> = data
+
+    // Identity either way: nothing here keeps state between calls, so a second pass on a shifted
+    // grid cannot disturb anything a normal pass learned.
+    override fun smoothWithoutLearning(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> = data
 }

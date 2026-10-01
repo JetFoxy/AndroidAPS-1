@@ -8,6 +8,8 @@ import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.concurrent.AapsLock
+import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -230,6 +232,13 @@ class UnscentedKalmanFilterPlugin(
 
     // Consecutive outlier counter (currently used only for diagnostics).
     private var consecutiveOutliers = 0
+
+    // Guards every field above across the two entry points below. The plugin is a single
+    // app-scoped instance (see PluginStore), so a status-data pass on one thread and a normal
+    // pass on another can otherwise interleave: smoothWithoutLearning()'s snapshot/restore would
+    // then overwrite whatever the concurrent normal pass had just learned, silently discarding it
+    // instead of merely racing with it.
+    private val stateLock = AapsLock()
 
     // Event system.
     private val resetRequested = AtomicBoolean(false)
@@ -526,11 +535,49 @@ class UnscentedKalmanFilterPlugin(
     // MAIN FILTERING API
     // ============================================================
 
-    override fun smooth(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> {
+    override fun smooth(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> =
+        stateLock.withLock { smoothOrRaw(data, learn = true) }
+
+    /**
+     * The filter adapts R and fills its innovation windows on every pass, not only for new readings.
+     * A second pass over the same readings on a shifted grid would count them twice, and its newer
+     * first timestamp would make the next normal pass look like time went backwards, which resets the
+     * learning. So remember the learned state and put it back afterwards.
+     *
+     * The snapshot, the pass and the restore all run under [stateLock], together with [smooth]'s own
+     * pass. Without that, a concurrent [smooth] call could learn something between this snapshot and
+     * this restore, and the restore would silently erase it - a real risk on the shared app-scoped
+     * instance this plugin is, whenever two calculation generations overlap.
+     */
+    override fun smoothWithoutLearning(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> = stateLock.withLock {
+        val savedR = learnedR
+        val savedInnovations = innovations.toList()
+        val savedRawInnovationVariance = rawInnovationVariance.toList()
+        val savedPredVarHistory = predVarHistory.toList()
+        val savedMeasurementCount = sessionMeasurementCount
+        val savedOutlierCount = sessionOutlierCount
+        val savedConsecutiveOutliers = consecutiveOutliers
+        try {
+            smoothOrRaw(data, learn = false)
+        } finally {
+            learnedR = savedR
+            innovations.clear()
+            innovations.addAll(savedInnovations)
+            rawInnovationVariance.clear()
+            rawInnovationVariance.addAll(savedRawInnovationVariance)
+            predVarHistory.clear()
+            predVarHistory.addAll(savedPredVarHistory)
+            sessionMeasurementCount = savedMeasurementCount
+            sessionOutlierCount = savedOutlierCount
+            consecutiveOutliers = savedConsecutiveOutliers
+        }
+    }
+
+    private fun smoothOrRaw(data: MutableList<InMemoryGlucoseValue>, learn: Boolean): MutableList<InMemoryGlucoseValue> {
         if (data.isEmpty()) return data
 
         try {
-            return smoothInternal(data)
+            return smoothInternal(data, learn)
         } catch (e: Exception) {
             aapsLogger.error(
                 LTag.GLUCOSE,
@@ -576,8 +623,8 @@ class UnscentedKalmanFilterPlugin(
         return segments
     }
 
-    private fun smoothInternal(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> {
-        if (shouldResetLearning(data[0].timestamp)) {
+    private fun smoothInternal(data: MutableList<InMemoryGlucoseValue>, learn: Boolean): MutableList<InMemoryGlucoseValue> {
+        if (learn && shouldResetLearning(data[0].timestamp)) {
             resetLearning()
         }
 
@@ -590,9 +637,9 @@ class UnscentedKalmanFilterPlugin(
 
         aapsLogger.debug(LTag.GLUCOSE, "UKF: Processing ${segments.size} data segments")
 
-        // Track new measurements across all segments.
-        val previousTimestamp = lastProcessedTimestamp
-        lastProcessedTimestamp = data[0].timestamp
+        // Track new measurements across all segments. Without learning no reading counts as new.
+        val previousTimestamp = if (learn) lastProcessedTimestamp else Long.MAX_VALUE
+        if (learn) lastProcessedTimestamp = data[0].timestamp
 
         // Process each segment independently.
         for ((idx, segment) in segments.withIndex()) {

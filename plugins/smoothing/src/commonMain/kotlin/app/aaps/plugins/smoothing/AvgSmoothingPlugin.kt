@@ -69,6 +69,10 @@ class AvgSmoothingPlugin(
         return data
     }
 
+    // Every value here comes from the input list's own neighbours, nothing is kept between calls,
+    // so a second pass on a shifted grid cannot disturb anything a normal pass learned.
+    override fun smoothWithoutLearning(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue> = smooth(data)
+
     private fun isValid(n: Double): Boolean {
         // For Dexcom: Below 39 is LOW, above 401 Dexcom just says HI
         return n > 39 && n < 401

@@ -2,6 +2,7 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.model.advancedFilteringSupported
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
+import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -33,8 +34,12 @@ class GlucoseStatusCalculatorAutoIsf(
 ) {
 
     fun getGlucoseStatusData(allowOldData: Boolean): GlucoseStatusAutoIsf? {
-        val data = iobCobCalculator.ads.getBucketedDataTableCopy() ?: return null
-        val orig = iobCobCalculator.ads.getBgReadingsDataTableCopy()
+        // One lock for both: a bucketing pass landing between two separate reads could hand back a
+        // statusData snapshot newer than bgReadings, which breaks the "time0 is never older than the
+        // oldest raw point" assumption the fit below relies on (:152/:180ff.).
+        val (data, orig) = iobCobCalculator.ads.dataLock.withLock {
+            (iobCobCalculator.ads.getStatusDataCopy() ?: return null) to iobCobCalculator.ads.getBgReadingsDataTableCopy()
+        }
 
         var sizeRecords = data.size
         if (sizeRecords == 0) {

@@ -113,7 +113,7 @@ class LinearCalibrationPlugin(
             return data
         }
 
-        detectAndNotifyGap(data, sessionStart)
+        if (context.allowSideEffects) detectAndNotifyGap(data, sessionStart)
 
         // Without a recorded SENSOR_CHANGE, entries can span multiple sensors with
         // different bias — fitting across them is unsafe. Gap detection above will
