@@ -39,6 +39,7 @@
     <string name="smbnotallowedinopenloopmode">SMB not allowed in open loop mode</string>
     <string name="maxvalueinpreferences">max value in preferences</string>
     <string name="hardlimit">hard limit</string>
+    <string name="night_mode_smbs_disabled">SMBs are disabled because of an active night mode</string>
 
     <!-- Objectives -->
     <string name="completed_well_done">Completed, well done!</string>

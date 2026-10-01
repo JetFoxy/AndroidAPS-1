@@ -314,6 +314,10 @@ enum class BooleanKey(
         KeysStrings.pref_title_detect_flat_bg_all_sources, KeysStrings.pref_summary_detect_flat_bg_all_sources
     ),
 
+    NightMode("night_mode", false, KeysStrings.pref_title_night_mode),
+    NightModeWithCOB("night_mode_cob", true, KeysStrings.pref_title_night_mode_cob, dependency = NightMode),
+    NightModeLowTT("night_mode_low_tt", true, KeysStrings.pref_title_night_mode_lowtt, dependency = NightMode),
+
     ;
 
 }

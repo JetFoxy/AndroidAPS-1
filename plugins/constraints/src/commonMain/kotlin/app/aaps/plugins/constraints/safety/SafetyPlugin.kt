@@ -10,7 +10,10 @@ import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.constraints.PluginConstraints
 import app.aaps.core.interfaces.constraints.Safety
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.iob.GlucoseStatusProvider
+import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -19,6 +22,7 @@ import app.aaps.core.interfaces.plugin.EnforcedState
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.profile.Profile
+import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.pump.defs.determineCorrectBolusStepSize
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
@@ -28,7 +32,9 @@ import app.aaps.core.interfaces.utils.Round
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.KeysStrings
 import app.aaps.core.keys.StringKey
+import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.withEntries
@@ -37,6 +43,7 @@ import app.aaps.core.objects.extensions.put
 import app.aaps.core.objects.extensions.store
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.constraints.ConstraintsStrings
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -45,6 +52,7 @@ import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metro.IntKey as MetroIntKey
 import kotlinx.serialization.json.JsonObject
+import kotlin.math.roundToInt
 
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @MetroIntKey(800)
@@ -61,7 +69,10 @@ class SafetyPlugin(
     private val persistenceLayer: PersistenceLayer,
     private val dateUtil: DateUtil,
     notificationManager: NotificationManager,
-    private val decimalFormatter: DecimalFormatter
+    private val decimalFormatter: DecimalFormatter,
+    private val glucoseStatusProvider: GlucoseStatusProvider,
+    private val profileFunction: ProfileFunction,
+    private val iobCobCalculator: IobCobCalculator
 ) : PluginBase(
     PluginDescription()
         .mainType(PluginType.CONSTRAINTS)
@@ -97,7 +108,65 @@ class SafetyPlugin(
     override suspend fun isSMBModeEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
         val closedLoop = constraintChecker.isClosedLoopAllowed()
         if (!closedLoop.value()) value.set(false, rh.gs(ConstraintsStrings.smbnotallowedinopenloopmode), this)
+
+        val nightModeResult = checkNightMode()
+        aapsLogger.debug(LTag.CONSTRAINTS, "Night mode result: ${nightModeResult ?: "active"}")
+        if (nightModeResult == null) value.set(false, rh.gs(ConstraintsStrings.night_mode_smbs_disabled), this)
+
         return value
+    }
+
+    /**
+     * Minutes since midnight for an "HH:mm" string, or null if it doesn't parse. Night mode must never
+     * crash the constraint chain over a malformed stored value (e.g. from a bad import/sync), so a bad
+     * string is treated as "night mode can't be evaluated" rather than thrown.
+     */
+    private fun parseMinutesOfDay(value: String): Int? {
+        val parts = value.split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
+    /**
+     * @return null when SMBs should be blocked by night mode, otherwise a reason night mode is not blocking them
+     */
+    private suspend fun checkNightMode(): String? {
+        if (!preferences.get(BooleanKey.NightMode)) return "disabled in settings"
+
+        val bg = glucoseStatusProvider.glucoseStatusData?.glucose ?: return "no glucose data"
+        val profile = profileFunction.getProfile() ?: return "no profile"
+
+        val start = parseMinutesOfDay(preferences.get(StringKey.NightModeBegin))
+        val end = parseMinutesOfDay(preferences.get(StringKey.NightModeEnd))
+        if (start == null || end == null) return "invalid night mode time"
+
+        val currentMin = MidnightUtils.secondsFromMidnight(dateUtil.now()) / 60
+        val offset = preferences.getRaw(UnitDoubleKey.NightModeBgOffset).roundToInt()
+
+        aapsLogger.debug(LTag.CONSTRAINTS, "Night mode: start=$start, end=$end, offset=$offset mg/dl")
+
+        val active =
+            if (start < end) currentMin in start until end
+            else currentMin >= start || currentMin < end
+        if (!active) return "inactive period"
+
+        val profileTarget = profile.getTargetMgdl()
+
+        if (preferences.get(BooleanKey.NightModeWithCOB)) {
+            val cob = iobCobCalculator.getCobInfo("SafetyPlugin_NightMode").displayCob
+            if (cob != null && cob > 0) return "COB > 0"
+        }
+
+        if (preferences.get(BooleanKey.NightModeLowTT)) {
+            val tt = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
+            if (tt != null && tt.highTarget.roundToInt() < profileTarget) return "low TT"
+        }
+
+        val blockSMB = bg < (profileTarget + offset)
+        return if (blockSMB) null else "not in range: $bg > $profileTarget + $offset (${profileTarget + offset})"
     }
 
     override suspend fun isAdvancedFilteringEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
@@ -201,13 +270,46 @@ class SafetyPlugin(
             DoubleKey.SafetyMaxBolus,
             IntKey.SafetyMaxCarbs,
             BooleanKey.AlwaysPromoteAdvancedFiltering,
-            BooleanKey.DetectFlatBgOnAllSources
+            BooleanKey.DetectFlatBgOnAllSources,
+            PreferenceSubScreenDef(
+                key = "safety_night_mode_settings",
+                title = KeysStrings.pref_title_night_mode,
+                items = listOf(
+                    BooleanKey.NightMode,
+                    StringKey.NightModeBegin,
+                    StringKey.NightModeEnd,
+                    UnitDoubleKey.NightModeBgOffset,
+                    BooleanKey.NightModeWithCOB,
+                    BooleanKey.NightModeLowTT
+                )
+            )
         ),
         icon = pluginDescription.icon
     )
 
-    override fun configuration(): JsonObject = JsonObject(emptyMap())
+    override fun configuration(): JsonObject =
+        JsonObject(emptyMap())
+            .put(StringKey.SafetyAge, preferences)
+            .put(DoubleKey.SafetyMaxBolus, preferences)
+            .put(IntKey.SafetyMaxCarbs, preferences)
+            .put(BooleanKey.NightMode, preferences)
+            .put(StringKey.NightModeBegin, preferences)
+            .put(StringKey.NightModeEnd, preferences)
+            .put(UnitDoubleKey.NightModeBgOffset, preferences)
+            .put(BooleanKey.NightModeWithCOB, preferences)
+            .put(BooleanKey.NightModeLowTT, preferences)
 
-    override fun applyConfiguration(configuration: JsonObject) {}
+    override fun applyConfiguration(configuration: JsonObject) {
+        configuration
+            .store(StringKey.SafetyAge, preferences)
+            .store(DoubleKey.SafetyMaxBolus, preferences)
+            .store(IntKey.SafetyMaxCarbs, preferences)
+            .store(BooleanKey.NightMode, preferences)
+            .store(StringKey.NightModeBegin, preferences)
+            .store(StringKey.NightModeEnd, preferences)
+            .store(UnitDoubleKey.NightModeBgOffset, preferences)
+            .store(BooleanKey.NightModeWithCOB, preferences)
+            .store(BooleanKey.NightModeLowTT, preferences)
+    }
 
 }

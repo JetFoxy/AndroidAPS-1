@@ -141,7 +141,8 @@ class ConstraintsCheckerImplTest : TestBaseWithProfile() {
         safetyPlugin =
             SafetyPlugin(
                 aapsLogger, text, preferences, constraintChecker, activePlugin, hardLimits,
-                config, persistenceLayer, dateUtil, notificationManager, decimalFormatter
+                config, persistenceLayer, dateUtil, notificationManager, decimalFormatter,
+                smbGlucoseStatusProvider, profileFunction, iobCobCalculator
             )
         val constraintsPluginsList = ArrayList<PluginBase>()
         constraintsPluginsList.add(safetyPlugin)

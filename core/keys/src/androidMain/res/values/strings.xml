@@ -82,6 +82,13 @@
     <string name="pref_summary_always_promote_advanced_filtering">[DANGEROUS] Disable CGM whitelist, allows SMBs being always enabled on all CGMs</string>
     <string name="pref_title_detect_flat_bg_all_sources">Detect stuck CGM readings on all sources</string>
     <string name="pref_summary_detect_flat_bg_all_sources">Treat unchanged glucose values (less than 2 mg/dl spread over 45 minutes) as invalid data regardless of CGM type. Without this, the check only runs on Libre 1 sources. Enable if your CGM can keep broadcasting the last value after the sensor expires.</string>
+    <string name="pref_title_night_mode">Night mode</string>
+    <string name="pref_title_night_mode_begin">Night mode beginning</string>
+    <string name="pref_title_night_mode_end">Night mode ending</string>
+    <string name="pref_title_night_mode_bg_offset">Night mode target BG offset</string>
+    <string name="pref_summary_night_mode_bg_offset">If BG is higher than Target BG plus Target BG offset, there would be no SMBs.</string>
+    <string name="pref_title_night_mode_cob">Disable night mode with COB</string>
+    <string name="pref_title_night_mode_lowtt">Disable night mode with low TT</string>
 
     <!-- Maintenance preferences -->
     <string name="pref_title_maintenance_enable_fabric">Enable Fabric crash reporting</string>

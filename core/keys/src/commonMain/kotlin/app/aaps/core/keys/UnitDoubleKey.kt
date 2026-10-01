@@ -52,6 +52,15 @@ enum class UnitDoubleKey(
         summary = KeysStrings.dynisf_bg_cap_summary,
         dependency = BooleanKey.ApsUseDynamicSensitivity,
         defaultedBySM = true
+    ),
+    NightModeBgOffset(
+        key = "night_mode_glucose_offset",
+        defaultValue = 0.0,
+        minMgdl = 0,
+        maxMgdl = 90,
+        title = KeysStrings.pref_title_night_mode_bg_offset,
+        summary = KeysStrings.pref_summary_night_mode_bg_offset,
+        dependency = BooleanKey.NightMode
     )
     ;
 
