@@ -7,6 +7,7 @@ import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.aps.AutosensDataStore
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
+import app.aaps.core.interfaces.concurrent.AapsLock
 import app.aaps.plugins.aps.openAPS.DeltaCalculator
 import app.aaps.plugins.aps.openAPSAutoISF.GlucoseStatusCalculatorAutoIsf
 import app.aaps.plugins.aps.openAPSAutoISF.extensions.asRounded
@@ -29,6 +30,9 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     fun prepare() {
         whenever(dateUtil.now()).thenReturn(1514766900000L + T.mins(1).msecs())
         whenever(iobCobCalculator.ads).thenReturn(autosensDataStore)
+        // getGlucoseStatusData() reads statusData and bgReadings under dataLock, a real reentrant lock
+        // on the production object; an unstubbed mock getter returns null and NPEs on .withLock.
+        whenever(autosensDataStore.dataLock).thenReturn(AapsLock())
     }
 
     @Test fun toStringShouldBeOverloaded() {
