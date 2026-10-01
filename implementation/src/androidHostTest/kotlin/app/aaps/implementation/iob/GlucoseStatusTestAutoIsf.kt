@@ -113,7 +113,7 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     // (Dexcom G6 native via xDrip - not Libre, not 1 minute), the fit runs on it instead and produces
     // real numbers.
     @Test fun aThreeMinuteTrustedNonLibreSourceUsesTheRawStreamNotTheStarvedGrid() {
-        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateFullyGapFlaggedBgData())
+        whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateFullyGapFlaggedBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(generateThreeMinuteRawStream())
 
         val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
@@ -129,7 +129,7 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     // SMB itself on) must still be refused, same as it always was. Otherwise identical to the trusted
     // version above - same starved grid, same 3 minute raw stream, only the sensor differs.
     @Test fun aThreeMinuteUntrustedSourceStaysOnTheStarvedGrid() {
-        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateFullyGapFlaggedBgData())
+        whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateFullyGapFlaggedBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(generateThreeMinuteRawStream(sourceSensor = SourceSensor.UNKNOWN))
 
         val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
@@ -143,7 +143,7 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     // switch to the raw path - the bucketed grid is the right answer there, same as before this
     // change. Only three trusted-sensor raw readings 6 minutes apart, well outside the cadence gate.
     @Test fun aSlowTrustedSourceStaysOnTheBucketedGridEvenWithRawReadingsPresent() {
-        whenever(autosensDataStore.getBucketedDataTableCopy()).thenReturn(generateValidBgData())
+        whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateValidBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(
             listOf(
                 GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
