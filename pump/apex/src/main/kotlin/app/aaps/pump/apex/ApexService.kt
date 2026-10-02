@@ -34,6 +34,11 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.updateAndGet
 import app.aaps.core.utils.notifyAll
 import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.connectivity.ApexBluetooth
@@ -184,6 +189,21 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
     private var connectionId = 0
 
+    /**
+     * Phase 3 Part 1: the same connection state the booleans above hold, as one sealed value.
+     * Written next to every boolean write; read by nothing yet, so it cannot change behaviour.
+     */
+    private val _linkState = MutableStateFlow<LinkState>(LinkState.Idle)
+    val linkState: StateFlow<LinkState> = _linkState.asStateFlow()
+
+    private fun linkEvent(event: LinkEvent) {
+        val now = System.currentTimeMillis()
+        var from: LinkState = LinkState.Idle
+        val to = _linkState.updateAndGet { cur -> from = cur; LinkTransitions.next(cur, event, now) }
+        if (from != to) trace("link.transition", "from=${from.traceName} to=${to.traceName} event=${event::class.simpleName}")
+        else if (event is LinkEvent.HandshakeSucceeded) trace("link.unexpected", "event=HandshakeSucceeded in=${from.traceName}")
+    }
+
     // Tracks whether we've already sent UpdateUsedBasalProfile for USED_BASAL_PATTERN_INDEX
     // to avoid re-sending on every heartbeat while pump returns stale currentBasalPattern.
     private var pendingBasalPatternIndex: Int = -1
@@ -219,7 +239,8 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             " mDis=${manualDisconnect.i} noRec=${retryReconnectInFlight.i} conFin=${connectionFinished.i}" +
             " stopReq=${stopConnectionRequested.i} loop=${isDisconnectLoopRunning.i}" +
             " bolus=${pump.inProgressBolus?.let { if (it.lockHistory) "locking" else "open" } ?: "-"}" +
-            " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}"
+            " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}" +
+            " link=${_linkState.value.traceName}"
 
     private val Boolean.i get() = if (this) 1 else 0
 
@@ -368,6 +389,10 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             isLinkUp = { connectionStatus == ApexBluetooth.Status.CONNECTED },
         )
         commandActor.start()
+
+        // Phase 3 Part 1: the BLE link's own drop signal, next to the GATT callback. `connected` is
+        // backed by a StateFlow that starts false, so drop(1) skips the replay of the current value.
+        serviceScope.launch { apexBluetooth.connected.drop(1).filter { !it }.collect { linkEvent(LinkEvent.LinkDown) } }
 
         // Initialize preference polling baseline (EventPreferenceChange not available in 4.0).
         lastKnownSerial = preferences.get(ApexStringKey.SerialNumber)
@@ -1692,6 +1717,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             preferences.put(ApexStringKey.BluetoothAddress, "")
         }
         manualDisconnect = false
+        linkEvent(LinkEvent.ConnectRequested)
         lastConnectCallTime = SystemClock.elapsedRealtime()
         apexBluetooth.connect()
     }
@@ -1706,6 +1732,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
         lastDisconnect = SystemClock.uptimeMillis()
         manualDisconnect = !isReconnect
+        linkEvent(if (isReconnect) LinkEvent.ReconnectRequested else LinkEvent.ManualDisconnect)
         if (manualDisconnect) {
             // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
             // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
@@ -1734,6 +1761,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
      * per-attempt token.
      */
     private fun disconnectAfterHandshakeFailure(step: String) {
+        linkEvent(LinkEvent.HandshakeFailed(step))
         if (apexBluetooth.status != ApexBluetooth.Status.CONNECTED) {
             trace("handshake.fail.stale", "step=$step - link already down, reconnect already in progress elsewhere")
             return
@@ -1852,6 +1880,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     override fun onConnect() {
         try {
             trace("handshake.start")
+            linkEvent(LinkEvent.HandshakeStarted)
             status.addAction(ApexDriverStatus.Action.Initializing, R.string.action_initializing)
 
             connectionId++
@@ -1942,6 +1971,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
             pump.isInitialized = true
             connectionFinished = true
+            linkEvent(LinkEvent.HandshakeSucceeded)
             retryReconnectInFlight = false
             consecutiveHeartbeatTimeouts = 0
             apexBluetooth.markConnectSuccess()
@@ -2035,11 +2065,13 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     fun stopConnectionLoop() {
         aapsLogger.debug(LTag.PUMPCOMM, "stopConnectionLoop requested")
         stopConnectionRequested = true
+        linkEvent(LinkEvent.StopRequestedByQueue)
     }
 
     override fun onDisconnect() {
         aapsLogger.debug(LTag.PUMPCOMM, "onDisconnect")
         trace("disconnect.observed")
+        linkEvent(LinkEvent.GattDisconnected(manual = manualDisconnect))
         pump.inProgressBolus?.lockHistory = false
         pump.inProgressBolus?.useFallbackDose = true
         pump.lastWrittenProfile = null
