@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.bluetooth.BluetoothAdapter
 import android.os.Binder
 import android.os.IBinder
 import android.os.SystemClock
@@ -423,6 +424,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         pump.serialNumber = apexDeviceInfo.serialNumber
 
         registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
+        registerReceiver(adapterStateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
     }
 
     override fun onDestroy() {
@@ -430,6 +432,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         commandActor.stop()
         serviceScope.cancel()
         unregisterReceiver(screenOnReceiver)
+        unregisterReceiver(adapterStateReceiver)
         disconnect()
         apexDispatcher.close()
         apexBluetooth.shutdown()
@@ -2023,6 +2026,23 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     }
 
     @Volatile private var isDisconnectLoopRunning = false
+
+    /**
+     * Phase 3 Part 1: records the OS radio toggle only. It deliberately does nothing else yet — no
+     * disconnect, no spawnLoop() — so the census can show how often the event actually arrives
+     * before Part 2 acts on it.
+     */
+    private val adapterStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_OFF -> linkEvent(LinkEvent.AdapterTurnedOff)
+                BluetoothAdapter.STATE_ON  -> linkEvent(LinkEvent.AdapterTurnedOn)
+                else                       -> Unit // TURNING_* — ignored
+            }
+        }
+    }
+
     private fun spawnLoop() {
         if (isDisconnectLoopRunning) return trace("reconnectLoop.alreadyRunning")
         isDisconnectLoopRunning = true
