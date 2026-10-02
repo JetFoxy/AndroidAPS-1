@@ -173,8 +173,8 @@ open class OpenAPSAutoISFPlugin(
     val iobThresholdPercent; get() = preferences.get(IntKey.ApsAutoIsfIobThPercent)
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
-    private val useActivityClassifier; get() = preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
-    private val useActivityTargetOffset; get() = preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
+    private val useActivityClassifier; get() = preferences.get(BooleanKey.ActivityMonitorDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
+    private val useActivityTargetOffset; get() = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
     private val useDynamicCrInAutoIsfCalculations; get() = preferences.get(BooleanKey.ApsAutoIsfUseDynamicCrInCalculations)
     private val calibrationDuration; get() = preferences.get(IntKey.FslCalibrationDuration)
     private val recentSteps5Minutes ; get() = StepService.getRecentStepCount5Min()
