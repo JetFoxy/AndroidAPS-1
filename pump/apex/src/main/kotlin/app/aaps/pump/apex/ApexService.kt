@@ -149,9 +149,25 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     // service onConnect()'s own handshake reads while a reconnect is in progress.
     private lateinit var commandActor: ApexCommandActor
 
-    private var unreachableWatchdogJob: Job? = null
+    private val linkWatchdogs = ApexLinkWatchdogs(
+        scope = serviceScope,
+        heartbeatSilenceMs = HEARTBEAT_PERIOD_MINUTES * 3 * 60000L,
+        unreachableAfterMs = 120000L,
+        onHeartbeatSilence = {
+            aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
+            trace("watchdog.heartbeatSilence.fire")
+            disconnect(isReconnect = true, force = true)
+        },
+        onUnreachable = {
+            notificationManager.post(
+                NotificationId.PUMP_UNREACHABLE,
+                rh.gs(R.string.error_pump_unreachable),
+                level = NotificationLevel.URGENT
+            )
+            aapsLogger.error(LTag.PUMP, "Pump unreachable!")
+        },
+    )
     private var heartbeatJob: Job? = null
-    private val timerLock = Any()
     private var fillStaleNotificationPosted = false
 
     private var lastBolusDateTime = DateTime(0)
@@ -1390,15 +1406,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         // Reset watchdog: if the next heartbeat doesn't arrive within 3× the expected interval,
         // the pump has gone silent (silent BLE drop without GATT callback). Force a reconnect so
         // we don't stay stuck in a "phantom connected" state indefinitely.
-        synchronized(timerLock) {
-            unreachableWatchdogJob?.cancel()
-            unreachableWatchdogJob = serviceScope.launch {
-                delay(HEARTBEAT_PERIOD_MINUTES * 3 * 60000L)
-                aapsLogger.error(LTag.PUMPCOMM, "Heartbeat watchdog: no heartbeat for ${HEARTBEAT_PERIOD_MINUTES * 3} min, forcing reconnect")
-                trace("watchdog.heartbeatSilence.fire")
-                disconnect(isReconnect = true, force = true)
-            }
-        }
+        linkWatchdogs.onHeartbeat()
 
         trace("heartbeat.recv")
         status.addAction(ApexDriverStatus.Action.Heartbeat, R.string.action_heartbeat)
@@ -1701,10 +1709,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         if (manualDisconnect) {
             // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
             // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
-            synchronized(timerLock) {
-                unreachableWatchdogJob?.cancel()
-                unreachableWatchdogJob = null
-            }
+            linkWatchdogs.reset()
         }
         apexBluetooth.disconnect()
         if (isReconnect)
@@ -1931,10 +1936,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
                 spawnHeartbeatLoop()
             }
 
-            synchronized(timerLock) {
-                unreachableWatchdogJob?.cancel()
-                unreachableWatchdogJob = null
-            }
+            linkWatchdogs.reset()
             notificationManager.dismiss(NotificationId.PUMP_UNREACHABLE)
             pump.lastDataTimeFlow.value = System.currentTimeMillis()
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
@@ -2050,18 +2052,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
         lastConnectedFlow.value = System.currentTimeMillis()
 
-        synchronized(timerLock) {
-            if (unreachableWatchdogJob == null)
-                unreachableWatchdogJob = serviceScope.launch {
-                    delay(120000)
-                    notificationManager.post(
-                        NotificationId.PUMP_UNREACHABLE,
-                        rh.gs(R.string.error_pump_unreachable),
-                        level = NotificationLevel.URGENT
-                    )
-                    aapsLogger.error(LTag.PUMP, "Pump unreachable!")
-                }
-        }
+        linkWatchdogs.onLinkLost()
 
         if (!manualDisconnect) spawnLoop()
     }
