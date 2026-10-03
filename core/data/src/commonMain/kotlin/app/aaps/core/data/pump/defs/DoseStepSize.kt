@@ -43,7 +43,9 @@ enum class DoseStepSize(private val entries: Array<DoseStepSizeEntry>) {
     ),
     Apex(
         arrayOf(
-            DoseStepSizeEntry(0.0, Double.MAX_VALUE, 0.01)
+            DoseStepSizeEntry(0.0, 1.0, 0.025),
+            DoseStepSizeEntry(1.0, 2.0, 0.05),
+            DoseStepSizeEntry(2.0, Double.MAX_VALUE, 0.1)
         )
     );
 
