@@ -74,6 +74,16 @@ class TriggerConnectorTest : TriggerTestBase() {
         assertThat(t.shouldRun()).isFalse()
     }
 
+    /**
+     * Repro for upstream bug: an unknown trigger type falls back to a bare `TriggerConnector`, whose
+     * empty `shouldRun()` is vacuously true. A rule carrying a trigger from a newer/different version
+     * (or one that was renamed) therefore fires unconditionally instead of not firing.
+     */
+    @Test fun unknownTriggerTypeDoesNotAlwaysFire() = runTest {
+        val t = triggerFactory.instantiate("""{"type":"TriggerFromTheFuture","data":{}}""".asJsonObject())
+        assertThat(t.shouldRun()).isFalse()
+    }
+
     @Test fun toJSONTest() = runTest {
         val t = TriggerConnector(triggerDeps)
         JSONAssert.assertEquals(emptyCanonical, t.toJSON(), true)
