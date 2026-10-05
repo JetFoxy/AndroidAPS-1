@@ -814,6 +814,14 @@ class LoopPlugin(
             aapsLogger.debug(LTag.APS, "acceptChangeRequest: queue is held (settings being applied), not enacting")
             return
         }
+        // Same guard as `invoke` and `applySMBRequest`: SUSPENDED_BY_USER/SUSPENDED_BY_PUMP/DISCONNECTED_PUMP
+        // are software states the hardware pump does not know about, so applyTBRRequest's
+        // pump.isSuspended() check does not catch them.
+        val currentRunningMode = runningMode()
+        if (currentRunningMode.pausesLoopExecution()) {
+            aapsLogger.debug(LTag.APS, "acceptChangeRequest: loop is $currentRunningMode, not enacting")
+            return
+        }
         lastRun?.let { lastRun ->
             lastRun.constraintsProcessed?.let { constraintsProcessed ->
                 // Protected for the same reason as the enactment in `invoke`, and it matters more

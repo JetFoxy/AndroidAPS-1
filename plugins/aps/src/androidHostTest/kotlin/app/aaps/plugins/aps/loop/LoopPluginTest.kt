@@ -878,6 +878,9 @@ class LoopPluginTest : TestBaseWithProfile() {
         whenever(virtualPumpPlugin.baseBasalRate).thenReturn(PumpRate(1.0))
         whenever(ch.fromPump(any<PumpRate>())).thenReturn(1.0)
         whenever(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(null)
+        whenever(persistenceLayer.getRunningModeActiveAt(anyLong())).thenReturn(
+            RM(mode = RM.Mode.OPEN_LOOP, timestamp = 0L, duration = 0L)
+        )
 
         val request = mock<APSResult>()
         whenever(request.isTempBasalRequested).thenReturn(true)

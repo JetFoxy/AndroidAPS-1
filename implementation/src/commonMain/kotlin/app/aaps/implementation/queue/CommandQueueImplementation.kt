@@ -291,7 +291,7 @@ class CommandQueueImplementation(
             queueLock.withLock {
                 for (i in queue.indices.reversed()) {
                     if (queue[i].commandType == type) {
-                        queue[i].cancel(CoreUiStrings.command_replaced)
+                        queue[i].cancel(CoreUiStrings.command_replaced, success = true, cancelled = true)
                         queue.removeAt(i)
                     }
                 }
@@ -497,8 +497,10 @@ class CommandQueueImplementation(
             notifyAboutNewCommand()
         }
         val result = deferred.await()
-        // Persist carbs only when the bolus actually succeeded.
-        if (hasCarbs && result.success) {
+        // Persist carbs only when the bolus actually succeeded. A queued bolus superseded/cancelled
+        // before it ran reports success = true (see Command.cancel) but cancelled = true - no insulin
+        // ever reached the pump, so the carbs must not be recorded either.
+        if (hasCarbs && result.success && !result.cancelled) {
             aapsLogger.debug(LTag.PUMPQUEUE, "Going to store carbs")
             detailedBolusInfo.carbs = originalCarbs
             try {

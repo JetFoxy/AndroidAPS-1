@@ -146,7 +146,10 @@ class PumpWithConcentrationImpl(
                 return pumpEnactResultProvider().success(true).enacted(false).bolusDelivered(0.0)
             }
         }
-        return activePumpInternal.deliverTreatment(detailedBolusInfo)
+        val innerResult = activePumpInternal.deliverTreatment(detailedBolusInfo)
+        // The driver answered in pump units (cU) for anything we converted above; convert back to IU
+        // so callers (NS upload, loop screen, SMS enacted.smb) see the dose in the unit the user chose.
+        return if (detailedBolusInfo.bolusType != BS.Type.PRIMING) innerResult.bolusDelivered(innerResult.bolusDelivered * concentration) else innerResult
     }
 
     override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult =

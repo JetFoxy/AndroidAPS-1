@@ -90,12 +90,13 @@ class TriggerFactory(
         try {
             val type = obj.lenientString("type")
             val data = obj["data"] as? JsonObject ?: JsonObject(emptyMap())
-            // An unknown type reads as an empty connector, which is what it always did - a rule
-            // written by a newer version must not take the whole list down.
-            return empty(type)?.fromJSON(data.toString()) ?: TriggerConnector(deps)
+            // An unknown type reads as an empty connector, so a rule written by a newer version does
+            // not take the whole list down - but an empty connector must never fire on its own. OR is
+            // the empty-false identity (see TriggerConnector.shouldRun); AND would make it always fire.
+            return empty(type)?.fromJSON(data.toString()) ?: TriggerConnector(deps, TriggerConnector.Type.OR)
         } catch (e: Exception) {
             aapsLogger.error(LTag.AUTOMATION, "Error parsing $obj : $e")
         }
-        return TriggerConnector(deps)
+        return TriggerConnector(deps, TriggerConnector.Type.OR)
     }
 }

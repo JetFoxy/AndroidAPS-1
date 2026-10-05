@@ -1095,10 +1095,10 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
 
         assertThat(commandQueue.size()).isEqualTo(0)
         assertThat(result).isNotNull()
-        // The queued bolus was never delivered, so it must not store carbs ...
+        // The queued bolus was never delivered, so it must not store carbs. success stays true by
+        // design (see Command.cancel) - cancelled = true is what marks it as "nothing delivered".
         verify(persistenceLayer, never()).insertOrUpdateCarbs(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
-        // ... and must not report success.
-        assertThat(result!!.success).isFalse()
+        assertThat(result!!.cancelled).isTrue()
     }
 
     /**
