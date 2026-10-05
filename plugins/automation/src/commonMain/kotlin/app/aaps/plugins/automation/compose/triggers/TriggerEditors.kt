@@ -62,6 +62,7 @@ import app.aaps.plugins.automation.triggers.TriggerTimeRange
 import app.aaps.plugins.automation.triggers.TriggerAutomationState
 import app.aaps.plugins.automation.triggers.TriggerCycleDay
 import app.aaps.plugins.automation.triggers.TriggerCyclePhase
+import app.aaps.plugins.automation.triggers.TriggerUnknown
 import app.aaps.plugins.automation.triggers.TriggerWifiSsid
 
 @Composable
@@ -112,6 +113,7 @@ fun TriggerEditor(
             is TriggerCycleDay           -> TriggerCycleDayEditor(trigger, onChange)
             is TriggerCyclePhase         -> TriggerCyclePhaseEditor(trigger, onChange)
             is TriggerConnector          -> Text("Connector")
+            is TriggerUnknown            -> Text(trigger.friendlyDescription())
             else                         -> Text(trigger::class.simpleName.orEmpty())
         }
     }

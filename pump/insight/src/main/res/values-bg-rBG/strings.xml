@@ -23,7 +23,6 @@
     <string name="insight_pairing">Insight свързване</string>
     <string name="insight_alert_formatter">%1$s:%2$s</string>
     <string name="tube_changed">Тръба сменена</string>
-    <string name="insight_local">Accu-Chek Insight</string>
     <string name="insightpump_shortname">Sight</string>
     <string name="insight_alert_notification_channel">Аларми за Insight Pump</string>
     <string name="disable_vibration">Изключи вибрациите при ръчно подаване на болус</string>

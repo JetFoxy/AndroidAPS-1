@@ -58,11 +58,9 @@ class TriggerConnector(deps: TriggerDeps) : Trigger(deps) {
     fun size(): Int = list.size
 
     override suspend fun shouldRun(): Boolean {
-        // Identity element for an empty list: AND()=true (no condition blocks), OR()=false, XOR()=false.
-        // Using `true` unconditionally here used to make an unknown-trigger-type fallback (an empty
-        // connector from TriggerFactory) fire every rule that referenced it.
-        if (list.isEmpty()) return connectorType == Type.AND
-        var result = list[0].shouldRun()
+        var result = true
+        // check first trigger
+        if (list.isNotEmpty()) result = list[0].shouldRun()
         // check all others
         for (i in 1 until list.size) {
             result = connectorType.apply(result, list[i].shouldRun())
