@@ -949,6 +949,47 @@ class LoopPluginTest : TestBaseWithProfile() {
     }
 
     /**
+     * Repro for upstream bug: `SUSPENDED_BY_USER` is a software state, the hardware pump is not
+     * suspended, so `applyTBRRequest`'s `pump.isSuspended()` check does not catch it. `invoke` and
+     * `applySMBRequest` guard with `runningMode().pausesLoopExecution()`; the open-loop accept path
+     * does not, so a positive TBR is sent while the loop is supposed to be paused.
+     */
+    @Test
+    fun `acceptChangeRequest does not enact while the loop is suspended by the user`() = runTest {
+        whenever(profileFunction.getProfile()).thenReturn(mock<EffectiveProfile>())
+        whenever(virtualPumpPlugin.isInitialized()).thenReturn(true)
+        // Hardware pump is NOT suspended - only the software running mode says "paused".
+        whenever(virtualPumpPlugin.isSuspended()).thenReturn(false)
+        whenever(virtualPumpPlugin.pumpDescription).thenReturn(PumpDescription().apply { basalStep = 0.05 })
+        whenever(virtualPumpPlugin.baseBasalRate).thenReturn(PumpRate(1.0))
+        whenever(ch.fromPump(any<PumpRate>())).thenReturn(1.0)
+        whenever(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(null)
+        whenever(persistenceLayer.getRunningModeActiveAt(anyLong())).thenReturn(
+            RM(mode = RM.Mode.SUSPENDED_BY_USER, timestamp = 0L, duration = 0L)
+        )
+        // The bug is that this gets called at all; stub it so the flow completes and `verify(never())`
+        // reports the violation instead of crashing on an unstubbed null.
+        whenever(commandQueue.tempBasalAbsolute(any(), any(), any(), any(), any()))
+            .thenReturn(pumpEnactResultProvider().enacted(true).success(true))
+
+        val request = mock<APSResult>()
+        whenever(request.isTempBasalRequested).thenReturn(true)
+        whenever(request.rate).thenReturn(2.0)
+        whenever(request.duration).thenReturn(30)
+        whenever(request.usePercent).thenReturn(false)
+        loopPlugin.lastRun = Loop.LastRun().apply {
+            this.constraintsProcessed = request
+            this.lastAPSRun = dateUtil.now()
+        }
+
+        loopPlugin.acceptChangeRequest()
+
+        verify(commandQueue, never()).tempBasalAbsolute(any(), any(), any(), any(), any())
+        verify(commandQueue, never()).tempBasalPercent(any(), any(), any(), any(), any())
+        assertThat(loopPlugin.lastRun?.lastOpenModeAccept).isEqualTo(0L)
+    }
+
+    /**
      * The deferred SMB fallback must not outlive the plugin.
      *
      * It re-runs the loop a second later, so a plugin stopped in between - which a settings import

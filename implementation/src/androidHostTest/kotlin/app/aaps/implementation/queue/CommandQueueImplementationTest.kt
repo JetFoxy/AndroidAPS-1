@@ -1076,6 +1076,32 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
     }
 
     /**
+     * Repro for upstream bug: `cancelAllBoluses` routes through `removeAll`, which calls
+     * `Command.cancel(comment)` with the default `success = true`. A bolus still sitting in the queue
+     * (not yet executing) therefore resumes `bolus()` with a success result, and `bolus()` persists the
+     * accompanying carbs even though no insulin ever reached the pump.
+     */
+    @Test
+    fun `carbs are not persisted when a queued bolus is cancelled by cancelAllBoluses`() = runTest {
+        var result: PumpEnactResult? = null
+        backgroundScope.launch {
+            result = commandQueue.bolus(DetailedBolusInfo().apply { insulin = 1.0; carbs = 20.0 })
+        }
+        yield()
+        assertThat(commandQueue.size()).isEqualTo(1)
+
+        commandQueue.cancelAllBoluses(null)
+        yield()
+
+        assertThat(commandQueue.size()).isEqualTo(0)
+        assertThat(result).isNotNull()
+        // The queued bolus was never delivered, so it must not store carbs ...
+        verify(persistenceLayer, never()).insertOrUpdateCarbs(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
+        // ... and must not report success.
+        assertThat(result!!.success).isFalse()
+    }
+
+    /**
      * Dropping is not failing. The alarm in `WizardBolusExecutorImpl` fires on `!success`, so
      * without this flag the import would start raising BOLUS_DELIVERY_FAILED where nothing failed -
      * the same reason a bolus the user stopped does not alarm.
