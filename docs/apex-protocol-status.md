@@ -58,9 +58,8 @@ Blueberry-таблица называет 0x26 как "dailySearch (TDD by date)
 
 | Blueberry idx | name | valueId | type | Наш статус | Примечание |
 |---|---|---|---|---|---|
-| 0x00 | setBasal | 0x00 | 0x35 | ❓ **Неясно** | Возможно устанавливает текущую базальную скорость напрямую |
+| 0x00 | setBasal | 0x00 | 0x35 | ✅ **SetBasalProfile** = `UpdateBasalProfileRates.kt` | additionalData = 48 × u16 LE в тактах (полный суточный профиль). Верифицировано HCI-логом: записи профиля с нечётными тактами видны сразу в StatusV1. Класс в коде шлёт `valueId=0x00` — см. примечание ниже про идентификатор 0x03/0x04 |
 | 0x01 | setTempBasal | 0x02 | 0x35 | ✅ **TemporaryBasal** | `[isAbsolute:1][duration:1][value:2]`. Верифицировано |
-| 0x03 | setBasalPattern | 0x04 | 0x35 | ✅ **UpdateBasalProfileRates** | Верифицировано на устройстве |
 | 0x04 | cancelTempBasal | 0x05 | 0x35 | ✅ **CancelTemporaryBasal** | Нет additionalData. Верифицировано |
 | 0x05 | cancelBolus | 0x02 | **0x55** | ⚠️ **CancelBolus** | type=0x55 ✓. additionalData=`[0,0]` — **неверифицировано**, смысл неизвестен |
 | 0x07 | setBolus | 0x12 | 0x35 | ✅ **Bolus** | `[dose:2][bgReminderDelay:1]`. Верифицировано |
@@ -72,7 +71,17 @@ Blueberry-таблица называет 0x26 как "dailySearch (TDD by date)
 | 0x0d | setSettingsV1 | 0x32 | 0x35 | ✅ **UpdateSettingsV1** | 16 байт, верифицировано |
 | 0x0e | setNotify | 0x33 | 0x35 | ✅ **RequestHeartbeat** | Blueberry: `setNotify`. Верифицировано |
 | 0x0f | setSettingsV2 | 0x34 | 0x35 | ⚠️ **UpdateSettingsV2** | 35 байт. Bytes 0-15 = V1. **Bytes 16-17 (audioBolusSwitch/Step) — инferred, не верифицировано** |
-| — | — | 0x04 | 0x35 | ✅ **UpdateUsedBasalProfile** | Активация профиля. Верифицировано |
+| — | — | 0x04 | 0x35 | ✅ **UpdateUsedBasalProfile** | Активация профиля (переключение индекса). Верифицировано |
+
+### ℹ️ Blueberry idx 0x03 ("setBasalPattern") — убрана, дублировала idx 0x00
+
+Таблица раньше утверждала, что `UpdateBasalProfileRates` (полная запись 48 тактов) шлётся на
+`valueId=0x04` ("верифицировано на устройстве"). Это была ошибка маппинга — реальный класс
+`UpdateBasalProfileRates.kt` шлёт `valueId=0x00`, что и подтвердил HCI-лог (см. idx 0x00 выше).
+`valueId=0x04` на самом деле занят другой, отдельной командой — `UpdateUsedBasalProfile`
+(переключение активного профиля), строка сразу над этой. Похоже, Blueberry-таблица когда-то
+сопоставила idx 0x03 не с тем valueId при декомпиляции; реальных два разных write-пути на
+`0x00` (полный профиль) и `0x04` (переключение индекса), а не три.
 
 ### ✅ SetConnectionProfile (0x11) — РЕШЕНО: ставит пресеты болюсов
 
@@ -197,6 +206,20 @@ byte[0]  : isAbsolute (0=relative%, 1=absolute U/h)
 byte[1]  : duration (×15 min, e.g. 4 = 1 hour)
 short[2] : value (×0.025 U/h if absolute, or % if relative)
 ```
+
+### Механика доставки базала — измерена по HCI-логам
+
+Помпа **не округляет получасовые окна вверх**: при 0.325 Ед/ч (13 такт, нечёт) за 2 часа
+подряд`isTemporaryBasalActive=0` доставлено ровно 26 такт (= номинал), слоты получили
+7/6/7/6 такт. При 0.975 Ед/ч — 39 такт за час = номинал. Дозирование идёт пульсами по 1 такту
+с частотой «таков в час» (~4.6 мин при 13 такт/ч). Гипотеза «ловушки полтакта»
+(перелив ~7.7%) **опровергнута**. Подробно, с сырыми числами и списком болюсов:
+[`apex-basal-tact-delivery.md`](apex-basal-tact-delivery.md).
+
+Побочно из тех же логов: резервуар в StatusV1 — **u32 × 0.001 Ед** (не ×0.025);
+секунды даты/времени всегда 0 (точность метки — минута); часы помпы = UTC;
+`SetValue vid=0x12` = болюс, доза в тактах, подтверждено 253 раза записями самой помпы
+(`GetValue vid=0x21` = «последний болюс»: время + доза в тактах).
 
 ---
 

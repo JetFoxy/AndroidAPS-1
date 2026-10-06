@@ -69,8 +69,11 @@ class WorkManagerCalculationExecutor(
         workManager.cancelUniqueWork(job)
         val deadline = Clock.System.now().toEpochMilliseconds() + STOP_WAIT_TIMEOUT_MS
         while (Clock.System.now().toEpochMilliseconds() < deadline) {
+            // Every work info of the chain, not just the first: for prepare->post the list order is not
+            // guaranteed, so `workStatus[0]` could already be the cancelled prepare while the post (the
+            // loop) is still RUNNING, and stop would return early. awaitIdle() already uses all of them.
             val workStatus = workManager.getWorkInfosForUniqueWork(job).get()
-            if (workStatus.isEmpty() || workStatus[0].state != WorkInfo.State.RUNNING) {
+            if (workStatus.none { it.state == WorkInfo.State.RUNNING }) {
                 aapsLogger.debug(LTag.WORKER, "Calculation thread stopped: $from")
                 return
             }
