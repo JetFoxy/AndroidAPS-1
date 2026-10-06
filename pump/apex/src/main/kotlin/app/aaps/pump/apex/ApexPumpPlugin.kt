@@ -108,7 +108,6 @@ class ApexPumpPlugin @Inject constructor(
         .mainType(PluginType.PUMP)
         .composeContent { _ -> ApexComposeContent() }
         .pluginName(TextRef.AndroidRes(R.string.apex_plugin_name))
-        .shortName(TextRef.AndroidRes(R.string.apex_plugin_shortname))
         .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
     ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager

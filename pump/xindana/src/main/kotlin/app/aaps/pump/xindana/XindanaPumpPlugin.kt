@@ -72,7 +72,6 @@ class XindanaPumpPlugin @Inject constructor(
 		.mainType(PluginType.PUMP)
 		.composeContent { _ -> app.aaps.pump.xindana.compose.XindanaComposeContent() }
 		.pluginName(TextRef.AndroidRes(R.string.xindana_plugin_name))
-		.shortName(TextRef.AndroidRes(R.string.xindana_plugin_shortname))
 		.description(TextRef.AndroidRes(R.string.xindana_plugin_description)),
 	ownPreferences = XindanaStringKey.entries,
 	aapsLogger, rh, preferences, commandQueue, notificationManager

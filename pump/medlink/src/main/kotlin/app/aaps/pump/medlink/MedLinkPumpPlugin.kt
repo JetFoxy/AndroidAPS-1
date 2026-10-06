@@ -69,7 +69,6 @@ class MedLinkPumpPlugin @Inject constructor(
         .mainType(PluginType.PUMP)
         .composeContent { _ -> app.aaps.pump.medlink.compose.MedLinkComposeContent() }
         .pluginName(TextRef.AndroidRes(R.string.medlink_plugin_name))
-        .shortName(TextRef.AndroidRes(R.string.medlink_plugin_shortname))
         .description(TextRef.AndroidRes(R.string.medlink_plugin_description)),
     ownPreferences = MedLinkStringKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager

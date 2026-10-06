@@ -32,7 +32,6 @@ class AutomationStatePlugin @Inject constructor(
         .mainType(PluginType.GENERAL)
         .composeContent { AutomationStateComposeContent() }
         .pluginName(TextRef.AndroidRes(R.string.automation_states))
-        .shortName(TextRef.AndroidRes(R.string.automation_states_short))
         .description(TextRef.AndroidRes(R.string.description_automation_states)),
     ownPreferences = emptyList(),
     aapsLogger, rh, preferences, notificationManager

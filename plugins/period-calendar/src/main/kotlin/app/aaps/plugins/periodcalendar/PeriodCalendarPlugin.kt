@@ -37,7 +37,6 @@ class PeriodCalendarPlugin
                 .composeContent { PeriodCalendarComposeContent() }
                 .icon(IcPeriodCalendar)
                 .pluginName(TextRef.AndroidRes(R.string.period_calendar))
-                .shortName(TextRef.AndroidRes(R.string.period_calendar_short))
                 .description(TextRef.AndroidRes(R.string.description_period_calendar)),
             aapsLogger,
             rh,

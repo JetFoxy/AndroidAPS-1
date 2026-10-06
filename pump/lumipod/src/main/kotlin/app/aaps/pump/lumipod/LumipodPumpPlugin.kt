@@ -132,7 +132,6 @@ class LumipodPumpPlugin @Inject constructor(
         .composeContent { _ -> app.aaps.pump.lumipod.compose.LumipodComposeContent() }
         .icon(IcPluginEquil)
         .pluginName(TextRef.AndroidRes(R.string.lumipod_name))
-        .shortName(TextRef.AndroidRes(R.string.lumipod_name_short))
         .description(TextRef.AndroidRes(R.string.lumipod_pump_description)),
     ownPreferences = EquilBooleanKey.entries + EquilBooleanPreferenceKey.entries +
         EquilStringKey.entries + LumipodStringKey.entries +
