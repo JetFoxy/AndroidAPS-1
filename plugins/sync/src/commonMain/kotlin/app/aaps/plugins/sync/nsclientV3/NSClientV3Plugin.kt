@@ -758,7 +758,7 @@ class NSClientV3Plugin(
 
                     else -> {
                         nsClientRepository.addLog("◄ ERROR", "${result.errorResponse}")
-                        return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                        return ignoreNsErrors()
                     }
                 }
                 slowDown()
@@ -783,7 +783,7 @@ class NSClientV3Plugin(
 
                     else -> {
                         nsClientRepository.addLog("◄ ERROR", "${result.errorResponse} ")
-                        return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                        return ignoreNsErrors()
                     }
                 }
                 result.identifier?.let {
@@ -832,14 +832,14 @@ class NSClientV3Plugin(
 
                     404  -> {
                         nsClientRepository.addLog("◄ NOT_FOUND", "${dataPair.value::class.simpleName} ${result.errorResponse}")
-                        if (!config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS) &&
+                        if (!ignoreNsErrors() &&
                             retryUpdateLater(operation, id, isDeletion = !dataPair.value.isValid)
                         ) return false
                     }
 
                     else -> {
                         nsClientRepository.addLog("◄ ERROR", "${result.errorResponse} ")
-                        return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                        return ignoreNsErrors()
                     }
                 }
                 result.identifier?.let {
@@ -887,14 +887,14 @@ class NSClientV3Plugin(
 
                     404  -> {
                         nsClientRepository.addLog("◄ NOT_FOUND", "${dataPair.value::class.simpleName} ${result.errorResponse}")
-                        if (!config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS) &&
+                        if (!ignoreNsErrors() &&
                             retryUpdateLater(operation, id, isDeletion = !dataPair.value.isValid)
                         ) return false
                     }
 
                     else -> {
                         nsClientRepository.addLog("◄ ERROR", "${result.errorResponse} ")
-                        return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                        return ignoreNsErrors()
                     }
                 }
                 result.identifier?.let {
@@ -942,14 +942,14 @@ class NSClientV3Plugin(
 
                     404  -> {
                         nsClientRepository.addLog("◄ NOT_FOUND", "${dataPair.value::class.simpleName} ${result.errorResponse}")
-                        if (!config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS) &&
+                        if (!ignoreNsErrors() &&
                             retryUpdateLater(operation, id, isDeletion = !dataPair.value.isValid)
                         ) return false
                     }
 
                     else -> {
                         nsClientRepository.addLog("◄ ERROR", "${result.errorResponse}")
-                        return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                        return ignoreNsErrors()
                     }
                 }
                 result.identifier?.let {
@@ -1018,14 +1018,14 @@ class NSClientV3Plugin(
 
                         404  -> {
                             nsClientRepository.addLog("◄ NOT_FOUND", "${dataPair.value::class.simpleName} ${result.errorResponse}")
-                            if (!config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS) &&
+                            if (!ignoreNsErrors() &&
                                 retryUpdateLater(operation, id, isDeletion = (dataPair.value as? HasIDs)?.isValid == false)
                             ) return false
                         }
 
                         else -> {
                             nsClientRepository.addLog("◄ ERROR", "${result.errorResponse} ")
-                            return config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+                            return ignoreNsErrors()
                         }
                     }
                     result.identifier?.let {
@@ -1192,6 +1192,9 @@ class NSClientV3Plugin(
         nsLoadExecutor.runReplacing(NsLoadStep.DATA_SYNC)
     }
 
+    // The user-facing toggle ORs the external-option file flag, so either can silence NS errors.
+    private fun ignoreNsErrors() = preferences.get(BooleanKey.NsClient3IgnoreErrors) || config.isEnabled(ExternalOptions.IGNORE_NS_V3_ERRORS)
+
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "ns_client_v3_settings",
         title = SyncStrings.ns_client_v3_title,
@@ -1256,7 +1259,8 @@ class NSClientV3Plugin(
                     BooleanKey.NsClientLogAppStart,
                     BooleanKey.NsClientCreateAnnouncementsFromErrors,
                     BooleanKey.NsClientCreateAnnouncementsFromCarbsReq,
-                    BooleanKey.NsClientSlowSync
+                    BooleanKey.NsClientSlowSync,
+                    BooleanKey.NsClient3IgnoreErrors
                 )
             )
         ),
