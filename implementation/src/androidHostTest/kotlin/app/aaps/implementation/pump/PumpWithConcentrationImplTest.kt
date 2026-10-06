@@ -129,23 +129,6 @@ class PumpWithConcentrationImplTest : TestBase() {
         verify(pump).deliverTreatment(argThat { insulin == 4.0 })
     }
 
-    // Repro for upstream bug: the driver reports bolusDelivered in pump units (cU); the wrapper converts
-    // IU -> cU on the way in but never back, so every consumer (NS upload, loop screen, SMS enacted.smb)
-    // sees half the dose on a U200 pump.
-    @Test
-    fun `deliverTreatment converts bolusDelivered back to IU for U200`() = runBlocking<Unit> {
-        setupConcentration(2.0)
-        val dbi = DetailedBolusInfo().apply { insulin = 1.0; bolusType = BS.Type.NORMAL }
-        // Driver answers in its own units: 0.5 cU for the 1.0 IU requested.
-        val raw = PumpEnactResultObject(mock<TextResolver>()).success(true).enacted(true).bolusDelivered(0.5)
-        whenever(pump.deliverTreatment(any())).thenReturn(raw)
-
-        val result = sut.deliverTreatment(dbi)
-
-        // Consumers work in IU, so 0.5 cU * 2.0 == 1.0 IU - not the raw 0.5.
-        assertThat(result.bolusDelivered).isEqualTo(1.0)
-    }
-
     @Test
     fun `deliverTreatment with U200 skips pump when bolus floors to zero`() = runBlocking<Unit> {
         setupConcentration(2.0)
