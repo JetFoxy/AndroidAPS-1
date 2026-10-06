@@ -100,6 +100,10 @@
     <string name="medtronic_notification_check_time_date">Pump clock update needed</string> <!-- combo_notification_check_time_date -->
     <string name="set_neutral_temps_title">Set neutral temp basals</string>
     <string name="set_neutral_temps_summary">If enabled, it will cancel a temporary basal before the end of each hour. This method can help stop some pumps beeping/vibrating on the hour.</string>
+    <string name="log_insulin_change_title">Log insulin change</string>
+    <string name="log_insulin_change_summary">Import reservoir change records from pump history</string>
+    <string name="log_battery_change_title">Log battery change</string>
+    <string name="log_battery_change_summary">Import battery change records from pump history</string>
     <string name="invalid_history_data">Invalid pump history data detected. Open new issue and provide logs.</string>
     <string name="riley_statistics">RL Stats</string>
 

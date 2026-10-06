@@ -1227,7 +1227,9 @@ class MedtronicPumpPlugin(
             MedtronicStringPreferenceKey.BatteryType,
             RileylinkBooleanPreferenceKey.OrangeUseScanning,
             RileylinkBooleanPreferenceKey.ShowReportedBatteryLevel,
-            MedtronicBooleanPreferenceKey.SetNeutralTemp
+            MedtronicBooleanPreferenceKey.SetNeutralTemp,
+            MedtronicBooleanPreferenceKey.LogInsulinChange,
+            MedtronicBooleanPreferenceKey.LogBatteryChange
         ),
         icon = pluginDescription.icon
     )
