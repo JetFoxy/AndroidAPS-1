@@ -103,6 +103,7 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         whenever(autosensDataStore.lastBg()).thenReturn(InMemoryGlucoseValue.fromGv(reading))
 
         whenever(preferences.get(StringKey.SmsAllowedNumbers)).thenReturn("1234;5678")
+        whenever(preferences.get(BooleanKey.SmsAddPumpStatus)).thenReturn(true)
 
         runBlocking {
             whenever(

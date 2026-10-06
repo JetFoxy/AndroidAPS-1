@@ -167,6 +167,9 @@ class SmsCommunicatorPlugin(
 
     private fun shortStatusBlocking() = runBlocking { pumpStatusProvider.shortStatus(true) }
 
+    // Action replies/log notes include the pump status only when the user opted in.
+    private fun smsReplyPumpStatus() = if (preferences.get(BooleanKey.SmsAddPumpStatus)) shortStatusBlocking() else ""
+
     /** Hides DI plumbing — every call site only supplies the per-request data. */
     private fun authRequest(requester: Sms, requestText: String, confirmCode: String, action: SmsAction): AuthRequest =
         AuthRequest(requester, requestText, confirmCode, action, aapsLogger, this, rh, otp, dateUtil, commandQueue)
@@ -514,7 +517,7 @@ class SmsCommunicatorPlugin(
                             rh = rh,
                             smsCommunicator = this,
                             sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                            shortStatusBlocking = ::shortStatusBlocking
+                            shortStatusBlocking = ::smsReplyPumpStatus
                         )
                     )
                 } else {
@@ -742,7 +745,7 @@ class SmsCommunicatorPlugin(
                     uel = uel,
                     smsCommunicator = this,
                     sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                    shortStatusBlocking = ::shortStatusBlocking
+                    shortStatusBlocking = ::smsReplyPumpStatus
                 )
             )
         } else if (divided[1].endsWith("%")) {
@@ -779,7 +782,7 @@ class SmsCommunicatorPlugin(
                         uel = uel,
                         smsCommunicator = this,
                         sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                        shortStatusBlocking = ::shortStatusBlocking
+                        shortStatusBlocking = ::smsReplyPumpStatus
                     )
                 )
             }
@@ -817,7 +820,7 @@ class SmsCommunicatorPlugin(
                         uel = uel,
                         smsCommunicator = this,
                         sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                        shortStatusBlocking = ::shortStatusBlocking
+                        shortStatusBlocking = ::smsReplyPumpStatus
                     )
                 )
             }
@@ -838,7 +841,7 @@ class SmsCommunicatorPlugin(
                     uel = uel,
                     smsCommunicator = this,
                     sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                    shortStatusBlocking = ::shortStatusBlocking
+                    shortStatusBlocking = ::smsReplyPumpStatus
                 )
             )
         } else if (divided.size != 3) {
@@ -870,7 +873,7 @@ class SmsCommunicatorPlugin(
                         uel = uel,
                         smsCommunicator = this,
                         sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                        shortStatusBlocking = ::shortStatusBlocking
+                        shortStatusBlocking = ::smsReplyPumpStatus
                     )
                 )
             }
@@ -914,7 +917,7 @@ class SmsCommunicatorPlugin(
                     smsCommunicator = this,
                     bolusProgressData = bolusProgressData,
                     sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                    shortStatusBlocking = ::shortStatusBlocking,
+                    shortStatusBlocking = ::smsReplyPumpStatus,
                     updateLastRemoteBolusTime = { lastRemoteBolusTime = it }
                 )
             )
@@ -967,7 +970,7 @@ class SmsCommunicatorPlugin(
                     uel = uel,
                     smsCommunicator = this,
                     sendSMSToAllNumbers = ::sendSMSToAllNumbers,
-                    shortStatusBlocking = ::shortStatusBlocking
+                    shortStatusBlocking = ::smsReplyPumpStatus
                 )
             )
         }
@@ -1153,7 +1156,8 @@ class SmsCommunicatorPlugin(
                     )
                 }
             ),
-            BooleanKey.SmsReportPumpUnreachable
+            BooleanKey.SmsReportPumpUnreachable,
+            BooleanKey.SmsAddPumpStatus
 
         ),
         icon = pluginDescription.icon
