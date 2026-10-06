@@ -61,6 +61,15 @@ enum class UnitDoubleKey(
         title = KeysStrings.pref_title_night_mode_bg_offset,
         summary = KeysStrings.pref_summary_night_mode_bg_offset,
         dependency = BooleanKey.NightMode
+    ),
+    SmbBgThreshold(
+        key = "smb_bg_threshold",
+        defaultValue = 108.0,
+        minMgdl = 80,
+        maxMgdl = 180,
+        title = KeysStrings.pref_title_smb_bg_threshold,
+        summary = KeysStrings.pref_summary_smb_bg_threshold,
+        dependency = BooleanKey.EnableSmbBgThreshold
     )
     ;
 

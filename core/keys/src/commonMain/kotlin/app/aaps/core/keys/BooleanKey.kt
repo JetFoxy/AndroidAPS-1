@@ -314,6 +314,11 @@ enum class BooleanKey(
         KeysStrings.pref_title_detect_flat_bg_all_sources, KeysStrings.pref_summary_detect_flat_bg_all_sources
     ),
 
+    EnableSmbBgThreshold(
+        "enable_smb_bg_threshold", false,
+        KeysStrings.pref_title_enable_smb_bg_threshold, KeysStrings.pref_summary_enable_smb_bg_threshold
+    ),
+
     NightMode("night_mode", false, KeysStrings.pref_title_night_mode),
     NightModeWithCOB("night_mode_cob", true, KeysStrings.pref_title_night_mode_cob, dependency = NightMode),
     NightModeLowTT("night_mode_low_tt", true, KeysStrings.pref_title_night_mode_lowtt, dependency = NightMode),

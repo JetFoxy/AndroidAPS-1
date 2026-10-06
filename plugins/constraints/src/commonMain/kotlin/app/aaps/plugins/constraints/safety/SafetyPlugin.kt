@@ -113,6 +113,15 @@ class SafetyPlugin(
         aapsLogger.debug(LTag.CONSTRAINTS, "Night mode result: ${nightModeResult ?: "active"}")
         if (nightModeResult == null) value.set(false, rh.gs(ConstraintsStrings.night_mode_smbs_disabled), this)
 
+        if (preferences.get(BooleanKey.EnableSmbBgThreshold)) {
+            val bg = glucoseStatusProvider.glucoseStatusData?.glucose
+            val thresholdMgdl = preferences.getRaw(UnitDoubleKey.SmbBgThreshold)
+            if (bg != null && bg <= thresholdMgdl) {
+                aapsLogger.debug(LTag.CONSTRAINTS, "SMBs disabled by BG threshold: $bg <= $thresholdMgdl")
+                value.set(false, rh.gs(ConstraintsStrings.bg_threshold_smbs_disabled), this)
+            }
+        }
+
         return value
     }
 
@@ -271,6 +280,8 @@ class SafetyPlugin(
             IntKey.SafetyMaxCarbs,
             BooleanKey.AlwaysPromoteAdvancedFiltering,
             BooleanKey.DetectFlatBgOnAllSources,
+            BooleanKey.EnableSmbBgThreshold,
+            UnitDoubleKey.SmbBgThreshold,
             PreferenceSubScreenDef(
                 key = "safety_night_mode_settings",
                 title = KeysStrings.pref_title_night_mode,
@@ -298,6 +309,8 @@ class SafetyPlugin(
             .put(UnitDoubleKey.NightModeBgOffset, preferences)
             .put(BooleanKey.NightModeWithCOB, preferences)
             .put(BooleanKey.NightModeLowTT, preferences)
+            .put(BooleanKey.EnableSmbBgThreshold, preferences)
+            .put(UnitDoubleKey.SmbBgThreshold, preferences)
 
     override fun applyConfiguration(configuration: JsonObject) {
         configuration
@@ -310,6 +323,8 @@ class SafetyPlugin(
             .store(UnitDoubleKey.NightModeBgOffset, preferences)
             .store(BooleanKey.NightModeWithCOB, preferences)
             .store(BooleanKey.NightModeLowTT, preferences)
+            .store(BooleanKey.EnableSmbBgThreshold, preferences)
+            .store(UnitDoubleKey.SmbBgThreshold, preferences)
     }
 
 }

@@ -390,4 +390,37 @@ Safety: Limiting max basal rate to 500.00 U/h because of pump limit
         assertThat(c.value()).isTrue()
     }
 
+    @Test
+    fun smbBgThresholdDisablesSMBWhenBgAtOrBelowThreshold() = runTest {
+        whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(true, aapsLogger))
+        whenever(preferences.get(BooleanKey.EnableSmbBgThreshold)).thenReturn(true)
+        whenever(preferences.getRaw(UnitDoubleKey.SmbBgThreshold)).thenReturn(108.0)
+        val glucoseStatus = mock<GlucoseStatus>()
+        whenever(glucoseStatus.glucose).thenReturn(100.0)
+        whenever(glucoseStatusProvider.glucoseStatusData).thenReturn(glucoseStatus)
+        val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
+        assertThat(c.value()).isFalse()
+        assertThat(c.getReasons()).contains("below the SMB BG threshold")
+    }
+
+    @Test
+    fun smbBgThresholdAboveThresholdDoesNotDisableSMB() = runTest {
+        whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(true, aapsLogger))
+        whenever(preferences.get(BooleanKey.EnableSmbBgThreshold)).thenReturn(true)
+        whenever(preferences.getRaw(UnitDoubleKey.SmbBgThreshold)).thenReturn(108.0)
+        val glucoseStatus = mock<GlucoseStatus>()
+        whenever(glucoseStatus.glucose).thenReturn(150.0)
+        whenever(glucoseStatusProvider.glucoseStatusData).thenReturn(glucoseStatus)
+        val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
+        assertThat(c.value()).isTrue()
+    }
+
+    @Test
+    fun smbBgThresholdDisabledInPreferencesDoesNotAffectSMB() = runTest {
+        whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(true, aapsLogger))
+        whenever(preferences.get(BooleanKey.EnableSmbBgThreshold)).thenReturn(false)
+        val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
+        assertThat(c.value()).isTrue()
+    }
+
 }
