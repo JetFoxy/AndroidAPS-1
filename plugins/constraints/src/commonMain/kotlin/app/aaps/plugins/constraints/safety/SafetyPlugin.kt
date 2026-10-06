@@ -3,6 +3,8 @@ package app.aaps.plugins.constraints.safety
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.data.configuration.Constants
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Constraint
@@ -126,6 +128,14 @@ class SafetyPlugin(
     }
 
     /**
+     * A glucose value as the user reads it - mmol/L or mg/dL, whichever is in their settings. Values
+     * are internal mg/dL, so this is display only.
+     */
+    internal fun bgDisplay(mgdl: Double, units: GlucoseUnit): String =
+        if (units == GlucoseUnit.MMOL) rh.gs(CoreUiStrings.bg_mmol, mgdl * Constants.MGDL_TO_MMOLL)
+        else rh.gs(CoreUiStrings.bg_mgdl, mgdl.roundToInt())
+
+    /**
      * Minutes since midnight for an "HH:mm" string, or null if it doesn't parse. Night mode must never
      * crash the constraint chain over a malformed stored value (e.g. from a bad import/sync), so a bad
      * string is treated as "night mode can't be evaluated" rather than thrown.
@@ -155,7 +165,8 @@ class SafetyPlugin(
         val currentMin = MidnightUtils.secondsFromMidnight(dateUtil.now()) / 60
         val offset = preferences.getRaw(UnitDoubleKey.NightModeBgOffset).roundToInt()
 
-        aapsLogger.debug(LTag.CONSTRAINTS, "Night mode: start=$start, end=$end, offset=$offset mg/dl")
+        // Displayed in the user's chosen unit (mmol/L or mg/dL), not the internal mg/dL.
+        aapsLogger.debug(LTag.CONSTRAINTS, "Night mode: start=$start, end=$end, offset=${bgDisplay(offset.toDouble(), profile.units)}")
 
         val active =
             if (start < end) currentMin in start until end
@@ -175,7 +186,11 @@ class SafetyPlugin(
         }
 
         val blockSMB = bg < (profileTarget + offset)
-        return if (blockSMB) null else "not in range: $bg > $profileTarget + $offset (${profileTarget + offset})"
+        return if (blockSMB) null
+        else "not in range: ${bgDisplay(bg, profile.units)} > " +
+            "${bgDisplay(profileTarget, profile.units)} + " +
+            "${bgDisplay(offset.toDouble(), profile.units)} " +
+            "(${bgDisplay(profileTarget + offset, profile.units)})"
     }
 
     override suspend fun isAdvancedFilteringEnabled(value: Constraint<Boolean>): Constraint<Boolean> {

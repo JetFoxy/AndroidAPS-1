@@ -1,6 +1,7 @@
 package app.aaps.plugins.constraints.safety
 
 import app.aaps.core.data.iob.CobInfo
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.plugin.PluginType
@@ -332,6 +333,7 @@ Safety: Limiting max basal rate to 500.00 U/h because of pump limit
         whenever(glucoseStatusProvider.glucoseStatusData).thenReturn(glucoseStatus)
         val profile = mock<EffectiveProfile>()
         whenever(profile.getTargetMgdl()).thenReturn(100.0)
+        whenever(profile.units).thenReturn(GlucoseUnit.MGDL)
         whenever(profileFunction.getProfile()).thenReturn(profile)
     }
 
@@ -388,6 +390,13 @@ Safety: Limiting max basal rate to 500.00 U/h because of pump limit
         )
         val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
         assertThat(c.value()).isTrue()
+    }
+
+    /** Night mode logs and reasons must read in the user's unit, not the internal mg/dL. */
+    @Test
+    fun bgDisplayUsesTheProfileUnits() {
+        assertThat(safetyPlugin.bgDisplay(90.0, GlucoseUnit.MMOL)).isEqualTo("5.0 mmol/L")
+        assertThat(safetyPlugin.bgDisplay(90.0, GlucoseUnit.MGDL)).isEqualTo("90 mg/dL")
     }
 
     @Test
