@@ -2028,16 +2028,29 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     @Volatile private var isDisconnectLoopRunning = false
 
     /**
-     * Phase 3 Part 1: records the OS radio toggle only. It deliberately does nothing else yet — no
-     * disconnect, no spawnLoop() — so the census can show how often the event actually arrives
-     * before Part 2 acts on it.
+     * Phase 3 Part 2 (step 2.1): closes the 2026-08-06 gap where an OS radio toggle went unnoticed
+     * for 5.5 minutes. On OFF, forces the same disconnect path the per-device ACL handler
+     * ([EventBTChange] above) uses. On ON, only kicks the reconnect loop when the link was left in
+     * [LinkState.Backoff] by the OFF handler — a loop already running or a user/queue stop is left
+     * alone. *Behaviour change*: radio-off is detected immediately instead of by the 6-minute
+     * heartbeat watchdog.
      */
     private val adapterStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-                BluetoothAdapter.STATE_OFF -> linkEvent(LinkEvent.AdapterTurnedOff)
-                BluetoothAdapter.STATE_ON  -> linkEvent(LinkEvent.AdapterTurnedOn)
+                BluetoothAdapter.STATE_OFF -> {
+                    linkEvent(LinkEvent.AdapterTurnedOff)
+                    aapsLogger.debug(LTag.PUMPCOMM, "Bluetooth adapter turned off, forcing disconnect")
+                    apexBluetooth.disconnect()
+                    onDisconnect()
+                }
+
+                BluetoothAdapter.STATE_ON  -> {
+                    linkEvent(LinkEvent.AdapterTurnedOn)
+                    if (linkState.value is LinkState.Backoff) spawnLoop()
+                }
+
                 else                       -> Unit // TURNING_* — ignored
             }
         }
