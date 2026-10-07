@@ -259,7 +259,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         get() =
             apexBluetooth.status != ApexBluetooth.Status.CONNECTED || // if pump was disconnected
             retryReconnectInFlight || // if some command has already requested reconnect
-            !connectionFinished || // if driver is initializing
+            linkState.value !is LinkState.Ready || // if driver is initializing
             pump.inProgressBolus?.lockHistory == true // if driver is listening to bolus progress
 
     // Retry-after-reconnect orchestration. Deliberately NOT inside the actor: ensureConnected()
