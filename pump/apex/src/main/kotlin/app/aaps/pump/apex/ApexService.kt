@@ -241,7 +241,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     private val traceState: String
         get() = "ble=${apexBluetooth.status.name}" +
             " mDis=${manualDisconnect.i} noRec=${retryReconnectInFlight.i} conFin=${connectionFinished.i}" +
-            " stopReq=${stopConnectionRequested.i} loop=${isDisconnectLoopRunning.i}" +
+            " stopReq=${stopConnectionRequested.i} loop=${(reconnectJob?.isActive == true).i}" +
             " bolus=${pump.inProgressBolus?.let { if (it.lockHistory) "locking" else "open" } ?: "-"}" +
             " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}" +
             " link=${_linkState.value.traceName}"
@@ -2035,7 +2035,9 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         }
     }
 
-    @Volatile private var isDisconnectLoopRunning = false
+    // Phase 3 Part 2 (step 2.5): "running" means the job is still active; Job.isActive clears
+    // itself on completion/cancellation, so there's no separate boolean to strand.
+    private var reconnectJob: Job? = null
 
     /**
      * Phase 3 Part 2 (step 2.1): closes the 2026-08-06 gap where an OS radio toggle went unnoticed
@@ -2066,17 +2068,17 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         }
     }
 
+    // Phase 3 Part 2 (step 2.5): behaviour change — the loop now exits on AdapterOff instead of
+    // retrying every 5s with the radio off. Step 2.1's STATE_ON handler restarts it from Backoff.
     private fun spawnLoop() {
-        if (isDisconnectLoopRunning) return trace("reconnectLoop.alreadyRunning")
-        isDisconnectLoopRunning = true
+        if (reconnectJob?.isActive == true) return trace("reconnectLoop.alreadyRunning")
         stopConnectionRequested = false
         trace("reconnectLoop.enter")
-        serviceScope.launch {
-            // finally, not a trailing assignment: delay() is cancellable, so a scope cancel
-            // would otherwise strand isDisconnectLoopRunning=true and make every later
-            // spawnLoop() bail out at the guard above — i.e. never reconnect again.
+        reconnectJob = serviceScope.launch {
             try {
-                while (connectionStatus != ApexBluetooth.Status.CONNECTED && !manualDisconnect && !stopConnectionRequested) {
+                while (connectionStatus != ApexBluetooth.Status.CONNECTED &&
+                    linkState.value.let { it is LinkState.Backoff || it is LinkState.Connecting || it is LinkState.Idle }
+                ) {
                     if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
                         // If last connection attempt failed quickly (< 1s), back off to avoid
                         // flooding Android BLE stack with rapid failing GATT connections.
@@ -2092,14 +2094,13 @@ class ApexService : MetroService(), ApexBluetoothCallback {
                     delay(100)
                 }
 
-                if (manualDisconnect) {
+                if (linkState.value is LinkState.StoppedByUser) {
                     aapsLogger.debug(LTag.PUMPCOMM, "Manual disconnect detected!")
                     disconnect()
                 }
 
                 aapsLogger.debug(LTag.PUMPCOMM, "Exiting")
             } finally {
-                isDisconnectLoopRunning = false
                 trace("reconnectLoop.exit")
             }
         }
