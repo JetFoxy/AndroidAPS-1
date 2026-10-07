@@ -182,19 +182,15 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     private val lastConnectedFlow = MutableStateFlow(System.currentTimeMillis())
     @Volatile private var cancelRequested = false
 
-    @Volatile private var manualDisconnect = false
     // Set while getValue()/executeWithResponse() runs its own reconnect-and-retry. Read by
     // onConnect() (skip the handshake re-sync) and spawnLoop() (suppress a competing reconnect).
     // Was `doNotReconnect` before the Phase 2 actor cutover.
     @Volatile private var retryReconnectInFlight = false
-    @Volatile private var connectionFinished = false
-    @Volatile private var stopConnectionRequested = false
-
-    private var connectionId = 0
 
     /**
-     * Phase 3 Part 1: the same connection state the booleans above hold, as one sealed value.
-     * Written next to every boolean write; read by nothing yet, so it cannot change behaviour.
+     * Phase 3 Part 2 (step 2.7): the single source of connection state — replaces
+     * manualDisconnect, connectionFinished, stopConnectionRequested and connectionId, all deleted
+     * this step. See LinkState.kt.
      */
     private val _linkState = MutableStateFlow<LinkState>(LinkState.Idle)
     val linkState: StateFlow<LinkState> = _linkState.asStateFlow()
@@ -236,14 +232,13 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     val isReadyForExecutingCommands: Boolean get() = linkState.value is LinkState.Ready
 
     /**
-     * Phase 0 state snapshot — the five connection booleans plus the BLE status and bolus
-     * ownership, in a fixed key order so occurrences can be counted with sort|uniq.
-     * See [ApexTrace] and doc/APEX_CONCURRENCY_REWRITE_PLAN.md.
+     * Phase 3 Part 2 (step 2.7): state snapshot in a fixed key order so occurrences can be counted
+     * with sort|uniq. mDis, conFin, stopReq and loop are gone — the `link=` key (linkState) is now
+     * the only source of truth for all four. See [ApexTrace] and doc/APEX_CONCURRENCY_REWRITE_PLAN.md.
      */
     private val traceState: String
         get() = "ble=${apexBluetooth.status.name}" +
-            " mDis=${manualDisconnect.i} noRec=${retryReconnectInFlight.i} conFin=${connectionFinished.i}" +
-            " stopReq=${stopConnectionRequested.i} loop=${(reconnectJob?.isActive == true).i}" +
+            " noRec=${retryReconnectInFlight.i}" +
             " bolus=${pump.inProgressBolus?.let { if (it.lockHistory) "locking" else "open" } ?: "-"}" +
             " unconf=${if (pump.unconfirmedBolusSend != null) "y" else "-"}" +
             " link=${_linkState.value.traceName}"
@@ -1725,7 +1720,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         if (apexDeviceInfo.serialNumber != preferences.get(ApexStringKey.LastConnectedSerialNumber)) {
             preferences.put(ApexStringKey.BluetoothAddress, "")
         }
-        manualDisconnect = false
         linkEvent(LinkEvent.ConnectRequested)
         lastConnectCallTime = SystemClock.elapsedRealtime()
         apexBluetooth.connect()
@@ -1740,9 +1734,8 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         }
 
         lastDisconnect = SystemClock.uptimeMillis()
-        manualDisconnect = !isReconnect
         linkEvent(if (isReconnect) LinkEvent.ReconnectRequested else LinkEvent.ManualDisconnect)
-        if (manualDisconnect) {
+        if (linkState.value is LinkState.StoppedByUser) {
             // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
             // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
             linkWatchdogs.reset()
@@ -1751,7 +1744,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         if (isReconnect)
             apexBluetooth.connect()
         SystemClock.sleep(50)
-        if (connectionFinished) connectionFinished = false
         trace("disconnect.done", "isReconnect=$isReconnect")
     }
 
@@ -1892,8 +1884,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             linkEvent(LinkEvent.HandshakeStarted)
             status.addAction(ApexDriverStatus.Action.Initializing, R.string.action_initializing)
 
-            connectionId++
-
             val prefFw = FirmwareVersion.valueOf(preferences.get(ApexStringKey.FirmwareVer))
             if (prefFw == FirmwareVersion.AUTO) {
                 status.addAction(ApexDriverStatus.Action.GettingVersion, R.string.action_getting_version)
@@ -1979,7 +1969,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             pump.lastDataTimeFlow.value = System.currentTimeMillis()
             status.updateConnectionState(ApexDriverStatus.ConnectionState.Connected)
             pump.isInitialized = true
-            connectionFinished = true
             linkEvent(LinkEvent.HandshakeSucceeded)
             retryReconnectInFlight = false
             consecutiveHeartbeatTimeouts = 0
@@ -2070,7 +2059,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     // retrying every 5s with the radio off. Step 2.1's STATE_ON handler restarts it from Backoff.
     private fun spawnLoop() {
         if (reconnectJob?.isActive == true) return trace("reconnectLoop.alreadyRunning")
-        stopConnectionRequested = false
         trace("reconnectLoop.enter")
         reconnectJob = serviceScope.launch {
             try {
@@ -2106,19 +2094,17 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
     fun stopConnectionLoop() {
         aapsLogger.debug(LTag.PUMPCOMM, "stopConnectionLoop requested")
-        stopConnectionRequested = true
         linkEvent(LinkEvent.StopRequestedByQueue)
     }
 
     override fun onDisconnect() {
         aapsLogger.debug(LTag.PUMPCOMM, "onDisconnect")
         trace("disconnect.observed")
-        linkEvent(LinkEvent.GattDisconnected(manual = manualDisconnect))
+        linkEvent(LinkEvent.GattDisconnected(manual = linkState.value is LinkState.StoppedByUser))
         pump.inProgressBolus?.lockHistory = false
         pump.inProgressBolus?.useFallbackDose = true
         pump.lastWrittenProfile = null
         pendingBasalPatternIndex = -1
-        connectionFinished = false
 
         // No waiter wake-up here any more: the actor watches ApexBluetooth.connected itself and
         // fails whatever is in flight on a drop (see ApexCommandActor.watchDisconnect), which is
@@ -2128,7 +2114,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
         linkWatchdogs.onLinkLost()
 
-        if (!manualDisconnect) spawnLoop()
+        if (linkState.value !is LinkState.StoppedByUser) spawnLoop()
     }
 
     private fun createSpecialModeAlarm() {
