@@ -2023,9 +2023,11 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_SCREEN_ON) return
-            if (!manualDisconnect &&
-                apexBluetooth.status == ApexBluetooth.Status.DISCONNECTED &&
-                !isDisconnectLoopRunning
+            // Phase 3 Part 2 (step 2.4): no behaviour change. The old `!isDisconnectLoopRunning`
+            // term isn't needed — spawnLoop() already no-ops when a loop is already running — and
+            // StoppedByQueue is included so a queue-stop still gets kicked back on, same as today.
+            if (apexBluetooth.status == ApexBluetooth.Status.DISCONNECTED &&
+                (linkState.value is LinkState.Backoff || linkState.value is LinkState.StoppedByQueue)
             ) {
                 aapsLogger.debug(LTag.PUMPCOMM, "SCREEN_ON: pump disconnected — kicking reconnect loop")
                 spawnLoop()
