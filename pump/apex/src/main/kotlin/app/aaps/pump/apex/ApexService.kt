@@ -1433,6 +1433,11 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             aapsLogger.error(LTag.PUMPCOMM, "BUG: Got heartbeat but pump is disconnected!")
             return
         }
+        // Phase 3 Part 2 (step 2.8): a heartbeat landing mid-handshake runs getStatus through the
+        // actor and competes with the handshake's own reads for the single consumer, stretching a
+        // normally 2-3s handshake to as long as ~19s (reproduced live 2026-10-07, originally from
+        // the 2026-08-01 field log). Behaviour change: skip it instead of racing the handshake.
+        if (linkState.value is LinkState.Handshaking) return trace("heartbeat.ignored.handshaking")
 
         // Reset watchdog: if the next heartbeat doesn't arrive within 3× the expected interval,
         // the pump has gone silent (silent BLE drop without GATT callback). Force a reconnect so
