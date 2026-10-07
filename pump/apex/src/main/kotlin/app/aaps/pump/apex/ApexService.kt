@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
 import app.aaps.core.utils.notifyAll
 import app.aaps.core.utils.toHex
@@ -94,6 +95,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.joda.time.DateTime
 import java.util.concurrent.Executors
 import dev.zacsweers.metro.Inject
@@ -363,15 +365,11 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         }
     }
 
-    private fun ensureConnected(): Boolean {
-        var times = 0
-        while (!connectionFinished && times < 100) {
-            aapsLogger.debug(LTag.PUMPCOMM, "Waiting for successful connection")
-            SystemClock.sleep(500)
-            times++
-        }
-        return connectionFinished
-    }
+    // Phase 3 Part 2 (step 2.6): stays non-suspend — callers are synchronous. awaitActor() already
+    // runs in serviceScope's context, so onDestroy() still unblocks it. No behaviour change, except
+    // the return comes up to 500ms sooner (no more fixed 500ms poll interval).
+    private fun ensureConnected(): Boolean =
+        awaitActor { withTimeoutOrNull(50_000) { linkState.first { it is LinkState.Ready } } } != null
 
     override fun onCreate() {
         super.onCreate()
