@@ -228,7 +228,10 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     private var lastKnownBatteryHigh = 0.0
     private var lastKnownCalculateBattery = false
 
-    val isReadyForExecutingCommands: Boolean get() = connectionFinished
+    // Phase 3 Part 2 (step 2.2): the `connectionStatus` check in ApexPumpPlugin.isConnected()/
+    // isConnecting() stays alongside this — LinkDown arrives through an async collector, so there
+    // is a window of milliseconds where BLE is already down but linkState is still Ready.
+    val isReadyForExecutingCommands: Boolean get() = linkState.value is LinkState.Ready
 
     /**
      * Phase 0 state snapshot — the five connection booleans plus the BLE status and bolus
