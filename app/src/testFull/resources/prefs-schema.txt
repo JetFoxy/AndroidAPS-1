@@ -96,6 +96,7 @@ apex_alarm_type|ApexStringKey|true
 apex_battery_type|ApexStringKey|true
 apex_bolus_speed|ApexStringKey|true
 apex_bt_address|ApexStringKey|true
+apex_bt_password_alternate_tried|ApexBooleanKey|true
 apex_bt_password_autoset|ApexBooleanKey|true
 apex_bt_password|ApexStringKey|true
 apex_calc_battery_percentage|ApexBooleanKey|true
@@ -227,6 +228,7 @@ enable_carbs_required_alert_local|BooleanKey|true
 enable_fabric2|BooleanKey|true
 enable_missed_bg_readings|BooleanKey|true
 enable_pump_unreachable_alert|BooleanKey|true
+enable_smb_bg_threshold|BooleanKey|true
 enable_unattended_export|BooleanKey|true
 eopatch_alarms|EopatchStringNonKey|true
 eopatch_bolus_current|EopatchStringNonKey|true
@@ -291,6 +293,8 @@ insulin_concentration_enabled|BooleanKey|true
 insulin_configuration|StringNonKey|true
 iob_threshold_percent|IntKey|true
 keep_screen_on|BooleanKey|true
+key_aaruy_device|AaruyStringKey|true
+key_aaruy_serial|AaruyStringKey|false
 key_autotune_last_run|AutotuneStringKey|true
 key_bolus_storage|StringNonKey|false
 key_equil_alarm_battery_10|EquilBooleanKey|true
@@ -341,6 +345,8 @@ lumipod_clear_pump_alarm|LumipodIntentKey|false
 maintenance_logs_amount|IntKey|true
 maintenance_logs_email|StringKey|true
 master_password|StringKey|true
+mdt_log_battery_change|MedtronicBooleanPreferenceKey|true
+mdt_log_insulin_change|MedtronicBooleanPreferenceKey|true
 medlink_mac_address|MedLinkStringKey|true
 medtronic_first_pump_use|MedtronicLongNonKey|true
 medtronic_lastGoodPumpCommunicationTime|MedtronicLongNonKey|true
@@ -355,6 +361,12 @@ medtrum_session_token|MedtrumLongNonKey|true
 missed_bg_readings_threshold|IntKey|true
 nextMissedReadingsAlarm|LocalAlertLongKey|false
 nextPumpDisconnectedAlarm|LocalAlertLongKey|false
+night_mode_begin|StringKey|true
+night_mode_cob|BooleanKey|true
+night_mode_end|StringKey|true
+night_mode_glucose_offset|UnitDoubleKey|true
+night_mode_low_tt|BooleanKey|true
+night_mode|BooleanKey|true
 notification_reader_dedup_state|StringNonKey|true
 notification_reader_packages|StringNonKey|true
 ns_alarm_stale_data_value|IntKey|true
@@ -379,6 +391,7 @@ ns_effective_profile_switch_last_synced_id|NsclientLongKey|false
 ns_extended_bolus_last_synced_id|NsclientLongKey|false
 ns_food_last_sync|NsclientLongKey|false
 ns_glucose_value_last_sync|NsclientLongKey|false
+ns_ignore_errors|BooleanKey|true
 ns_log_app_started_event|BooleanKey|true
 ns_profile_store_last_synced_timestamp|NsclientLongKey|false
 ns_profile_switch_last_synced_id|NsclientLongKey|false
@@ -489,8 +502,10 @@ simple_mode|BooleanKey|true
 site_rotation_manage_cgm|BooleanKey|true
 site_rotation_manage_pump|BooleanKey|true
 site_rotation_user_profile|IntKey|true
+smb_bg_threshold|UnitDoubleKey|true
 smbinterval|IntKey|true
 smbmaxminutes|IntKey|true
+smscommunicator_add_pump_status|BooleanKey|true
 smscommunicator_allowednumbers|StringKey|true
 smscommunicator_otp_password|StringKey|true
 smscommunicator_otp_secret|StringNonKey|true

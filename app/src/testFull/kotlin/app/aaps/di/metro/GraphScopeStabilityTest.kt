@@ -97,6 +97,7 @@ class GraphScopeStabilityTest {
             "activeSceneManager",
             "activeSceneSync",
             "activityMonitor",
+            "activityMonitoringRegistrar",
             "alarmSoundPlayer",
             "appRepository",
             "appScope",
