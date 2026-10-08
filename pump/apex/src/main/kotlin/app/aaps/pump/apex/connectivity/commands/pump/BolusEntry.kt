@@ -31,6 +31,13 @@ class BolusEntry(
     /** Extended bolus actual dose */
     val extendedPerformed get() = getUnsignedShort(command.objectData, 14)
 
+    /** Total actually-delivered dose across both components of a combo (dual-wave) bolus.
+     * AAPS never issues one itself, but the pump logs a manually-triggered combo bolus with
+     * both [standardPerformed] and [extendedPerformed] non-zero in the same history slot -
+     * this must be used instead of [standardPerformed] alone when syncing a pump-initiated
+     * entry, or the extended component's insulin silently drops out of IOB. */
+    val totalPerformed get() = standardPerformed + extendedPerformed
+
     fun toShortLocalString(rh: ResourceHelper): String {
         val diff = System.currentTimeMillis() - dateTime.millis
         if (diff >= 60 * 60 * 1000) {

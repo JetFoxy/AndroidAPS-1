@@ -160,6 +160,22 @@ object PasswordAuth {
             .map { (it - '0').toByte() }.toByteArray()
 
     /**
+     * The other password [pin]'s own change write could plausibly have landed as.
+     *
+     * [encodeNewPasswordPayload] sends `pin + PASSWORD_WRITE_OFFSET` as six decimal digits,
+     * confirmed against two captured changes to come back out as `pin` on the pump's own screen —
+     * i.e. the pump subtracts the offset back off. If a pump's firmware instead stored that wire
+     * payload *verbatim* as the new password (never subtracting), the password it actually holds
+     * is the digit-string that was sent, not [pin]. Nothing has captured this happening on an Apex
+     * pump; this exists only as a fallback to try once, cheaply, before giving up and asking the
+     * user to read `B/P` off the pump's own screen — see the caller in `ApexBluetooth.onAuthVerdict`.
+     */
+    fun literalCandidate(pin: String): String {
+        val value = normalisePin(pin).toInt()
+        return (value + PASSWORD_WRITE_OFFSET).toString().padStart(PIN_LENGTH, '0')
+    }
+
+    /**
      * A fresh password in the settable range. The official client picks its value the same way —
      * the user never chooses it — and the pump then shows the result as `B/P` on its own screen,
      * which is what makes an automatically-set password recoverable rather than a lockout.

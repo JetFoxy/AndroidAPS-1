@@ -34,6 +34,7 @@ import app.aaps.pump.apex.ApexDriverStatus
 import app.aaps.pump.apex.ApexTrace
 import app.aaps.pump.apex.R
 import app.aaps.pump.apex.connectivity.commands.device.DeviceCommand
+import app.aaps.pump.apex.connectivity.commands.device.SetBluetoothPassword
 import app.aaps.pump.apex.connectivity.commands.pump.PumpCommand
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
@@ -88,6 +89,17 @@ class ApexBluetooth @Inject constructor(
 
         /** How long to wait for the pump's answer on `0xFFC2` before falling back — see [beginAuth]. */
         private const val AUTH_ANSWER_TIMEOUT_MS = 5000L
+
+        /**
+         * What [send] should log for one outgoing chunk. [SetBluetoothPassword]'s own `toString()`
+         * already redacts to `******`, but that string is never what reached the log here — this
+         * call site logged the raw serialized bytes directly, which for that one command embeds the
+         * new password's digits in plain hex. Every other command's bytes are not a secret and are
+         * logged as-is, unchanged.
+         */
+        @androidx.annotation.VisibleForTesting
+        fun loggableChunk(command: DeviceCommand, chunk: ByteArray): String =
+            if (command is SetBluetoothPassword) "<redacted: ${command}>" else chunk.toHex()
     }
 
     private val bluetoothAdapter = context.getSystemService(BluetoothManager::class.java).adapter
@@ -253,7 +265,7 @@ class ApexBluetooth @Inject constructor(
             val end = min(start + mtu, data.size)
             val chunk = data.copyOfRange(start, end)
 
-            aapsLogger.debug(LTag.PUMPBTCOMM, "DEVICE[$start] -> ${chunk.toHex()}")
+            aapsLogger.debug(LTag.PUMPBTCOMM, "DEVICE[$start] -> ${loggableChunk(command, chunk)}")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 bluetoothGatt!!.writeCharacteristic(
                     writeCharacteristic!!,
@@ -408,12 +420,27 @@ class ApexBluetooth @Inject constructor(
 
             READ_UUID -> synchronized(readMutex) {
                 // Update command or create new one
-                if (lastCommand?.isCompleteCommand() == false)
+                if (lastCommand?.isCompleteCommand() == false) {
                     lastCommand!!.update(value)
-                else if (value.size > PumpCommand.MIN_SIZE)
-                    lastCommand = PumpCommand(value)
-                else
+                } else if (value.size > PumpCommand.MIN_SIZE) {
+                    lastCommand = if (value[0] == PumpCommand.MARKER) {
+                        PumpCommand(value)
+                    } else {
+                        // Doesn't start on a frame boundary — look for one inside this same
+                        // notification rather than parsing from the wrong offset (which verify()
+                        // would very likely, but not certainly, catch anyway).
+                        val offset = PumpCommand.findMarker(value)
+                        if (offset in 1 until value.size && value.size - offset > PumpCommand.MIN_SIZE) {
+                            aapsLogger.warn(LTag.PUMPBTCOMM, "Resyncing on marker byte, dropping $offset leading byte(s)")
+                            PumpCommand(value.copyOfRange(offset, value.size))
+                        } else {
+                            aapsLogger.error(LTag.PUMPBTCOMM, "Got ${value.size} byte(s) with no marker byte — discarding")
+                            null
+                        }
+                    }
+                } else {
                     aapsLogger.error(LTag.PUMPBTCOMM, "Got invalid command of length ${value.size}")
+                }
 
                 while (lastCommand != null && lastCommand!!.isCompleteCommand()) {
                     if (!lastCommand!!.verify()) {
@@ -547,6 +574,8 @@ class ApexBluetooth @Inject constructor(
                 aapsLogger.debug(LTag.PUMPBTCOMM, "Pump password accepted")
                 trace("auth.accepted")
                 notificationManager.dismiss(NotificationId.WRONG_PUMP_PASSWORD)
+                // Whatever path got here worked, so any pending fallback bookkeeping is stale.
+                preferences.put(ApexBooleanKey.BluetoothPasswordAlternateTried, false)
                 enableDataNotifications(gatt)
             }
 
@@ -566,14 +595,28 @@ class ApexBluetooth @Inject constructor(
 
                 if (autoSet && !sentDefault) {
                     // We generated this password and wrote it ourselves, and the pump has never
-                    // heard of it — so that write did not land after all (its acknowledgement was
-                    // lost, which is why it was persisted optimistically). Drop back to the
-                    // factory default so the next connection gets in and can try again. Silent on
-                    // purpose: nothing here needs the user, and the retry is automatic.
-                    aapsLogger.warn(LTag.PUMPBTCOMM, "Password we set ourselves was refused — the write never landed; reverting to the default")
-                    trace("auth.rejected.rollback")
-                    preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
-                    preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+                    // heard of it. Before assuming the write never landed, try the one other thing
+                    // it could plausibly hold: the literal wire payload, in case this pump's
+                    // firmware stores the change write verbatim instead of subtracting the offset
+                    // back off (see PasswordAuth.literalCandidate — never captured on an Apex pump,
+                    // this is a cheap one-time hedge, not a confirmed firmware quirk). Only after
+                    // that also fails do we conclude the write never landed and revert to the
+                    // factory default. Silent on purpose: nothing here needs the user, and both
+                    // steps retry automatically on the next connection.
+                    if (!preferences.get(ApexBooleanKey.BluetoothPasswordAlternateTried)) {
+                        val currentPin = PasswordAuth.normalisePin(preferences.get(ApexStringKey.BluetoothPassword))
+                        val alternate = PasswordAuth.literalCandidate(currentPin)
+                        aapsLogger.warn(LTag.PUMPBTCOMM, "Password we set ourselves was refused — trying the literal payload as a fallback before reverting to the default")
+                        trace("auth.rejected.alternate")
+                        preferences.put(ApexStringKey.BluetoothPassword, alternate)
+                        preferences.put(ApexBooleanKey.BluetoothPasswordAlternateTried, true)
+                    } else {
+                        aapsLogger.warn(LTag.PUMPBTCOMM, "Password we set ourselves was refused — the write never landed; reverting to the default")
+                        trace("auth.rejected.rollback")
+                        preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
+                        preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+                        preferences.put(ApexBooleanKey.BluetoothPasswordAlternateTried, false)
+                    }
                 }
 
                 // Do not disconnect on this alone — see pendingPasswordRejectionMessage's doc.

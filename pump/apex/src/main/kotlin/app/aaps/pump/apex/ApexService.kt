@@ -79,6 +79,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.TDDEntry
 import app.aaps.pump.apex.connectivity.commands.pump.Version
 import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
+import app.aaps.pump.apex.reconciliation.ApexReconciliation
 import app.aaps.pump.apex.utils.keys.ApexBooleanKey
 import app.aaps.pump.apex.utils.keys.ApexDoubleKey
 import app.aaps.pump.apex.utils.keys.ApexStringKey
@@ -124,6 +125,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     @Inject lateinit var bolusProgressData: BolusProgressData
     @Inject lateinit var apexTrace: ApexTrace
     @Inject lateinit var freshness: ApexDataFreshness
+    @Inject lateinit var apexReconciliation: ApexReconciliation
 
     companion object {
         const val COMMAND_RESPONSE_TIMEOUT = 5000L
@@ -140,6 +142,24 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         const val FILL_HISTORY_CHECK_INTERVAL_MS = 10 * 60_000L
         val FIRST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_9
         val LAST_SUPPORTED_PROTO = ProtocolVersion.PROTO_4_12
+
+        const val DAY_MS = 24 * 60 * 60_000L
+
+        // First guess, not a validated figure: a few basal steps' worth (0.025U each). Observe-
+        // only for now (see onTDDEntry/reconcileCompletedDay) — nothing alarms on this yet, so a
+        // too-tight value only means noisier logs, not a false alarm to the user. Revisit once
+        // there is field data on what a normal day's discrepancy actually looks like.
+        //
+        // Known to be too tight for anyone running meaningful time above 2U/h basal: the pump's
+        // own 30-minute delivery-schedule reset rounds UP the pulse count in that window and
+        // never carries the remainder forward, a firmware behaviour (not a driver bug — nothing
+        // here can fix it) confirmed at +7.3% systematic over-delivery at 2.05U/h — see memory
+        // apex_basal_delivery_step_sizes_oct07.md. A day with several hours above 2U/h will
+        // disagree with this tolerance for that reason alone, not because AAPS's own records are
+        // wrong. Before trusting reconcile.mismatch as a real signal, this needs either a much
+        // wider tolerance for the above-2U/h portion of the day or (properly) folding the known
+        // rounding behaviour into the expectation itself — neither is done yet.
+        const val RECONCILIATION_TOLERANCE_UNITS = 0.1
     }
 
     // Dedicated pool, deliberately NOT Dispatchers.IO. This scope runs blocking pump I/O and hosts
@@ -1557,7 +1577,8 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     @Synchronized
     private fun onBolusEntry(entry: BolusEntry) {
         // Pure extended bolus: no duration stored, skip entirely.
-        // Combo (dual) bolus (standardDose > 0 && extendedDose > 0): sync the standard component.
+        // Combo (dual) bolus (standardDose > 0 && extendedDose > 0): falls through and syncs
+        // normally below, using entry.totalPerformed for the full delivered amount.
         if (entry.extendedDose > 0 && entry.standardDose == 0) return
 
         // Skip entries older than 5 hours when no delivery is in progress.
@@ -1643,12 +1664,15 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             pumpSync.syncBolusWithPumpId(
                 timestamp = entry.dateTime.millis,
                 pumpId = normalizedPumpId,
-                amount = PumpInsulin(entry.standardPerformed * 0.025),
+                // totalPerformed, not standardPerformed: a combo bolus triggered manually on
+                // the pump logs its extended component in the same entry, and dropping it here
+                // would silently undercount delivered insulin in IOB.
+                amount = PumpInsulin(entry.totalPerformed * 0.025),
                 pumpType = PumpType.APEX_TRUCARE_III,
                 pumpSerial = apexDeviceInfo.serialNumber,
                 type = null,
             )
-            aapsLogger.debug(LTag.PUMP, "Synced bolus ${entry.standardPerformed * 0.025}U on ${entry.dateTime}")
+            aapsLogger.debug(LTag.PUMP, "Synced bolus ${entry.totalPerformed * 0.025}U on ${entry.dateTime}")
         }
     }
 
@@ -1668,6 +1692,51 @@ class ApexService : MetroService(), ApexBluetoothCallback {
                 totalAmount = entry.total * 0.025,
             )
             aapsLogger.debug(LTag.PUMP, "Synced TDD ${entry.total * 0.025}U on ${entry.dateTime}")
+
+            reconcileCompletedDay(entry)
+        }
+    }
+
+    /**
+     * Observe-only check of [entry] (one calendar day, as the pump itself reports it) against
+     * what AAPS's own treatment records say should have been delivered — see [ApexReconciliation].
+     * Logs and traces a disagreement; does **not** alarm the user yet — see
+     * [RECONCILIATION_TOLERANCE_UNITS]'s own doc for why that promotion is deliberately not here.
+     *
+     * Only ever runs on a day that has fully elapsed. [entry] for "today" is necessarily partial —
+     * the pump's own counter stops at "now", not midnight — and comparing a partial pump figure
+     * against a full-day AAPS expectation would disagree every single day until midnight, for no
+     * reason other than the day not being over.
+     */
+    private suspend fun reconcileCompletedDay(entry: TDDEntry) {
+        val dayStart = entry.dateTime.millis
+        val dayEnd = dayStart + DAY_MS
+        if (dayEnd > System.currentTimeMillis()) return
+
+        val result = apexReconciliation.reconcile(
+            from = dayStart,
+            to = dayEnd,
+            pumpReportedUnits = entry.total * 0.025,
+            toleranceUnits = RECONCILIATION_TOLERANCE_UNITS,
+        )
+        when {
+            result == null              ->
+                aapsLogger.debug(LTag.PUMPCOMM, "Reconciliation skipped for ${entry.dateTime}: AAPS has no complete record of that day")
+
+            result.withinTolerance      ->
+                trace("reconcile.ok", "day=${entry.dateTime} diff=${"%.3f".format(result.differenceUnits)}")
+
+            else                        -> {
+                aapsLogger.warn(
+                    LTag.PUMPCOMM,
+                    "Insulin reconciliation mismatch for ${entry.dateTime}: pump reports ${result.pumpReportedUnits}U, " +
+                        "AAPS expects ${result.expected.totalUnits}U (basal=${result.expected.basalUnits}U, bolus=${result.expected.bolusUnits}U, diff=${result.differenceUnits}U)"
+                )
+                trace(
+                    "reconcile.mismatch",
+                    "day=${entry.dateTime} diff=${"%.3f".format(result.differenceUnits)} pump=${result.pumpReportedUnits} expected=${result.expected.totalUnits}"
+                )
+            }
         }
     }
 
@@ -1852,6 +1921,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         // Persisted first, deliberately — see the note above about lost acknowledgements.
         preferences.put(ApexStringKey.BluetoothPassword, newPin)
         preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, true)
+        preferences.put(ApexBooleanKey.BluetoothPasswordAlternateTried, false)
 
         val response = executeWithResponse(SetBluetoothPassword.set(apexDeviceInfo, newPin))
 
@@ -1869,6 +1939,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
                 trace("password.claim.refused", "code=${response.code.name}")
                 preferences.put(ApexStringKey.BluetoothPassword, PasswordAuth.DEFAULT_PIN)
                 preferences.put(ApexBooleanKey.BluetoothPasswordAutoSet, false)
+                preferences.put(ApexBooleanKey.BluetoothPasswordAlternateTried, false)
             }
 
             else                                          -> {

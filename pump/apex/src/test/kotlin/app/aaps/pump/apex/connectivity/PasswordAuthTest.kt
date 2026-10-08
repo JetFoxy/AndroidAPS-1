@@ -182,6 +182,24 @@ class PasswordAuthTest : TestBase() {
     }
 
     @Test
+    fun `literal candidate is the digit-string actually sent on the wire`() {
+        // pin 487613 -> wire payload digits 553149 (487613 + 65536). If a pump's firmware stored
+        // that payload verbatim instead of subtracting the offset back off, "553149" is the
+        // password it actually holds.
+        assertEquals("553149", PasswordAuth.literalCandidate("487613"))
+    }
+
+    @Test
+    fun `literal candidate stays six digits for the maximum settable pin`() {
+        assertEquals(6, PasswordAuth.literalCandidate(PasswordAuth.MAX_SETTABLE_PIN.toString()).length)
+    }
+
+    @Test
+    fun `literal candidate of the default pin is the offset itself, zero padded`() {
+        assertEquals("065536", PasswordAuth.literalCandidate(PasswordAuth.DEFAULT_PIN))
+    }
+
+    @Test
     fun `every firmware whose protocol is 4_12 is allowed to authorise`() {
         // Guards the gate against a future firmware being added on PROTO_4_12 and silently
         // inheriting "skip", which would look exactly like the bug this whole change fixes.

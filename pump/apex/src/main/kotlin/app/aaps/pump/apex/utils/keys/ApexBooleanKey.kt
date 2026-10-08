@@ -43,6 +43,15 @@ enum class ApexBooleanKey(
     BluetoothPasswordAutoSet("apex_bt_password_autoset", false),
 
     /**
+     * Set once this driver has already tried [app.aaps.pump.apex.connectivity.PasswordAuth.literalCandidate]
+     * as a fallback for the current auto-set password and that was *also* rejected — so the next
+     * rejection rolls back to [app.aaps.pump.apex.connectivity.PasswordAuth.DEFAULT_PIN] instead of
+     * trying the same fallback again forever. Reset whenever a fresh password is generated or a
+     * password is accepted. Bookkeeping only, not on any settings screen.
+     */
+    BluetoothPasswordAlternateTried("apex_bt_password_alternate_tried", false),
+
+    /**
      * Whether the pump should require a Bluetooth password at all. The driver brings the pump into
      * line with this on connect: switched on, an unclaimed pump gets a generated password; switched
      * off, a pump that has one has it cleared (which also removes the `B/P` entry from the pump's

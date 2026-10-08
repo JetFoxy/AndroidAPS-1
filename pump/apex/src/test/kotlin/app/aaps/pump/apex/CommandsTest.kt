@@ -17,6 +17,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.TDDEntry
 import app.aaps.pump.apex.connectivity.commands.pump.Version
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
 import app.aaps.pump.apex.utils.keys.ApexStringKey
+import app.aaps.core.utils.toHex
 import app.aaps.shared.tests.TestBase
 import org.joda.time.DateTime
 import org.junit.jupiter.api.Test
@@ -63,6 +64,39 @@ class CommandsTest : TestBase() {
         assert(data.standardDose == 9)
 
         assert(command.trailing == null)
+    }
+
+    @Test
+    fun pump_bolusEntry_comboTotalPerformedSumsBothComponents() {
+        // Real combo (dual-wave) bolus captured live 2026-08-01: ~1.0U delivered instantly plus
+        // ~2.65U delivered over time, both logged in the same history slot. Built by hand (no
+        // CRC) - BolusEntry only ever reads objectData.
+        val command = PumpCommand(ubyteArrayOf(0xaau, 0x16u, 0x80u, 0xa3u, 0x21u, 0x00u, 0x25u, 0x01u, 0x25u, 0x17u, 0x52u, 0x59u, 0x28u, 0x00u, 0x28u, 0x00u, 0x69u, 0x00u, 0x6au, 0x00u, 0x00u, 0x00u).toByteArray())
+        val data = BolusEntry(command, info)
+        assert(data.standardDose == 40)
+        assert(data.standardPerformed == 40)
+        assert(data.extendedDose == 105)
+        assert(data.extendedPerformed == 106)
+        assert(data.totalPerformed == 146) { data.totalPerformed }
+    }
+
+    @Test
+    fun pump_command_findMarker_findsLeadingMarkerAtZero() {
+        assert(PumpCommand.findMarker(ubyteArrayOf(0xaau, 0x12u, 0x64u, 0xa3u).toByteArray()) == 0)
+    }
+
+    @Test
+    fun pump_command_findMarker_skipsGarbageBeforeTheRealFrame() {
+        // Simulates a notification with leftover bytes from a dropped/reordered BLE packet ahead
+        // of the real frame start.
+        val garbagePrefix = ubyteArrayOf(0x01u, 0x02u, 0x03u)
+        val realFrame = ubyteArrayOf(0xaau, 0x12u, 0x64u, 0xa3u)
+        assert(PumpCommand.findMarker((garbagePrefix + realFrame).toByteArray()) == garbagePrefix.size)
+    }
+
+    @Test
+    fun pump_command_findMarker_returnsMinusOneWhenAbsent() {
+        assert(PumpCommand.findMarker(ubyteArrayOf(0x01u, 0x02u, 0x03u).toByteArray()) == -1)
     }
 
     @Test
@@ -260,6 +294,30 @@ class CommandsTest : TestBase() {
         // toString() reaches the log on every send.
         val rendered = SetBluetoothPassword.set(info, "487613").toString()
         assert(!rendered.contains("487613")) { "PIN leaked into toString(): $rendered" }
+    }
+
+    @Test
+    fun device_setBluetoothPassword_outgoingChunkIsRedactedNotJustToString() {
+        // ApexBluetooth.send() used to log the raw serialized chunk via toHex(), independently of
+        // this command's own redacted toString() — the new password's digits (487613 + 65536 =
+        // 553149, see device_setBluetoothPassword above) were still recoverable from that hex dump
+        // on every password change. loggableChunk() is the fix: the call site that used to log
+        // chunk.toHex() unconditionally now goes through this instead.
+        val command = SetBluetoothPassword.set(info, "487613")
+        val chunk = command.serialize()
+        val logged = app.aaps.pump.apex.connectivity.ApexBluetooth.loggableChunk(command, chunk)
+        assert(!logged.contains("05050301"))  // the pin+offset digit bytes 05 05 03 01 04 09, hex-adjacent
+        assert(!logged.contains(chunk.toHex())) { "redacted log still contains the raw chunk hex: $logged" }
+    }
+
+    @Test
+    fun device_bolus_outgoingChunkIsLoggedUnredacted() {
+        // Only SetBluetoothPassword's payload is a secret — every other command's bytes must keep
+        // being logged as-is, unchanged, so this fix doesn't quietly blind debugging for everything.
+        val command = Bolus(info, 60)
+        val chunk = command.serialize()
+        val logged = app.aaps.pump.apex.connectivity.ApexBluetooth.loggableChunk(command, chunk)
+        assert(logged == chunk.toHex())
     }
 
     @Test

@@ -12,6 +12,21 @@ import app.aaps.pump.apex.utils.ApexCrypto
 class PumpCommand(private var data: ByteArray) {
     companion object {
         const val MIN_SIZE = 6
+
+        /** Every frame starts with this byte. */
+        const val MARKER: Byte = 0xAA.toByte()
+
+        /**
+         * Offset of the first [MARKER] byte in [data], or -1 if there is none.
+         *
+         * Used to resync on a notification that doesn't start with [MARKER] — e.g. leftover bytes
+         * from a dropped or reordered BLE packet — instead of either building a command off the
+         * wrong offset (type/length read from garbage) or silently appending it to whatever
+         * `lastCommand` happened to be. [verify] is still the final authority either way; this only
+         * decides where parsing starts.
+         */
+        @VisibleForTesting
+        fun findMarker(data: ByteArray): Int = data.indexOf(MARKER)
     }
 
     // Use getters here cause data may be changed
