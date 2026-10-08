@@ -482,17 +482,27 @@ class LumipodPumpPlugin @Inject constructor(
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod forceDisconnectAndUnpair")
         connectionHeldForFill.set(false)
         try {
+            // The pump drops an idle link after ~10 s, so by the time the user confirms the unpair
+            // there is normally no session -- and the protocol unpair used to be skipped silently.
+            // Establish one first.
+            if (isPaired() && !lumipodOperationalState.isActive) connect("unpair")
             if (lumipodOperationalState.isActive) {
-                executeViaOwner(CmdLumipodUnPair(aapsLogger, preferences, equilManager, lumipodOperationalState))
+                val result = executeViaOwner(CmdLumipodUnPair(aapsLogger, preferences, equilManager, lumipodOperationalState))
+                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod protocol unpair: success=${result.success} (${result.comment})")
+            } else {
+                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod protocol unpair SKIPPED: no session could be established")
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod protocol unpair failed: ${e.message}")
+        }
         lumipodOperationalState.clear()
         disconnectViaOwner()
         equilManager.equilState?.address = ""
         equilManager.equilState?.serialNumber = ""
         preferences.remove(LumipodStringKey.Device)
         preferences.remove(LumipodStringKey.Password)
-        preferences.remove(LumipodStringKey.Identity)
+        // Identity is deliberately kept: if the pump stays bound to it, dropping this value would
+        // strand the pump. It is only replaced explicitly, never as a side effect of unpair.
     }
 
     /**

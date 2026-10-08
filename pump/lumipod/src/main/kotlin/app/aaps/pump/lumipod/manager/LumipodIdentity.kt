@@ -2,6 +2,7 @@ package app.aaps.pump.lumipod.manager
 
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.lumipod.keys.LumipodStringKey
+import java.security.SecureRandom
 
 /**
  * Computes the 32-byte ASCII-hex identity sent in [LumipodSession] round 1.
@@ -29,6 +30,23 @@ object LumipodIdentity {
      * for the plan to eventually replace this with a properly-registered account.
      */
     const val DEFAULT_IDENTITY: String = "2a2b54d18fe257a8345b61455e5f8373"
+
+    /**
+     * EXPERIMENT (2026-10-08): pairing with a freshly generated random identity instead of the
+     * tester's account hash, to learn whether a never-paired pump binds to whatever it is shown
+     * first. The value is persisted *before* the handshake starts so a pump that accepts it can
+     * never end up bound to an identity we no longer hold. An existing saved identity is reused.
+     */
+    fun getOrCreateForPairing(preferences: Preferences): ByteArray {
+        val saved = preferences.get(LumipodStringKey.Identity)
+        if (saved.isNotEmpty()) return saved.toByteArray(Charsets.US_ASCII)
+        val random = ByteArray(IDENTITY_RANDOM_BYTES).also { SecureRandom().nextBytes(it) }
+        val hex = random.joinToString("") { "%02x".format(it) }
+        preferences.put(LumipodStringKey.Identity, hex)
+        return hex.toByteArray(Charsets.US_ASCII)
+    }
+
+    private const val IDENTITY_RANDOM_BYTES = 16
 
     fun compute(preferences: Preferences): ByteArray {
         val saved = preferences.get(LumipodStringKey.Identity)

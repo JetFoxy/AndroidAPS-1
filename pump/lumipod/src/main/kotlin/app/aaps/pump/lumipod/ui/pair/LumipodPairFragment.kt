@@ -251,7 +251,9 @@ class LumipodPairFragment : Fragment() {
         equilManager.setAddress(scanResult.address.toString())
         equilManager.setSerialNumber(scanResult.name.toString())
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod pair ${scanResult.name} / ${scanResult.address}")
-        val identity = LumipodIdentity.compute(preferences)
+        val identity = LumipodIdentity.getOrCreateForPairing(preferences)
+        // EXPERIMENT: logged on purpose so the identity can be recovered if the pump binds to it.
+        aapsLogger.warn(LTag.PUMPCOMM, "Lumipod pairing identity: ${identity.toString(Charsets.US_ASCII)}")
         viewLifecycleOwner.lifecycleScope.launch {
             val result = commandQueue.customCommand(CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState))
             if (activity == null) return@launch
