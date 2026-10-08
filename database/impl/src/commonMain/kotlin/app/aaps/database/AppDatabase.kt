@@ -49,7 +49,9 @@ import app.aaps.database.entities.TotalDailyDose
 import app.aaps.database.entities.UserEntry
 import app.aaps.database.entities.VersionChange
 
-const val DATABASE_VERSION = 40
+// Upstream landed the SourceSensor refactor as version 36; this fork's database is already at 40,
+// so the same data migration is re-based as 40 -> 41 (see AppDatabaseBuilder.migration40to41).
+const val DATABASE_VERSION = 41
 
 @Database(
     version = DATABASE_VERSION,

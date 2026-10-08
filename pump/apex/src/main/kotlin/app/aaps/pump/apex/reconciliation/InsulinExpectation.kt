@@ -16,13 +16,22 @@ package app.aaps.pump.apex.reconciliation
 data class InsulinExpectation(
     val basalUnits: Double,
     val bolusUnits: Double,
+    /**
+     * The pump's own known-and-confirmed basal rounding surplus for the same interval — see
+     * [ApexBasalRoundingModel]. Kept separate from [basalUnits] rather than folded into it: it
+     * isn't what AAPS's own treatment records say should have been delivered, it's a documented
+     * correction for a known firmware quirk, and keeping it visible here is what lets a caller
+     * (or a test) tell "AAPS expected this much" apart from "and the pump rounds up by this much".
+     */
+    val pumpRoundingSurplusUnits: Double = 0.0,
 ) {
     init {
         require(basalUnits >= 0) { "negative expected basal: $basalUnits" }
         require(bolusUnits >= 0) { "negative expected bolus: $bolusUnits" }
+        require(pumpRoundingSurplusUnits >= 0) { "negative rounding surplus: $pumpRoundingSurplusUnits" }
     }
 
-    val totalUnits: Double get() = basalUnits + bolusUnits
+    val totalUnits: Double get() = basalUnits + bolusUnits + pumpRoundingSurplusUnits
 }
 
 /**

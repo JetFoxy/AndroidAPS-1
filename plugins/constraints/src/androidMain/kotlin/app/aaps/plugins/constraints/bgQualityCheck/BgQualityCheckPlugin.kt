@@ -1,5 +1,6 @@
 package app.aaps.plugins.constraints.bgQualityCheck
 
+import app.aaps.core.data.model.needsFlatBgCheck
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.bgQualityCheck.BgQualityCheck
@@ -114,10 +115,10 @@ class BgQualityCheckPlugin(
                     message = rh.gs(ConstraintsStrings.bg_too_close, dateUtil.dateAndTimeAndSecondsString(readings[i].timestamp), dateUtil.dateAndTimeAndSecondsString(readings[i + 1].timestamp))
                     return
                 }
-        // Upstream limits the flat-BG check to Libre 1, where stuck readers were the known failure. Other
-        // sources can produce the same stuck value (a sensor past expiry rebroadcasting its last reading, or
-        // a bridge app reporting a foreign sensor under a whitelisted name), so allow opting in for any source.
-        val flatCheckApplies = preferences.get(BooleanKey.DetectFlatBgOnAllSources) || lastBg?.sourceSensor?.isLibre1() == true
+        // Upstream decides by source class (needsFlatBgCheck); this fork additionally allows opting the
+        // check in for any source, because a sensor past expiry rebroadcasting its last reading, or a
+        // bridge reporting a foreign sensor under a whitelisted name, can produce the same stuck value.
+        val flatCheckApplies = preferences.get(BooleanKey.DetectFlatBgOnAllSources) || lastBg?.sourceSensor?.needsFlatBgCheck() == true
         if (flatCheckApplies && isBgFlatForInterval(staleBgCheckPeriodMinutes, staleBgMaxDeltaMgdl) == true) {
             state = BgQualityCheck.State.FLAT
             message = rh.gs(ConstraintsStrings.a11y_bg_quality_flat)

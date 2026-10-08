@@ -145,20 +145,19 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
         const val DAY_MS = 24 * 60 * 60_000L
 
-        // First guess, not a validated figure: a few basal steps' worth (0.025U each). Observe-
-        // only for now (see onTDDEntry/reconcileCompletedDay) — nothing alarms on this yet, so a
-        // too-tight value only means noisier logs, not a false alarm to the user. Revisit once
-        // there is field data on what a normal day's discrepancy actually looks like.
+        // First guess, not a validated figure: a few basal steps' worth (0.025U each), meant to
+        // cover connection/timestamp jitter only. Observe-only for now (see onTDDEntry/
+        // reconcileCompletedDay) — nothing alarms on this yet, so a too-tight value only means
+        // noisier logs, not a false alarm to the user. Revisit once there is field data on what a
+        // normal day's jitter actually looks like.
         //
-        // Known to be too tight for anyone running meaningful time above 2U/h basal: the pump's
-        // own 30-minute delivery-schedule reset rounds UP the pulse count in that window and
-        // never carries the remainder forward, a firmware behaviour (not a driver bug — nothing
-        // here can fix it) confirmed at +7.3% systematic over-delivery at 2.05U/h — see memory
-        // apex_basal_delivery_step_sizes_oct07.md. A day with several hours above 2U/h will
-        // disagree with this tolerance for that reason alone, not because AAPS's own records are
-        // wrong. Before trusting reconcile.mismatch as a real signal, this needs either a much
-        // wider tolerance for the above-2U/h portion of the day or (properly) folding the known
-        // rounding behaviour into the expectation itself — neither is done yet.
+        // The known +7.3%-at-2.05U/h basal-rounding bias (30-minute delivery-schedule reset, see
+        // memory apex_basal_delivery_step_sizes_oct07.md) is NOT this tolerance's job any more —
+        // ApexReconciliation folds that confirmed behaviour into the expectation itself via
+        // ApexBasalRoundingModel, so this constant only has to absorb everything else. The 1-2U/h
+        // tier's rounding behaviour is still unconfirmed (same memory) and is deliberately treated
+        // as exact rather than guessed — a day spending real time there is only as accurate as that
+        // remaining gap allows.
         const val RECONCILIATION_TOLERANCE_UNITS = 0.1
     }
 

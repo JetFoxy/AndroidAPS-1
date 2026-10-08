@@ -9,17 +9,24 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 
 class ApexReconciliationTest : TestBase() {
 
     @Mock lateinit var tddCalculator: TddCalculator
+    @Mock lateinit var basalRoundingModel: ApexBasalRoundingModel
 
     private lateinit var reconciliation: ApexReconciliation
 
+    private suspend fun stubNoRoundingSurplus() {
+        whenever(basalRoundingModel.expectedRoundingSurplus(any(), any())).thenReturn(0.0)
+    }
+
     @Test
     fun `reconcile builds the expectation from the TDD's own basal and bolus amounts`() = runTest {
-        reconciliation = ApexReconciliation(tddCalculator)
+        reconciliation = ApexReconciliation(tddCalculator, basalRoundingModel)
+        stubNoRoundingSurplus()
         whenever(tddCalculator.calculateInterval(1000L, 2000L, allowMissingData = false))
             .thenReturn(TDD(timestamp = 1000L, basalAmount = 2.0, bolusAmount = 3.0))
 
@@ -33,7 +40,7 @@ class ApexReconciliationTest : TestBase() {
 
     @Test
     fun `reconcile returns null when AAPS's own records don't cover the interval`() = runTest {
-        reconciliation = ApexReconciliation(tddCalculator)
+        reconciliation = ApexReconciliation(tddCalculator, basalRoundingModel)
         whenever(tddCalculator.calculateInterval(1000L, 2000L, allowMissingData = false)).thenReturn(null)
 
         val result = reconciliation.reconcile(1000L, 2000L, pumpReportedUnits = 5.1, toleranceUnits = 0.2)
@@ -43,7 +50,8 @@ class ApexReconciliationTest : TestBase() {
 
     @Test
     fun `a real disagreement surfaces as not within tolerance`() = runTest {
-        reconciliation = ApexReconciliation(tddCalculator)
+        reconciliation = ApexReconciliation(tddCalculator, basalRoundingModel)
+        stubNoRoundingSurplus()
         whenever(tddCalculator.calculateInterval(1000L, 2000L, allowMissingData = false))
             .thenReturn(TDD(timestamp = 1000L, basalAmount = 2.0, bolusAmount = 3.0))
 
@@ -52,5 +60,22 @@ class ApexReconciliationTest : TestBase() {
 
         assertEquals(1.0, result?.differenceUnits)
         assertTrue(result?.withinTolerance == false)
+    }
+
+    @Test
+    fun `the rounding model's surplus is folded into the expectation, not hidden in basalUnits`() = runTest {
+        reconciliation = ApexReconciliation(tddCalculator, basalRoundingModel)
+        whenever(tddCalculator.calculateInterval(1000L, 2000L, allowMissingData = false))
+            .thenReturn(TDD(timestamp = 1000L, basalAmount = 2.0, bolusAmount = 3.0))
+        whenever(basalRoundingModel.expectedRoundingSurplus(1000L, 2000L)).thenReturn(0.075)
+
+        // Pump reports exactly basal + bolus + the known rounding surplus: a real pump running
+        // above 2 U/h, with nothing actually wrong.
+        val result = reconciliation.reconcile(1000L, 2000L, pumpReportedUnits = 5.075, toleranceUnits = 0.0)
+
+        assertEquals(2.0, result?.expected?.basalUnits)
+        assertEquals(0.075, result?.expected?.pumpRoundingSurplusUnits)
+        assertEquals(5.075, result?.expected?.totalUnits)
+        assertTrue(result?.withinTolerance == true)
     }
 }

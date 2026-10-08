@@ -8,19 +8,22 @@ import dev.zacsweers.metro.SingleIn
 /**
  * Compares AAPS's own treatment records against what the pump itself reports having delivered,
  * over the same interval — see [InsulinExpectation] and [ReconciliationResult] for what this is
- * for and why it's split into basal/bolus.
+ * for and why it's split into basal/bolus/rounding-surplus.
  *
- * Not yet called from anywhere in the driver. What's still missing before it can be: a source for
- * [reconcile]'s `pumpReportedUnits` argument (a running counter read from the pump — candidates
- * are [app.aaps.pump.apex.connectivity.commands.pump.StatusV1.totalDailyDose] or successive
- * [app.aaps.pump.apex.connectivity.commands.pump.TDDEntry] reads, neither wired up for this yet),
- * a tolerance tuned against real connection/timestamp jitter rather than guessed, where in
- * [app.aaps.pump.apex.ApexService]'s lifecycle to actually run the comparison, and a decision on
- * what a persistent disagreement should do — alarm the user, just log it, or something in between.
+ * Called from [app.aaps.pump.apex.ApexService.reconcileCompletedDay], once per fully-elapsed day,
+ * with `pumpReportedUnits` taken from that day's [app.aaps.pump.apex.connectivity.commands.pump.
+ * TDDEntry.total]. Still open: [ApexBasalRoundingModel] folds in the one *confirmed* firmware
+ * rounding behaviour (see its own doc), but [app.aaps.pump.apex.ApexService.
+ * RECONCILIATION_TOLERANCE_UNITS] itself remains an initial guess for connection/timestamp jitter,
+ * not tuned against real field data — and the 1-2 U/h tier's rounding behaviour is still
+ * unconfirmed (same memory), so a day that spends real time there is only as accurate as that gap
+ * allows. The decision already made, deliberately: a disagreement is logged and traced, not
+ * alarmed — see `RECONCILIATION_TOLERANCE_UNITS`'s own doc for why.
  */
 @SingleIn(AppScope::class)
 class ApexReconciliation @Inject constructor(
     private val tddCalculator: TddCalculator,
+    private val basalRoundingModel: ApexBasalRoundingModel,
 ) {
     /**
      * @param pumpReportedUnits what the pump itself reports delivered over the same `[from, to)`.
@@ -32,7 +35,11 @@ class ApexReconciliation @Inject constructor(
      */
     suspend fun reconcile(from: Long, to: Long, pumpReportedUnits: Double, toleranceUnits: Double): ReconciliationResult? {
         val tdd = tddCalculator.calculateInterval(from, to, allowMissingData = false) ?: return null
-        val expected = InsulinExpectation(basalUnits = tdd.basalAmount, bolusUnits = tdd.bolusAmount)
+        val expected = InsulinExpectation(
+            basalUnits = tdd.basalAmount,
+            bolusUnits = tdd.bolusAmount,
+            pumpRoundingSurplusUnits = basalRoundingModel.expectedRoundingSurplus(from, to),
+        )
         return ReconciliationResult(expected, pumpReportedUnits, toleranceUnits)
     }
 }
