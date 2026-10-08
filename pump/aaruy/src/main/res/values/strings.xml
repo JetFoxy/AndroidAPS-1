@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aaruy">AARUY</string>
+    <string name="aaruy_pump_description">AARUY patch pump (protocol reverse-engineered)</string>
+    <string name="aaruy_not_implemented">AARUY: not implemented yet</string>
+    <string name="aaruy_command_failed">AARUY: command failed or timed out</string>
+
+    <string name="aaruy_connected">Connected</string>
+    <string name="aaruy_disconnected">Disconnected</string>
+    <string name="aaruy_handshake">Handshake in progress</string>
+    <string name="aaruy_device_mac">Device MAC address</string>
+    <string name="aaruy_save">Save</string>
+    <string name="aaruy_connect">Connect</string>
+    <string name="aaruy_disconnect">Disconnect</string>
+    <string name="aaruy_serial">Serial: %1$s</string>
+    <string name="aaruy_reservoir">Reservoir: %1$s U</string>
+</resources>

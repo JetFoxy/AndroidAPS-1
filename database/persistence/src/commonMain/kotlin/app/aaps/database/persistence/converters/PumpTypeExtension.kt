@@ -47,6 +47,7 @@ fun InterfaceIDs.PumpType.fromDb(): PumpType =
         InterfaceIDs.PumpType.XINDANA                     -> PumpType.XINDANA
         InterfaceIDs.PumpType.MEDLINK_MEDTRONIC_554_754_VEO -> PumpType.MEDLINK_MEDTRONIC_554_754_VEO
         InterfaceIDs.PumpType.CARELEVO                    -> PumpType.CAREMEDI_CARELEVO
+        InterfaceIDs.PumpType.AARUY                       -> PumpType.AARUY
     }
 
 fun PumpType.toDb(): InterfaceIDs.PumpType =
@@ -93,4 +94,5 @@ fun PumpType.toDb(): InterfaceIDs.PumpType =
         PumpType.XINDANA                   -> InterfaceIDs.PumpType.XINDANA
         PumpType.MEDLINK_MEDTRONIC_554_754_VEO -> InterfaceIDs.PumpType.MEDLINK_MEDTRONIC_554_754_VEO
         PumpType.CAREMEDI_CARELEVO         -> InterfaceIDs.PumpType.CARELEVO
+        PumpType.AARUY                     -> InterfaceIDs.PumpType.AARUY
     }

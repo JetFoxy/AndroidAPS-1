@@ -15,6 +15,7 @@ enum class ManufacturerType(val description: String) {
     Eoflow("Eoflow"),
     CareMedi("CareMedi"),
     Equil("Equil"),
-    Apex("Apex");
+    Apex("Apex"),
+    Aaruy("Aaruy");
 
 }

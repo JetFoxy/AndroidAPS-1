@@ -534,6 +534,25 @@ enum class PumpType(
         useHardwareLink = true,
     ),
 
+    AARUY(
+        description = "AARUY",
+        manufacturer = ManufacturerType.Aaruy,
+        model = "AARUY",
+        bolusSize = 0.05,
+        specialBolusSize = null,
+        extendedBolusSettings = DoseSettings(0.05, 30, 8 * 60, 0.05, 25.0),
+        pumpTempBasalType = PumpTempBasalType.Absolute,
+        tbrSettings = DoseSettings(0.05, 30, 12 * 60, 0.0, 15.0),
+        specialBasalDurations = arrayOf(Capability.BasalRate_Duration30minAllowed),
+        baseBasalMinValue = 0.05,
+        baseBasalStep = 0.05,
+        baseBasalSpecialSteps = null,
+        pumpCapability = PumpCapability.AaruyCapabilities,
+        isPatchPump = true,
+        // ponytail: dedicated Source once the driver actually records treatments; Unknown until then.
+        source = Source.Unknown,
+    ),
+
     MEDLINK_MEDTRONIC_554_754_VEO(
         description = "MedLink Medtronic 554/754 (Veo)",
         manufacturer = ManufacturerType.Medtronic,

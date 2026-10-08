@@ -241,6 +241,12 @@ object AaruyPayloads {
 
     fun buildSetTime(secondsSinceBase: Int): ByteArray = le(4).putInt(secondsSinceBase).array()
 
+    /** Start basal (opcode 7): `uint32 settingTime, u8 1, u8 0`. */
+    fun buildStartBasal(settingTime: Int): ByteArray = le(6).putInt(settingTime).put(1).put(0).array()
+
+    /** Cancel bolus (opcode 9): `uint32 settingTime, u8 0`. */
+    fun buildCancelBolus(settingTime: Int): ByteArray = le(5).putInt(settingTime).put(0).array()
+
     fun buildAction(settingTime: Int, action: Int, extra: Byte? = null, extendedPayload: Boolean = false): ByteArray {
         val size = if (extendedPayload) 6 else 5
         val bb = le(size).putInt(settingTime).put(action.toByte())
