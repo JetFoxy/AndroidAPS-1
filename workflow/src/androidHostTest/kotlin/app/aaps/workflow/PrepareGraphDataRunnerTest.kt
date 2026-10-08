@@ -6,6 +6,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.aaps.core.data.model.CA
+import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.aps.AutosensData
 import app.aaps.core.interfaces.aps.AutosensDataStore
@@ -181,5 +182,31 @@ class PrepareGraphDataRunnerTest : TestBaseWithProfile() {
         verify(dataIobCob, never()).clearCache()
         // Terminal-only progress not emitted when emitFinalProgress = false
         verify(signals, never()).emitProgress(eq(ProgressData.DRAW_FINAL), any())
+    }
+
+    @Test
+    fun `a fast-source grid samples its smoothed value from the nearest observation`() {
+        val base = T.mins(600).msecs()
+        fun observation(minute: Long, smoothed: Double) =
+            InMemoryGlucoseValue(timestamp = base - minute * 60_000L).apply { this.smoothed = smoothed }
+        fun gridPoint(minute: Long) = InMemoryGlucoseValue(timestamp = base - minute * 60_000L, value = 100.0)
+
+        // One observation per minute (newest first); the 5-minute grid picks the exact minute when it
+        // has one, and the nearer neighbour when it does not.
+        val observations = (0..4).map { observation(it.toLong(), 1.0 + it) }
+        val grid = mutableListOf(gridPoint(0), gridPoint(2), gridPoint(4))
+        runner().projectSmoothedOntoGrid(grid, observations)
+        assertThat(grid.map { it.smoothed }).containsExactly(1.0, 3.0, 5.0).inOrder()
+    }
+
+    @Test
+    fun `a grid point with no observation nearby keeps its fallback`() {
+        val base = T.mins(600).msecs()
+        val observations = (0..4).map {
+            InMemoryGlucoseValue(timestamp = base - it * 60_000L).apply { smoothed = 1.0 + it }
+        }
+        val far = mutableListOf(InMemoryGlucoseValue(timestamp = base - T.mins(30).msecs(), value = 100.0))
+        runner().projectSmoothedOntoGrid(far, observations)
+        assertThat(far[0].smoothed).isNull()
     }
 }

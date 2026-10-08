@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Timeline
 import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.format.NumberFormatPlatform
 import app.aaps.core.data.iob.InMemoryGlucoseValue
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.plugin.PluginType
@@ -113,32 +114,44 @@ class UnscentedKalmanFilterPlugin(
     private val wm = DoubleArray(2 * n + 1)
     private val wc = DoubleArray(2 * n + 1)
 
+    // Tuning is grouped into a profile so a source whose observation arrives at a different
+    // cadence or noise level can override it without touching the algorithm. Default is the
+    // historical fixed set, so every existing caller is bit-for-bit unchanged.
+    private var profile: UkfProfile = UkfProfile.DEFAULT
+
     // FIXED process noise covariances - tuned for realistic glucose dynamics.
     // These values must accommodate meal responses (rapid rises) and insulin action (rapid falls).
-    // Increased significantly from original to handle real-world glucose variability.
-    private val q = doubleArrayOf(
-        1.0, 0.0,     // Glucose process noise
-        0.0, 0.35     // Rate process noise
-    )
+    private val q: DoubleArray get() = profile.q
 
     // Initial measurement noise (conservative starting point).
-    private val rInit = 25.0  // ~5 mg/dL std dev - assumes moderate sensor quality.
+    private val rInit: Double get() = profile.rInit
 
     // Adaptive R bounds (variance, mg/dL^2).
-    private val rMin = 16.0   // ~4 mg/dL std dev - excellent sensor.
-    private val rMax = 225.0  // ~15 mg/dL std dev - poor sensor.
-    private val rEffMax = 400.0
+    private val rMin: Double get() = profile.rMin
+    private val rMax: Double get() = profile.rMax
+    private val rEffMax: Double get() = profile.rEffMax
 
     // R adaptation window length for innovation statistics.
-    private val innovationWindow = 18  // ≈90 minutes at 5‑min intervals.
+    private val innovationWindow: Int get() = profile.innovationWindow
 
     // Chi-squared based outlier detection (99.99% confidence, 1 DOF).
-    private val chiSquaredThreshold = 15.13  // Statistically rigorous.
-    private val outlierAbsolute = 65.0        // Absolute safety limit (mg/dL).
+    private val chiSquaredThreshold: Double get() = profile.chiSquaredThreshold
+    private val outlierAbsolute: Double get() = profile.outlierAbsolute
 
     // Covariance limits (tighter for faster recovery).
-    private val maxGlucoseVariance = 400.0  // Max 20 mg/dL std dev.
-    private val maxRateVariance = 4.0       // Max 2 mg/dL/min std dev.
+    private val maxGlucoseVariance: Double get() = profile.maxGlucoseVariance
+    private val maxRateVariance: Double get() = profile.maxRateVariance
+
+    /**
+     * Per-source tuning lookup. A source with no entry gets [UkfProfile.DEFAULT], which reproduces
+     * the historical fixed constants exactly — adding a source here is the only place its
+     * cadence/noise behaviour is defined.
+     */
+    private fun profileFor(sourceSensor: SourceSensor?): UkfProfile =
+        when (sourceSensor) {
+            SourceSensor.SIBIONIC_GS1, SourceSensor.SIBIONIC_GS3, SourceSensor.SIBIONIC_UNKNOWN -> SIBIONICS_PROFILE
+            else                                                                          -> UkfProfile.DEFAULT
+        }
 
     // Innovation-based validation - detect parameter corruption.
     private val innovationResetThreshold = 12.0   // Reset if avg innovation > 12.
@@ -604,7 +617,7 @@ class UnscentedKalmanFilterPlugin(
             val timeDiff = (data[i].timestamp - data[i + 1].timestamp) / millisPerMinute
 
             // Segment at major gaps (>60 min), invalid spacing, or error code.
-            if (timeDiff !in 2.0..majorGapThreshold || data[i].value == 38.0) {
+            if (timeDiff !in profile.minSpacingMinutes..majorGapThreshold || data[i].value == 38.0) {
                 // Close current segment if it has enough points.
                 if (i - segmentStart >= 2) {
                     segments.add(DataSegment(segmentStart, i))
@@ -623,6 +636,9 @@ class UnscentedKalmanFilterPlugin(
     }
 
     private fun smoothInternal(data: MutableList<InMemoryGlucoseValue>, learn: Boolean): MutableList<InMemoryGlucoseValue> {
+        // Per-source tuning. Default profile keeps the historical behaviour, so only a source that
+        // has an entry below changes anything.
+        profile = profileFor(data.firstOrNull()?.sourceSensor)
         if (learn && shouldResetLearning(data[0].timestamp)) {
             resetLearning()
         }
@@ -726,7 +742,7 @@ class UnscentedKalmanFilterPlugin(
 
         if (endIdx > 0) {
             val dt = (data[endIdx - 1].timestamp - data[endIdx].timestamp) / millisPerMinute
-            if (dt in 3.0..7.0) {
+            if (dt in profile.rateInitMinDt..profile.rateInitMaxDt) {
                 initialRate = (data[endIdx - 1].calibratedOrValue - data[endIdx].calibratedOrValue) / dt
                 initialRate = initialRate.coerceIn(-4.0, 4.0)
             }
@@ -1376,3 +1392,47 @@ class UnscentedKalmanFilterPlugin(
  */
 private fun Double.fmt(decimals: Int): String =
     NumberFormat.withDecimalsHalfUp(decimals).format(this, NumberFormatPlatform.SEPARATOR_DOT)
+
+/**
+ * UKF tuning set. [DEFAULT] reproduces the historical fixed constants exactly. A source with a
+ * different observation cadence or noise level gets its own entry instead. `q` is materialised on
+ * demand because the algorithm copies it for the inflated-Q path.
+ */
+private data class UkfProfile(
+    val qGlucose: Double = 1.0,
+    val qRate: Double = 0.35,
+    val rInit: Double = 25.0,
+    val rMin: Double = 16.0,
+    val rMax: Double = 225.0,
+    val rEffMax: Double = 400.0,
+    val innovationWindow: Int = 18,
+    val chiSquaredThreshold: Double = 15.13,
+    val outlierAbsolute: Double = 65.0,
+    val maxGlucoseVariance: Double = 400.0,
+    val maxRateVariance: Double = 4.0,
+    /** Smallest accepted spacing (minutes). Anything below it splits a segment — 5-min grid = 2.0. */
+    val minSpacingMinutes: Double = 2.0,
+    /** dt window in which a segment's oldest point seeds its initial rate. */
+    val rateInitMinDt: Double = 3.0,
+    val rateInitMaxDt: Double = 7.0,
+) {
+    val q: DoubleArray get() = doubleArrayOf(qGlucose, 0.0, 0.0, qRate)
+
+    companion object {
+        val DEFAULT = UkfProfile()
+    }
+}
+
+/**
+ * Sibionics feeds a 1-minute sensor-state-calibrated observation — denser, and individually noisier
+ * than a 5-minute reading. Wider R bounds let the adaptive estimator reject the extra
+ * sample-to-sample noise without adding the phase lag an exponential smoother would. These values
+ * are a starting point from the Phase 0 replay; tune with SibionicsReplayHarnessTest.
+ */
+private val SIBIONICS_PROFILE = UkfProfile(
+    // The observation arrives every minute; the only defect was that the segment gate rejected
+    // spacing below 2 minutes and silently fell back to raw. R and Q stay at their defaults until
+    // the replay harness shows a retune actually helps.
+    minSpacingMinutes = 0.5,
+    rateInitMinDt = 0.5,
+)

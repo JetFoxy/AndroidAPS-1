@@ -1,6 +1,7 @@
 package app.aaps.plugins.smoothing
 
 import app.aaps.core.data.iob.InMemoryGlucoseValue
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.resources.ResourceHelper
@@ -9,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.time.measureTime
 
@@ -213,5 +215,24 @@ internal class UnscentedKalmanFilterPluginTest {
         val after = ukf.smooth(grid(iterations.toLong()))
         assertThat(after).hasSize(408)
         after.forEach { assertThat(it.smoothed).isNotNull() }
+    }
+
+    // A source whose observation arrives every minute used to be silently un-filtered: the segment
+    // gate rejected spacing below 2 minutes, so every point fell through to the raw-copy fallback and
+    // stacked a second, unfiltered stage on top of the source. The Sibionics profile accepts the
+    // spacing; the default profile must keep the old behaviour for everything else.
+    @Test fun `one minute spacing is filtered for a source with a profile and falls back otherwise`() {
+        fun oneMinute(source: SourceSensor) = (0 until 60).map { i ->
+            val minute = 60L - i
+            InMemoryGlucoseValue(timestamp = gridBase + minute * 60_000L, value = bgAtMinute(minute), sourceSensor = source)
+        }.toMutableList()
+
+        val default = oneMinute(SourceSensor.UNKNOWN)
+        plugin().smooth(default)
+        default.forEach { assertThat(it.smoothed!!).isWithin(1e-9).of(max(it.value, 39.0)) }
+
+        val sibionics = oneMinute(SourceSensor.SIBIONIC_GS1)
+        plugin().smooth(sibionics)
+        assertThat(sibionics.any { abs(it.smoothed!! - it.value) > 1e-6 }).isTrue()
     }
 }

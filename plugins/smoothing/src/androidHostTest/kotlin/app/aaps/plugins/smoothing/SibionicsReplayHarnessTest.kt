@@ -1,6 +1,7 @@
 package app.aaps.plugins.smoothing
 
 import app.aaps.core.data.iob.InMemoryGlucoseValue
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.resources.ResourceHelper
@@ -81,9 +82,13 @@ internal class SibionicsReplayHarnessTest {
     }
 
     /** Newest-first list the Smoothing contract expects. */
-    private fun roundTrip(samples: List<Sample>, mgdl: List<Double>): MutableList<InMemoryGlucoseValue> =
+    private fun roundTrip(
+        samples: List<Sample>,
+        mgdl: List<Double>,
+        source: SourceSensor = SourceSensor.UNKNOWN
+    ): MutableList<InMemoryGlucoseValue> =
         mgdl.mapIndexed { i, v ->
-            InMemoryGlucoseValue(timestamp = samples[i].timestampMs, value = v)
+            InMemoryGlucoseValue(timestamp = samples[i].timestampMs, value = v, sourceSensor = source)
         }.reversed().toMutableList()
 
     private fun rmse(a: List<Double>, b: List<Double>): Double =
@@ -132,10 +137,12 @@ internal class SibionicsReplayHarnessTest {
         val stockMgdl = samples.map { it.stockMmol * mgdlPerMmol }
 
         val ukf = roundTrip(samples, calibratedMgdl)
+        val ukfSib = roundTrip(samples, calibratedMgdl, SourceSensor.SIBIONIC_GS1)
         val exp = roundTrip(samples, calibratedMgdl)
         val avg = roundTrip(samples, calibratedMgdl)
 
         UnscentedKalmanFilterPlugin(aapsLogger, rh, preferences, persistenceLayer, mock()).smooth(ukf)
+        UnscentedKalmanFilterPlugin(aapsLogger, rh, preferences, persistenceLayer, mock()).smooth(ukfSib)
         ExponentialSmoothingPlugin(aapsLogger, rh, mock()).smooth(exp)
         AvgSmoothingPlugin(aapsLogger, rh, mock()).smooth(avg)
 
@@ -144,26 +151,28 @@ internal class SibionicsReplayHarnessTest {
             list[n - 1 - i].smoothed ?: list[n - 1 - i].value
 
         val ukfMgdl = samples.indices.map { pick(ukf, it) }
+        val ukfSibMgdl = samples.indices.map { pick(ukfSib, it) }
         val expMgdl = samples.indices.map { pick(exp, it) }
         val avgMgdl = samples.indices.map { pick(avg, it) }
 
         outPath.parentFile?.mkdirs()
         fun f(fmt: String, vararg a: Any) = String.format(Locale.US, fmt, *a)
         outPath.bufferedWriter().use { w ->
-            w.appendLine("idx,rawMmol,calibratedMmol,stockMmol,ukfMmol,expMmol,avgMmol")
+            w.appendLine("idx,rawMmol,calibratedMmol,stockMmol,ukfMmol,ukfSibMmol,expMmol,avgMmol")
             samples.indices.forEach { i ->
                 val s = samples[i]
                 fun mmol(v: Double) = f("%.4f", v / mgdlPerMmol)
                 w.appendLine(
                     listOf(
                         s.index, f("%.3f", s.rawMmol), f("%.3f", s.calibratedMmol), f("%.3f", s.stockMmol),
-                        mmol(ukfMgdl[i]), mmol(expMgdl[i]), mmol(avgMgdl[i])
+                        mmol(ukfMgdl[i]), mmol(ukfSibMgdl[i]), mmol(expMgdl[i]), mmol(avgMgdl[i])
                     ).joinToString(",")
                 )
             }
         }
 
         val (lagUkf, cUkf) = lagBehind(calibratedMgdl, ukfMgdl)
+        val (lagUkfSib, cUkfSib) = lagBehind(calibratedMgdl, ukfSibMgdl)
         val (lagExp, cExp) = lagBehind(calibratedMgdl, expMgdl)
         val (lagAvg, cAvg) = lagBehind(calibratedMgdl, avgMgdl)
         val (lagStock, cStock) = lagBehind(calibratedMgdl, stockMgdl)
@@ -172,19 +181,19 @@ internal class SibionicsReplayHarnessTest {
             |=== Sibionics observation replay into AAPS estimators (Этап 0b) ===
             |csv=$csvPath
             |samples=${samples.size} (index > $settle)  cadence=1 min
-            |RMSE vs calibrated obs (mg/dL):  ukf=%.2f  exp=%.2f  avg=%.2f
-            |MAE  vs calibrated obs (mg/dL):  ukf=%.2f  exp=%.2f  avg=%.2f
-            |RMSE vs vendor stock   (mg/dL):  calib=%.2f  ukf=%.2f  exp=%.2f  avg=%.2f
-            |lag vs calibrated (first differences, minutes; + leads):  stock=%d/%.2f  ukf=%d/%.2f  exp=%d/%.2f  avg=%d/%.2f
+            |RMSE vs calibrated obs (mg/dL):  ukf=%.2f  ukfSib=%.2f  exp=%.2f  avg=%.2f
+            |MAE  vs calibrated obs (mg/dL):  ukf=%.2f  ukfSib=%.2f  exp=%.2f  avg=%.2f
+            |RMSE vs vendor stock   (mg/dL):  calib=%.2f  ukf=%.2f  ukfSib=%.2f  exp=%.2f  avg=%.2f
+            |lag vs calibrated (first differences, min; + leads):  stock=%d/%.2f  ukf=%d/%.2f  ukfSib=%d/%.2f  exp=%d/%.2f  avg=%d/%.2f
             |CSV: $outPath
         """.trimMargin()
         println(
             String.format(
                 Locale.US, report,
-                rmse(ukfMgdl, calibratedMgdl), rmse(expMgdl, calibratedMgdl), rmse(avgMgdl, calibratedMgdl),
-                mae(ukfMgdl, calibratedMgdl), mae(expMgdl, calibratedMgdl), mae(avgMgdl, calibratedMgdl),
-                rmse(calibratedMgdl, stockMgdl), rmse(ukfMgdl, stockMgdl), rmse(expMgdl, stockMgdl), rmse(avgMgdl, stockMgdl),
-                lagStock, cStock, lagUkf, cUkf, lagExp, cExp, lagAvg, cAvg,
+                rmse(ukfMgdl, calibratedMgdl), rmse(ukfSibMgdl, calibratedMgdl), rmse(expMgdl, calibratedMgdl), rmse(avgMgdl, calibratedMgdl),
+                mae(ukfMgdl, calibratedMgdl), mae(ukfSibMgdl, calibratedMgdl), mae(expMgdl, calibratedMgdl), mae(avgMgdl, calibratedMgdl),
+                rmse(calibratedMgdl, stockMgdl), rmse(ukfMgdl, stockMgdl), rmse(ukfSibMgdl, stockMgdl), rmse(expMgdl, stockMgdl), rmse(avgMgdl, stockMgdl),
+                lagStock, cStock, lagUkf, cUkf, lagUkfSib, cUkfSib, lagExp, cExp, lagAvg, cAvg,
             )
         )
     }
