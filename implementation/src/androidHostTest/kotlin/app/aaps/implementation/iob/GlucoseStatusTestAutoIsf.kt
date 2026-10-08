@@ -146,9 +146,9 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateValidBgData())
         whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(
             listOf(
-                GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
-                GV(id = 0, timestamp = 1514766900000 - T.mins(6).msecs(), raw = 0.0, value = 226.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
-                GV(id = 0, timestamp = 1514766900000 - T.mins(12).msecs(), raw = 0.0, value = 228.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP),
+                GV(id = 0, timestamp = 1514766900000, raw = 0.0, value = 214.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(6).msecs(), raw = 0.0, value = 226.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6),
+                GV(id = 0, timestamp = 1514766900000 - T.mins(12).msecs(), raw = 0.0, value = 228.0, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6),
             )
         )
 
@@ -205,7 +205,7 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
     }
 
     /** 20 readings 3 minutes apart, not Libre, curving so the fit has real acceleration to find. */
-    private fun generateThreeMinuteRawStream(sourceSensor: SourceSensor = SourceSensor.DEXCOM_G6_NATIVE_XDRIP): List<GV> {
+    private fun generateThreeMinuteRawStream(sourceSensor: SourceSensor = SourceSensor.DEXCOM_G6): List<GV> {
         val newest = 1514766900000L
         return (0 until 20).map { k ->
             GV(

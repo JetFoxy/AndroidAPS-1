@@ -10,11 +10,13 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.aaps.database.AppDatabase
+import app.aaps.database.LEGACY_SOURCE_SENSOR_NAMES
 import app.aaps.database.entities.TABLE_APS_RESULTS
 import app.aaps.database.entities.TABLE_AUTOISF_VALUES
 import app.aaps.database.entities.TABLE_BOLUSES
 import app.aaps.database.entities.TABLE_CALIBRATION_ENTRIES
 import app.aaps.database.entities.TABLE_EFFECTIVE_PROFILE_SWITCHES
+import app.aaps.database.entities.TABLE_GLUCOSE_VALUES
 import app.aaps.database.entities.TABLE_HEART_RATE
 import app.aaps.database.entities.TABLE_PREFERENCE_CHANGES
 import app.aaps.database.entities.TABLE_PROFILE_SWITCHES
@@ -437,7 +439,23 @@ open class AppDatabaseBuilder {
         }
     }
 
+    /**
+     * Re-based port of upstream's SourceSensor merge (upstream 35 -> 36): entries that were one per
+     * app or bridge were merged into one per sensor, so rows written by older versions keep an old
+     * enum name in the `sourceSensor` column. Three queries compare that column as text and
+     * `findByTimestampAndSensor` recognises re-delivered readings by it, so the stored names must be
+     * rewritten rather than only translated on read. LEGACY_SOURCE_SENSOR_NAMES is the read-time
+     * safety net; this derives the rewrite from the same map so the two cannot drift.
+     */
+    internal val migration40to41 = object : Migration(40, 41) {
+        override fun migrate(connection: SQLiteConnection) {
+            val cases = LEGACY_SOURCE_SENSOR_NAMES.entries.joinToString(separator = " ") { (old, new) -> "WHEN '$old' THEN '${new.name}'" }
+            connection.execSQL("UPDATE `$TABLE_GLUCOSE_VALUES` SET `sourceSensor` = CASE `sourceSensor` $cases ELSE `sourceSensor` END")
+            dropCustomIndexes(connection)
+        }
+    }
+
     /** List of all migrations for easy reply in tests. */
     @VisibleForTesting
-    internal val migrations = arrayOf(migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38, migration38to39, migration39to40)
+    internal val migrations = arrayOf(migration22to23, migration23to24, migration24to25, migration25to26, migration26to27, migration27to28, migration28to29, migration29to30, migration30to31, migration31to32, migration32to33, migration33to34, migration34to35, migration35to36, migration36to37, migration37to38, migration38to39, migration39to40, migration40to41)
 }

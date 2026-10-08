@@ -1,6 +1,5 @@
 package app.aaps.database
 
-import app.aaps.database.di.MIGRATION_35_TO_36_PAIRS
 import app.aaps.database.entities.GlucoseValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -58,17 +57,15 @@ class ConvertersSourceSensorTest {
     }
 
     /**
-     * `migration35to36` rewrites the column so that the queries comparing it as text keep matching.
-     * It spells its pairs out, because a migration has to keep doing the same thing forever, so this
-     * checks the two agree today rather than letting them drift apart unnoticed.
+     * `migration40to41` derives its rewrite directly from [LEGACY_SOURCE_SENSOR_NAMES], so there is no
+     * second spelling of the pairs to drift out of agreement. This only pins that the map is non-empty
+     * and every value is a real entry, which is what the migration's CASE needs.
      */
     @Test
-    fun `the migration rewrites every legacy name this map knows`() {
-        val migrated = MIGRATION_35_TO_36_PAIRS
-        assertEquals(LEGACY_SOURCE_SENSOR_NAMES.size, migrated.size)
-        LEGACY_SOURCE_SENSOR_NAMES.forEach { (legacy, entry) ->
-            assertEquals(entry.name, migrated[legacy], legacy)
-        }
+    fun `the legacy map names only real entries`() {
+        assertTrue(LEGACY_SOURCE_SENSOR_NAMES.isNotEmpty())
+        val current = GlucoseValue.SourceSensor.entries.toSet()
+        LEGACY_SOURCE_SENSOR_NAMES.values.forEach { assertTrue(it in current, it.name) }
     }
 
     @Test

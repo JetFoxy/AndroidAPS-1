@@ -552,7 +552,7 @@ class BgQualityCheckPluginTest : TestBase() {
                 noise = 0.0,
                 value = 100.0,
                 timestamp = now + T.mins(-5L * i).msecs(),
-                sourceSensor = SourceSensor.DEXCOM_G6_NATIVE,
+                sourceSensor = SourceSensor.DEXCOM_G6,
                 trendArrow = TrendArrow.FLAT
             )
         }
@@ -577,7 +577,7 @@ class BgQualityCheckPluginTest : TestBase() {
                 noise = 0.0,
                 value = 100.0 + i,
                 timestamp = now + T.mins(-5L * i).msecs(),
-                sourceSensor = SourceSensor.DEXCOM_G6_NATIVE,
+                sourceSensor = SourceSensor.DEXCOM_G6,
                 trendArrow = TrendArrow.FLAT
             )
         }
