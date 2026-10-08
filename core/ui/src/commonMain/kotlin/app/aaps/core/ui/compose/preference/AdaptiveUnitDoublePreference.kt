@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.format.NumberFormatPlatform
+import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.UnitDoublePreferenceKey
 import app.aaps.core.keys.interfaces.VisibilityContext
@@ -20,7 +22,34 @@ import app.aaps.core.ui.compose.LocalPreferences
 import app.aaps.core.ui.compose.LocalProfileUtil
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.core.ui.compose.stringResourceOrNull
-import kotlin.math.abs
+
+/** Everything [AdaptiveUnitDoublePreferenceItem] needs to render, computed from [ProfileUtil] alone. */
+internal data class UnitDoubleDisplayConfig(
+    val minDisplay: Double,
+    val maxDisplay: Double,
+    val isMgdl: Boolean,
+    val step: Double,
+    val decimalPlaces: Int,
+)
+
+/**
+ * Pulled out of the composable so the unit-detection logic is unit-testable without Compose.
+ *
+ * Used to detect mg/dL by checking whether converting [UnitDoublePreferenceKey.minMgdl] to the
+ * current units changed the number. That silently breaks for any key whose `minMgdl` is 0 (e.g.
+ * night mode's own offset): 0 mg/dL converts to 0 mmol/L too, so the "did it change" check always
+ * said mg/dL, regardless of the profile's real units. Read [ProfileUtil.units] directly instead.
+ */
+internal fun unitDoubleDisplayConfig(unitKey: UnitDoublePreferenceKey, profileUtil: ProfileUtil): UnitDoubleDisplayConfig {
+    val isMgdl = profileUtil.units == GlucoseUnit.MGDL
+    return UnitDoubleDisplayConfig(
+        minDisplay = profileUtil.fromMgdlToUnits(unitKey.minMgdl.toDouble()),
+        maxDisplay = profileUtil.fromMgdlToUnits(unitKey.maxMgdl.toDouble()),
+        isMgdl = isMgdl,
+        step = if (isMgdl) 1.0 else 0.1,
+        decimalPlaces = if (isMgdl) 0 else 1,
+    )
+}
 
 /**
  * Composable unit double preference for use inside card sections.
@@ -49,16 +78,12 @@ fun AdaptiveUnitDoublePreferenceItem(
     val state = rememberUnitDoublePreferenceState(unitKey)
     val theme = LocalPreferenceTheme.current
 
-    // Convert min/max values from mg/dL to current units using ProfileUtil
-    val minDisplay = profileUtil.fromMgdlToUnits(unitKey.minMgdl.toDouble())
-    val maxDisplay = profileUtil.fromMgdlToUnits(unitKey.maxMgdl.toDouble())
-
-    // Detect if using mg/dL by checking if conversion preserved the value
-    val isMgdl = abs(minDisplay - unitKey.minMgdl.toDouble()) < 0.01
-
-    // Adaptive step: 1.0 for mg/dL, 0.1 for mmol/L
-    val step = if (isMgdl) 1.0 else 0.1
-    val decimalPlaces = if (isMgdl) 0 else 1
+    val config = unitDoubleDisplayConfig(unitKey, profileUtil)
+    val minDisplay = config.minDisplay
+    val maxDisplay = config.maxDisplay
+    val isMgdl = config.isMgdl
+    val step = config.step
+    val decimalPlaces = config.decimalPlaces
     val valueFormat = if (isMgdl) NumberFormat.INTEGER else NumberFormat.DECIMAL_1
 
     // Get unit label from resources - short form for slider
