@@ -112,7 +112,7 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
             override fun execute(command: BaseCmd): PumpEnactResult =
                 try {
                     lumipodCommandOwner.runBlocking(
-                        pumpEnactResultProvider().success(false).enacted(false).comment("Lumipod command owner unavailable")
+                        pumpEnactResultProvider().success(false).enacted(false).comment(lumipodPumpPlugin.rh.gs(R.string.lumipod_command_owner_unavailable))
                     ) { equilManager.executeCmd(command) }
                 } catch (e: LumipodCommandOwnerTimeoutException) {
                     // Rewind/fill commands actuate the pump -- the command may still be running on
@@ -121,7 +121,7 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
                     // caused pump/apex's lost-ACK double dose if a caller resends on the back of it.
                     aapsLogger.error(LTag.PUMPCOMM, "Lumipod fill execute: ${e.message} -- outcome UNKNOWN, do not resend blindly")
                     pumpEnactResultProvider().success(false).enacted(false)
-                        .comment("Lumipod: command outcome UNKNOWN (pump link stalled) -- may still reach the pump, do not resend blindly")
+                        .comment(lumipodPumpPlugin.rh.gs(R.string.lumipod_command_unknown_stalled))
                 }
         }, onState = { state ->
             runOnUiThread {

@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import app.aaps.pump.apex.ApexPump
+import app.aaps.pump.apex.R
+import app.aaps.core.ui.R as CoreUiR
 
 class ApexComposeContent : ComposablePluginContent {
 
@@ -29,20 +31,21 @@ class ApexComposeContent : ComposablePluginContent {
     ) {
         val viewModel: ApexOverviewViewModel = metroViewModel()
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+        val title = stringResource(R.string.apex_overview_title)
 
         LaunchedEffect(Unit) {
             setToolbarConfig(
                 ToolbarConfig(
-                    title = "Apex Pump",
+                    title = title,
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreUiR.string.back))
                         }
                     },
                     actions = {
                         if (onSettings != null) {
                             IconButton(onClick = { onSettings.invoke() }) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(CoreUiR.string.settings))
                             }
                         }
                     }

@@ -384,7 +384,7 @@ class LumipodPumpPlugin @Inject constructor(
     private fun executeViaOwner(command: BaseCmd): PumpEnactResult =
         try {
             lumipodCommandOwner.runBlocking(
-                pumpEnactResultProvider().success(false).enacted(false).comment("Lumipod command owner unavailable")
+                pumpEnactResultProvider().success(false).enacted(false).comment(rh.gs(R.string.lumipod_command_owner_unavailable))
             ) { equilManager.executeCmd(command) }
         } catch (e: LumipodCommandOwnerTimeoutException) {
             // This command may still be running on the owner's worker and may still reach the pump
@@ -393,7 +393,7 @@ class LumipodPumpPlugin @Inject constructor(
             // only place PumpEnactResult lets us say this is UNKNOWN rather than "did not happen".
             aapsLogger.error(LTag.PUMPCOMM, "Lumipod executeViaOwner: ${e.message} -- outcome UNKNOWN, do not resend blindly")
             pumpEnactResultProvider().success(false).enacted(false)
-                .comment("Lumipod: command outcome UNKNOWN (pump link stalled) -- may still reach the pump, do not resend blindly")
+                .comment(rh.gs(R.string.lumipod_command_unknown_stalled))
         }
 
     private fun connectViaOwner() {
@@ -620,7 +620,7 @@ class LumipodPumpPlugin @Inject constructor(
         if (!getResult.success || settings == null) {
             aapsLogger.error(LTag.PUMPCOMM, "Lumipod updateBasalAndBolusLimits: settings read failed, refusing blind write")
             return pumpEnactResultProvider().success(false).enacted(false)
-                .comment("Lumipod: settings read failed, refusing blind basal/bolus-limit write")
+                .comment(rh.gs(R.string.lumipod_settings_read_failed))
         }
         val updated = CmdSettingSet.withBasalAndBolusLimits(settings, maxBolus, maxBasal)
         // Same 500 ms gap this driver puts between every other adjacent pair of operational
@@ -714,7 +714,7 @@ class LumipodPumpPlugin @Inject constructor(
     ): PumpEnactResult {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod setTempBasalPercent $percent $durationInMinutes")
         return pumpEnactResultProvider().success(false).enacted(false)
-            .comment("Percent temp basal not supported")
+            .comment(rh.gs(R.string.lumipod_percent_tbr_not_supported))
     }
 
     override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult =
@@ -768,7 +768,7 @@ class LumipodPumpPlugin @Inject constructor(
     private suspend fun deliverBolus(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
         if (detailedBolusInfo.insulin == 0.0) {
             return pumpEnactResultProvider().success(false).enacted(false)
-                .bolusDelivered(0.0).comment("Invalid input")
+                .bolusDelivered(0.0).comment(rh.gs(R.string.lumipod_invalid_input))
         }
         // See setNewBasalProfile() above: runMode == null means "never learned" (fill wizard
         // never ran, e.g. re-pairing an already-running pod), not "confirmed stopped".
@@ -808,9 +808,7 @@ class LumipodPumpPlugin @Inject constructor(
             // early-return above this point (insulin==0, wrong run mode, insufficient reservoir) is
             // a *clean* rejection where the pump was never asked to do anything, and keeps its own
             // specific comment instead.
-            result.comment("Lumipod: bolus outcome UNKNOWN -- pump link dropped before confirming delivery. " +
-                "Insulin may have been partially or fully delivered. Check the pump display/history " +
-                "before bolusing again -- do not assume this attempt delivered nothing.")
+            result.comment(rh.gs(R.string.lumipod_bolus_unknown_lost_link))
         }
         if (result.success) {
             activeBolus = ActiveBolus(

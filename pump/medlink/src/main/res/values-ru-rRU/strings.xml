@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="medlink_plugin_name">MedLink Medtronic 554/754</string>
+    <string name="medlink_plugin_shortname">MedLink</string>
+    <string name="medlink_plugin_description">Интеграция с помпой Medtronic Veo 554/754 через BLE-адаптер Med-Link</string>
+    <string name="medlink_mac_address_title">MAC-адрес Med-Link</string>
+    <string name="medlink_mac_address_summary">Оставьте пустым для автосканирования устройств MED-LINK / HMSoft</string>
+    <string name="medlink_not_connected">Med-Link не подключён</string>
+    <string name="medlink_status_running">Помпа работает</string>
+    <string name="medlink_status_stopped">Помпа остановлена</string>
+
+    <string name="medlink_overview_title">Помпа MedLink</string>
+    <string name="medlink_connection_label">Соединение</string>
+    <string name="medlink_connect">Подключить</string>
+    <string name="medlink_disconnect">Отключить</string>
+    <string name="medlink_basal_profile_not_supported">Не поддерживается — задайте базальный профиль непосредственно на помпе</string>
+    <string name="medlink_invalid_bolus">Недопустимое количество болюса</string>
+    <string name="medlink_extended_bolus_not_supported">Продлённый болюс не поддерживается</string>
+    <string name="medlink_not_supported">Не поддерживается</string>
+</resources>

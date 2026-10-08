@@ -162,11 +162,11 @@ class XindanaPumpPlugin @Inject constructor(
 	}
 
 	override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 
 	override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 
 	override fun manufacturer() = pump.manufacturer
@@ -176,7 +176,7 @@ class XindanaPumpPlugin @Inject constructor(
 	override fun serialNumber() = pump.serialNumber
 
 	override suspend fun loadTDDs(): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 
 	override fun canHandleDST() = false
@@ -211,7 +211,7 @@ class XindanaPumpPlugin @Inject constructor(
 	override fun isConnected() = service != null
 
 	override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 
 	override fun isThisProfileSet(profile: PumpProfile): Boolean {
@@ -219,10 +219,10 @@ class XindanaPumpPlugin @Inject constructor(
 	}
 
 	override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 
 	override suspend fun cancelExtendedBolus(): PumpEnactResult {
-		return pumpEnactResultProvider().success(false).comment("Not implemented")
+		return pumpEnactResultProvider().success(false).comment(rh.gs(R.string.xindana_not_implemented))
 	}
 }

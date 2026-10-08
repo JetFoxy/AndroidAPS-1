@@ -19,6 +19,7 @@ import app.aaps.core.ui.compose.pump.PumpInfoRow
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
 import app.aaps.core.ui.compose.pump.tickerFlow
 import app.aaps.pump.xindana.XindanaPumpPlugin
+import app.aaps.pump.xindana.R
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -82,7 +83,7 @@ class XindanaOverviewViewModel(
         }
 
         val infoRows = buildList {
-            add(PumpInfoRow(label = "Connection", value = connectionStatusText))
+            add(PumpInfoRow(label = rh.gs(R.string.xindana_connection_label), value = connectionStatusText))
             plugin.serialNumber().takeIf { it.isNotEmpty() }?.let {
                 add(PumpInfoRow(label = rh.gs(CoreUiR.string.serial_number), value = it))
             }
@@ -103,7 +104,7 @@ class XindanaOverviewViewModel(
 
         val managementActions = listOf(
             PumpAction(
-                label = if (plugin.isConnected() || plugin.isConnecting()) "Disconnect" else "Connect",
+                label = if (plugin.isConnected() || plugin.isConnecting()) rh.gs(R.string.xindana_disconnect) else rh.gs(R.string.xindana_connect),
                 icon = if (plugin.isConnected() || plugin.isConnecting()) Icons.Filled.BluetoothDisabled else Icons.Filled.Bluetooth,
                 category = ActionCategory.MANAGEMENT,
                 onClick = { onConnectToggleClick() }

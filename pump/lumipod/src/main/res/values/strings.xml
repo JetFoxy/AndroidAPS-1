@@ -56,4 +56,19 @@
     <string name="lumipod_error_must_be_6_hex_digits">Must be 6 hexadecimal digits</string>
     <string name="lumipod_clear_pump_alarm">Clear pump alarm</string>
     <string name="lumipod_clear_pump_alarm_summary">Acknowledges the pump\'s own alarm LED (not the phone-side alarm). Experimental: whether this clears the LED is unverified — tap only if the pod is showing an alarm.</string>
+    <!-- Overview screen -->
+    <string name="lumipod_connection_label">Connection</string>
+    <string name="lumipod_connect">Connect</string>
+    <string name="lumipod_disconnect">Disconnect</string>
+    <string name="lumipod_fill_prime">Fill / Prime</string>
+    <string name="lumipod_change_reservoir">Change Reservoir</string>
+    <string name="lumipod_unpair">Unpair</string>
+
+    <!-- Driver result comments -->
+    <string name="lumipod_command_owner_unavailable">Lumipod command owner unavailable</string>
+    <string name="lumipod_command_unknown_stalled">Lumipod: command outcome UNKNOWN (pump link stalled) — it may still reach the pump, do not resend blindly</string>
+    <string name="lumipod_settings_read_failed">Lumipod: settings read failed, refusing blind basal/bolus-limit write</string>
+    <string name="lumipod_percent_tbr_not_supported">Percent temp basal not supported</string>
+    <string name="lumipod_invalid_input">Invalid input</string>
+    <string name="lumipod_bolus_unknown_lost_link">Lumipod: bolus outcome UNKNOWN — pump link dropped before confirming delivery. Insulin may have been partially or fully delivered. Check the pump display/history before bolusing again — do not assume this attempt delivered nothing.</string>
 </resources>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Plugin metadata -->
-    <string name="apex_plugin_name">Apex</string>
+    <string name="apex_plugin_name">APEX TruCare III</string>
     <string name="apex_plugin_shortname">APEX</string>
-    <string name="apex_plugin_description">Apex Pump Driver</string>
+    <string name="apex_plugin_description">APEX TruCare III pump driver</string>
 
     <!-- ApexBooleanKey titles -->
     <string name="apex_log_insulin_change">Log insulin changes</string>
@@ -63,12 +63,12 @@
     <string name="overview_pump_status_suspended">⏸ SUSPENDED</string>
     <string name="overview_pump_status_normal">✓</string>
     <string name="overview_pump_battery_approximate">Battery ~%1$d%%</string>
-    <string name="overview_pump_battery_exact">Battery %1$d%%</string>
+    <string name="overview_pump_battery_exact">Battery %1$d%% (%2$d mV)</string>
     <string name="overview_pump_reservoir">Reservoir %1$.0f U</string>
-    <string name="overview_pump_tempbasal_h">TBR %1$.2f U/h</string>
-    <string name="overview_pump_tempbasal_percentage_h">TBR %1$d%%</string>
-    <string name="overview_pump_tempbasal">TBR %1$.2f U</string>
-    <string name="overview_pump_tempbasal_percentage">TBR %1$d%%</string>
+    <string name="overview_pump_tempbasal_h">TBR %1$.2f U/h (%2$d h %3$d min left)</string>
+    <string name="overview_pump_tempbasal_percentage_h">TBR %1$d%% (%2$d h %3$d min left)</string>
+    <string name="overview_pump_tempbasal">TBR %1$.2f U (%2$d min left)</string>
+    <string name="overview_pump_tempbasal_percentage">TBR %1$d%% (%2$d min left)</string>
     <string name="overview_pump_basal">Basal %1$.2f U/h</string>
     <string name="overview_fill_history_label">Fill history</string>
     <string name="overview_fill_history_never">never (%1$d failed reads)</string>
@@ -107,17 +107,17 @@
     <string name="auto">Auto</string>
 
     <!-- Actions/Commands -->
-    <string name="action_fallback_getting_obj">Getting object from pump</string>
-    <string name="action_fallback_executing_obj">Executing command</string>
+    <string name="action_fallback_getting_obj">Getting %1$s</string>
+    <string name="action_fallback_executing_obj">Executing %1$s</string>
     <string name="action_reconnecting">Reconnecting to pump</string>
     <string name="action_checking_pump">Checking pump status</string>
     <string name="action_updating_dt">Updating date/time</string>
     <string name="action_requesting_heartbeat">Requesting heartbeat</string>
-    <string name="action_setting_smb">Setting SMB</string>
-    <string name="action_setting_bolus">Setting bolus</string>
+    <string name="action_setting_smb">Setting SMB %1$.3f U</string>
+    <string name="action_setting_bolus">Setting bolus %1$.3f U</string>
     <string name="action_canceling_bolus">Canceling bolus</string>
-    <string name="action_setting_ext_bolus">Setting extended bolus</string>
-    <string name="action_setting_tbr">Setting temp basal</string>
+    <string name="action_setting_ext_bolus">Setting extended bolus %1$.3f U for %2$d min</string>
+    <string name="action_setting_tbr">Setting temp basal %1$.3f U/h for %2$d min</string>
     <string name="action_canceling_tbr">Canceling temp basal</string>
     <string name="action_updating_settings">Updating pump settings</string>
     <string name="action_updating_sys_state">Updating system state</string>
@@ -125,11 +125,11 @@
     <string name="action_setting_basal_profile">Setting basal profile</string>
     <string name="action_getting_tdds">Getting TDD values</string>
     <string name="action_getting_boluses">Getting bolus history</string>
-    <string name="action_getting_status_v">Getting pump status</string>
+    <string name="action_getting_status_v">Getting pump status v%1$d</string>
     <string name="action_getting_status">Getting pump status</string>
     <string name="action_getting_basal">Getting basal rates</string>
-    <string name="action_bolusing_smb">Delivering SMB</string>
-    <string name="action_bolusing">Delivering bolus</string>
+    <string name="action_bolusing_smb">Delivering SMB %1$.3f U / %2$.3f U</string>
+    <string name="action_bolusing">Delivering bolus %1$.3f U / %2$.3f U</string>
     <string name="status_bolus_cancelled">Bolus cancelled</string>
 
     <!-- Errors -->
@@ -170,7 +170,7 @@
     <string name="alarm_battery_dead">Battery dead</string>
     <string name="alarm_w_battery_low">Warning: Low battery</string>
     <string name="alarm_w_reservoir_low">Warning: Low reservoir</string>
-    <string name="alarm_hardware_fault">Hardware fault</string>
+    <string name="alarm_hardware_fault">Hardware fault (%1$s)</string>
     <string name="alarm_unknown_error">Unknown error</string>
     <string name="alarm_unknown_error_name">Unknown alarm: %s</string>
     <string name="alarm_check_bg">Check BG</string>
@@ -195,7 +195,12 @@
     <string name="action_initializing">Initializing pump</string>
     <string name="action_getting_version">Getting pump version</string>
     <string name="action_heartbeat">Getting heartbeat</string>
-    <string name="overview_pump_last_bolus_h">%1$.3fU (%2$d h ago)</string>
+    <string name="overview_pump_last_bolus_h">%1$.3fU (%2$d h %3$d min ago)</string>
     <string name="overview_pump_last_bolus_min">%1$.3fU (%2$d min ago)</string>
-    <string name="overview_pump_fw">FW %1$s</string>
+    <string name="overview_pump_fw">v%1$d.%2$d (v%3$d.%4$d)</string>
+
+    <!-- Overview screen labels -->
+    <string name="apex_overview_title">APEX TruCare III</string>
+    <string name="apex_connection_label">Connection</string>
+    <string name="apex_last_update_label">Last Update</string>
 </resources>
