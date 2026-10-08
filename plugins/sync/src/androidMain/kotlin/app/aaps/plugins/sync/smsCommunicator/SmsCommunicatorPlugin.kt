@@ -505,6 +505,7 @@ class SmsCommunicatorPlugin(
                     sendSMS(Sms(receivedSms.phoneNumber, rh.gs(SyncStrings.smscommunicator_wrong_duration)))
                     return
                 } else if (loop.allowedNextModes().contains(RM.Mode.SUSPENDED_BY_USER)) {
+                    val profile = profileFunction.getProfile() ?: return
                     val passCode = generatePassCode()
                     val reply = rh.gs(SyncStrings.smscommunicator_suspend_reply_with_code, duration, passCode)
                     receivedSms.processed = true
