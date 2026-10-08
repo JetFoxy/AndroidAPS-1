@@ -3,7 +3,7 @@
     <!-- Plugin metadata -->
     <string name="apex_plugin_name">APEX TruCare III</string>
     <string name="apex_plugin_shortname">APEX</string>
-    <string name="apex_plugin_description">Нативная интеграция с помпой APEX TruCare III</string>
+    <string name="apex_plugin_description">Драйвер помпы APEX TruCare III</string>
 
     <!-- ApexBooleanKey titles -->
     <string name="apex_log_insulin_change">Записывать смену инсулина</string>
@@ -71,7 +71,7 @@
     <string name="overview_pump_tempbasal_h">%1$.3f Ед/ч (%2$d ч %3$d мин осталось)</string>
     <string name="overview_pump_tempbasal_percentage_h">%1$d%% (%2$d ч %3$d мин осталось)</string>
     <string name="overview_pump_last_bolus_min">%1$.3f Ед (%2$d мин назад)</string>
-    <string name="overview_pump_last_bolus_h">%1$.3f Ед (%2$d ч назад)</string>
+    <string name="overview_pump_last_bolus_h">%1$.3f Ед (%2$d ч %3$d мин назад)</string>
     <string name="overview_pump_fw">v%1$d.%2$d (v%3$d.%4$d)</string>
     <string name="status_pump_status">Статус помпы</string>
     <string name="status_conn_status">Статус BT</string>
@@ -158,7 +158,7 @@
     <string name="uel_cancel_bolus">Отменить болюс</string>
     <string name="setting_hide_serial">Скрыть серийный номер</string>
     <string name="base_basal_rate_label">Базовый базал</string>
-    <string name="apex_overview_title">Помпа Apex</string>
+    <string name="apex_overview_title">APEX TruCare III</string>
     <string name="apex_connection_label">Соединение</string>
     <string name="apex_last_update_label">Последнее обновление</string>
 
