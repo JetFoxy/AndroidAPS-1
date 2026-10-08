@@ -74,6 +74,7 @@ import app.aaps.plugins.sync.smsCommunicator.actions.CalibrationAction
 import app.aaps.plugins.sync.smsCommunicator.actions.CarbsAction
 import app.aaps.plugins.sync.smsCommunicator.actions.ExtendedCancelAction
 import app.aaps.plugins.sync.smsCommunicator.actions.ExtendedSetAction
+import app.aaps.plugins.sync.smsCommunicator.actions.LoopSuspendAction
 import app.aaps.plugins.sync.smsCommunicator.actions.ProfileSwitchAction
 import app.aaps.plugins.sync.smsCommunicator.actions.RestartAction
 import app.aaps.plugins.sync.smsCommunicator.actions.RunningModeAction
