@@ -1,6 +1,5 @@
 package app.aaps.workflow
 
-import app.aaps.core.objects.workflow.WorkOutcome
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.aaps.core.data.iob.InMemoryGlucoseValue
@@ -16,6 +15,7 @@ import app.aaps.core.interfaces.widget.WidgetUpdater
 import app.aaps.core.interfaces.workflow.CalculationSignalsEmitter
 import app.aaps.core.keys.IntKey
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.objects.workflow.WorkOutcome
 import app.aaps.shared.tests.TestBaseWithProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
