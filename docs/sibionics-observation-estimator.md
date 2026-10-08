@@ -124,6 +124,13 @@ SIBIONICS_OBS_CSV=/path/family.csv SIBIONICS_SWEEP=1 SIBIONICS_SOURCE=GS1Sb \
 the preset table, and the harness skips cleanly when no CSV is present. Tuning is driven by
 `profileOverride`, an internal test-only hook, so production never sees a swept value.
 
+First application beyond Sibionics: **AiDex**. A Juggluco log (`trace.log.txt`, ~7 days, 1-minute
+`aidexProcessData glucose=`) extracted to `aidex_obs.csv`, replayed with `SIBIONICS_SOURCE=AidexX`.
+Only the 1-minute spacing gate mattered — `DEFAULT` silently fell back to raw at 1-minute spacing,
+while `AIDEX_PROFILE = UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 0.5)` filters with 0 lag.
+The trace carries no separate vendor temporal reference, so R/Q stay at their defaults. `AIDEX` and
+`AIDEX_X` are also added to `RAW_OBSERVATION_SOURCES` so the 1-minute stream reaches the estimator.
+
 ## Decision recorded
 
 The 1-minute observation reaches AAPS through the existing xDrip bridge

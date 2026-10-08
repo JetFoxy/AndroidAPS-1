@@ -160,6 +160,8 @@ class UnscentedKalmanFilterPlugin(
         SourceSensor.SIBIONIC_GS1 to SIBIONICS_PROFILE,
         SourceSensor.SIBIONIC_GS3 to SIBIONICS_PROFILE,
         SourceSensor.SIBIONIC_UNKNOWN to SIBIONICS_PROFILE,
+        SourceSensor.AIDEX to AIDEX_PROFILE,
+        SourceSensor.AIDEX_X to AIDEX_PROFILE,
     )
 
     // Innovation-based validation - detect parameter corruption.
@@ -1444,6 +1446,17 @@ private val SIBIONICS_PROFILE = UkfProfile(
     // The observation arrives every minute; the only defect was that the segment gate rejected
     // spacing below 2 minutes and silently fell back to raw. R and Q stay at their defaults until
     // the replay harness shows a retune actually helps.
+    minSpacingMinutes = 0.5,
+    rateInitMinDt = 0.5,
+)
+
+/**
+ * AiDex broadcasts a value every minute. Its captured trace carries no separate vendor temporal
+ * reference (the value the app sends is the observation), so there is nothing to tune R/Q against —
+ * the only justified change is accepting the one-minute spacing so the filter runs at all. Tuned
+ * with SibionicsReplayHarnessTest on the AiDex trace.
+ */
+private val AIDEX_PROFILE = UkfProfile(
     minSpacingMinutes = 0.5,
     rateInitMinDt = 0.5,
 )
