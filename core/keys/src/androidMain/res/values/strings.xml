@@ -86,7 +86,7 @@
     <string name="pref_title_night_mode_begin">Night mode beginning</string>
     <string name="pref_title_night_mode_end">Night mode ending</string>
     <string name="pref_title_night_mode_bg_offset">Night mode target BG offset</string>
-    <string name="pref_summary_night_mode_bg_offset">If BG is higher than Target BG plus Target BG offset, there would be no SMBs.</string>
+    <string name="pref_summary_night_mode_bg_offset">If BG is below Target BG plus this offset, there would be no SMBs.</string>
     <string name="pref_title_night_mode_cob">Disable night mode with COB</string>
     <string name="pref_title_night_mode_lowtt">Disable night mode with low TT</string>
     <string name="pref_title_enable_smb_bg_threshold">Enable SMB BG threshold</string>

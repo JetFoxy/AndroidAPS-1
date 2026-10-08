@@ -454,7 +454,7 @@
     <string name="pref_title_night_mode_begin">Начало ночного режима</string>
     <string name="pref_title_night_mode_end">Конец ночного режима</string>
     <string name="pref_title_night_mode_bg_offset">Смещение целевой ГК ночного режима</string>
-    <string name="pref_summary_night_mode_bg_offset">Если ГК выше целевой ГК плюс смещение целевой ГК, микроболюсы SMB подаваться не будут.</string>
+    <string name="pref_summary_night_mode_bg_offset">Если ГК ниже целевой ГК плюс это смещение, микроболюсы SMB подаваться не будут.</string>
     <string name="pref_title_night_mode_cob">Отключать ночной режим при наличии COB</string>
     <string name="pref_title_night_mode_lowtt">Отключать ночной режим при низкой ВЦ</string>
 </resources>
