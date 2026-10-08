@@ -450,4 +450,11 @@
     <string name="fsl_exp1_factor_title">Коэффициент экспоненциального сглаживания Libre 1-го порядка</string>
     <string name="fsl_exp1_factor_summary">Используется без 1-минутного сглаживания xDrip\n0.0 — максимальный эффект\n1.0 — минимальный эффект</string>
     <string name="calibration_duration_title">Длительность окна калибровки (минуты)</string>
+    <string name="pref_title_night_mode">Ночной режим</string>
+    <string name="pref_title_night_mode_begin">Начало ночного режима</string>
+    <string name="pref_title_night_mode_end">Конец ночного режима</string>
+    <string name="pref_title_night_mode_bg_offset">Смещение целевой ГК ночного режима</string>
+    <string name="pref_summary_night_mode_bg_offset">Если ГК выше целевой ГК плюс смещение целевой ГК, микроболюсы SMB подаваться не будут.</string>
+    <string name="pref_title_night_mode_cob">Отключать ночной режим при наличии COB</string>
+    <string name="pref_title_night_mode_lowtt">Отключать ночной режим при низкой ВЦ</string>
 </resources>
