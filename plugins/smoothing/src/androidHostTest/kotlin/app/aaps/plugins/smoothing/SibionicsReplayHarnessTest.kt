@@ -50,6 +50,12 @@ internal class SibionicsReplayHarnessTest {
     )
     private val outPath = File(System.getenv("SIBIONICS_OUT") ?: "build/reports/sibionics-ukf-replay.csv").absoluteFile
 
+    /** Sensor family the CSV was captured for, resolved like the sender's source string. */
+    private val source = SourceSensor.fromString(System.getenv("SIBIONICS_SOURCE") ?: "GS1Sb")
+
+    /** SIBIONICS_SWEEP=1 also prints a preset table, to pick a family's [UkfProfile]. */
+    private val sweep = System.getenv("SIBIONICS_SWEEP") == "1"
+
     private val mgdlPerMmol = 18.0182
 
     /** Vendor warm-up + first clip/ESA stages, same cut as JugglucoNG's RealTraceEvaluationTest. */
@@ -137,7 +143,7 @@ internal class SibionicsReplayHarnessTest {
         val stockMgdl = samples.map { it.stockMmol * mgdlPerMmol }
 
         val ukf = roundTrip(samples, calibratedMgdl)
-        val ukfSib = roundTrip(samples, calibratedMgdl, SourceSensor.SIBIONIC_GS1)
+        val ukfSib = roundTrip(samples, calibratedMgdl, source)
         val exp = roundTrip(samples, calibratedMgdl)
         val avg = roundTrip(samples, calibratedMgdl)
 
@@ -196,5 +202,51 @@ internal class SibionicsReplayHarnessTest {
                 lagStock, cStock, lagUkf, cUkf, lagUkfSib, cUkfSib, lagExp, cExp, lagAvg, cAvg,
             )
         )
+
+        if (sweep) {
+            // Tuning table: each candidate runs the same observation stream through a fresh plugin with
+            // profileOverride set. Pick by lag (must stay 0) and the smoothing you want, then paste the
+            // printed UkfProfile into UKF_PROFILES_BY_SOURCE.
+            val candidates = listOf(
+                "DEFAULT" to UkfProfile.DEFAULT,
+                "freq-only" to UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 0.5),
+                "freq+Rwide" to UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 0.5, rInit = 64.0, rMin = 36.0, rMax = 625.0, rEffMax = 900.0),
+                "freq+Rwide+qRate" to UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 0.5, qRate = 1.0, rInit = 64.0, rMin = 36.0, rMax = 625.0, rEffMax = 900.0),
+            )
+            println("=== UKF preset sweep (source=$source) ===")
+            candidates.forEach { (label, cand) ->
+                val list = roundTrip(samples, calibratedMgdl, source)
+                UnscentedKalmanFilterPlugin(aapsLogger, rh, preferences, persistenceLayer, mock())
+                    .apply { profileOverride = cand }.smooth(list)
+                val out = samples.indices.map { pick(list, it) }
+                val (lag, _) = lagBehind(calibratedMgdl, out)
+                println(
+                    String.format(
+                        Locale.US, "%-18s rmseObs=%.2f maeObs=%.2f rmseStock=%.2f lag=%+d  |  %s",
+                        label, rmse(out, calibratedMgdl), mae(out, calibratedMgdl), rmse(out, stockMgdl), lag, cand.asCode()
+                    )
+                )
+            }
+        }
     }
+}
+
+/**
+ * Paste-ready constructor for a tuned preset. Fields left at [UkfProfile.DEFAULT] are omitted, so the
+ * line can go straight into a family entry in the plugin's `UKF_PROFILES_BY_SOURCE`.
+ */
+private fun UkfProfile.asCode(): String {
+    val d = UkfProfile.DEFAULT
+    val parts = buildList {
+        if (qGlucose != d.qGlucose) add("qGlucose = $qGlucose")
+        if (qRate != d.qRate) add("qRate = $qRate")
+        if (rInit != d.rInit) add("rInit = $rInit")
+        if (rMin != d.rMin) add("rMin = $rMin")
+        if (rMax != d.rMax) add("rMax = $rMax")
+        if (rEffMax != d.rEffMax) add("rEffMax = $rEffMax")
+        if (minSpacingMinutes != d.minSpacingMinutes) add("minSpacingMinutes = $minSpacingMinutes")
+        if (rateInitMinDt != d.rateInitMinDt) add("rateInitMinDt = $rateInitMinDt")
+        if (rateInitMaxDt != d.rateInitMaxDt) add("rateInitMaxDt = $rateInitMaxDt")
+    }
+    return "UkfProfile(" + parts.joinToString(", ") + ")"
 }

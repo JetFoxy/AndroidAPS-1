@@ -119,6 +119,12 @@ class UnscentedKalmanFilterPlugin(
     // historical fixed set, so every existing caller is bit-for-bit unchanged.
     private var profile: UkfProfile = UkfProfile.DEFAULT
 
+    /**
+     * Tooling hook: force one profile for every source, so the sensor replay harness can compare
+     * and tune presets offline. Never set in production; a null value keeps [profileFor]'s lookup.
+     */
+    internal var profileOverride: UkfProfile? = null
+
     // FIXED process noise covariances - tuned for realistic glucose dynamics.
     // These values must accommodate meal responses (rapid rises) and insulin action (rapid falls).
     private val q: DoubleArray get() = profile.q
@@ -143,15 +149,18 @@ class UnscentedKalmanFilterPlugin(
     private val maxRateVariance: Double get() = profile.maxRateVariance
 
     /**
-     * Per-source tuning lookup. A source with no entry gets [UkfProfile.DEFAULT], which reproduces
-     * the historical fixed constants exactly — adding a source here is the only place its
-     * cadence/noise behaviour is defined.
+     * Sensor-family presets. Adding a family is one named [UkfProfile] plus its entries here; a
+     * source with no entry gets [UkfProfile.DEFAULT], which reproduces the historical fixed
+     * constants exactly. This is the only place a family's cadence/noise behaviour is defined.
      */
     private fun profileFor(sourceSensor: SourceSensor?): UkfProfile =
-        when (sourceSensor) {
-            SourceSensor.SIBIONIC_GS1, SourceSensor.SIBIONIC_GS3, SourceSensor.SIBIONIC_UNKNOWN -> SIBIONICS_PROFILE
-            else                                                                          -> UkfProfile.DEFAULT
-        }
+        UKF_PROFILES_BY_SOURCE[sourceSensor] ?: UkfProfile.DEFAULT
+
+    private val UKF_PROFILES_BY_SOURCE: Map<SourceSensor, UkfProfile> = mapOf(
+        SourceSensor.SIBIONIC_GS1 to SIBIONICS_PROFILE,
+        SourceSensor.SIBIONIC_GS3 to SIBIONICS_PROFILE,
+        SourceSensor.SIBIONIC_UNKNOWN to SIBIONICS_PROFILE,
+    )
 
     // Innovation-based validation - detect parameter corruption.
     private val innovationResetThreshold = 12.0   // Reset if avg innovation > 12.
@@ -637,8 +646,8 @@ class UnscentedKalmanFilterPlugin(
 
     private fun smoothInternal(data: MutableList<InMemoryGlucoseValue>, learn: Boolean): MutableList<InMemoryGlucoseValue> {
         // Per-source tuning. Default profile keeps the historical behaviour, so only a source that
-        // has an entry below changes anything.
-        profile = profileFor(data.firstOrNull()?.sourceSensor)
+        // has an entry below changes anything. profileOverride is the tooling hook (tests only).
+        profile = profileOverride ?: profileFor(data.firstOrNull()?.sourceSensor)
         if (learn && shouldResetLearning(data[0].timestamp)) {
             resetLearning()
         }
@@ -1394,11 +1403,13 @@ private fun Double.fmt(decimals: Int): String =
     NumberFormat.withDecimalsHalfUp(decimals).format(this, NumberFormatPlatform.SEPARATOR_DOT)
 
 /**
- * UKF tuning set. [DEFAULT] reproduces the historical fixed constants exactly. A source with a
- * different observation cadence or noise level gets its own entry instead. `q` is materialised on
- * demand because the algorithm copies it for the inflated-Q path.
+ * UKF tuning set. [DEFAULT] reproduces the historical fixed constants exactly. A sensor family with
+ * a different observation cadence or noise level gets its own instance, wired in
+ * [UnscentedKalmanFilterPlugin.UKF_PROFILES_BY_SOURCE]. `q` is materialised on demand because the
+ * algorithm copies it for the inflated-Q path. Internal so the replay harness can build and sweep
+ * candidate presets.
  */
-private data class UkfProfile(
+internal data class UkfProfile(
     val qGlucose: Double = 1.0,
     val qRate: Double = 0.35,
     val rInit: Double = 25.0,

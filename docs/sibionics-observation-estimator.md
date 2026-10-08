@@ -100,9 +100,42 @@ lag, but only once the observation reaches the estimator (Phase 2).
 - AAPS-side harness: `plugins/smoothing/src/androidHostTest/.../SibionicsReplayHarnessTest.kt`
   (reads the observation CSV via `SIBIONICS_OBS_CSV`).
 
+## Sensor-family tooling
+
+UKF tuning is data-driven: `UnscentedKalmanFilterPlugin.UKF_PROFILES_BY_SOURCE` maps a `SourceSensor`
+to a named `UkfProfile`; anything unmapped gets `UkfProfile.DEFAULT`. To add a family, define one
+`UkfProfile` and add its source entries to that map — nothing else changes.
+
+To tune a family, reuse the replay harness:
+
+```
+# 1. Export the family's observation CSV from the vendor pipeline (JugglucoNG toCsv).
+SIBIONICS_OBS_CSV=/path/family.csv \
+  ./gradlew --configure-on-demand :plugins:smoothing:testAndroidHostTest \
+    --tests '*SibionicsReplayHarnessTest' --rerun
+
+# 2. Sweep candidate presets on the same CSV; prints rmse/lag + a paste-ready UkfProfile(...).
+SIBIONICS_OBS_CSV=/path/family.csv SIBIONICS_SWEEP=1 SIBIONICS_SOURCE=GS1Sb \
+  ./gradlew --configure-on-demand :plugins:smoothing:testAndroidHostTest \
+    --tests '*SibionicsReplayHarnessTest' --rerun
+```
+
+`SIBIONICS_SOURCE` selects the family (resolved like the sender's string), `SIBIONICS_SWEEP=1` prints
+the preset table, and the harness skips cleanly when no CSV is present. Tuning is driven by
+`profileOverride`, an internal test-only hook, so production never sees a swept value.
+
 ## Decision recorded
 
 The 1-minute observation reaches AAPS through the existing xDrip bridge
-(`BgEstimate`/`Raw` -> `GV.value`/`GV.raw`, `sourceSensor = SIBIONIC`); no dedicated source plugin
-is added. The Phase 1 tuning therefore lives in the smoothing plugin. Phase 2 is still required
-before it takes effect, because the bridge data is bucketed to the 5-minute grid before smoothing.
+(`BgEstimate`/`Raw` -> `GV.value`/`GV.raw`); no dedicated source plugin is added. The sensor is
+identified by the name the sender writes into the broadcast, which the SourceSensor port (Milos,
+upstream 211d098) maps to `SIBIONIC_GS1` / `SIBIONIC_GS3` / `SIBIONIC_UNKNOWN`. The Phase 1 tuning
+therefore lives in the smoothing plugin, and Phase 2's `rawObservationEstimatorSupported()` gate
+matches those entries.
+
+JugglucoNG #578 is merged: each sensor now names itself (`GS1Sb`, `AidexX`, `Ottai`, `iCan`,
+`Anytime`, `MQ`, `CareSenseAir`, ...), and `Libre2` is only the fallback / an explicit opt-in. Those
+names are exactly what the AAPS port already recognises, so the raw-observation path is active for
+Sibionics over both the native and the managed driver. Nightscout followers are deliberately left
+`UNKNOWN`.
+
