@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.periodcalendar.R
+import app.aaps.core.ui.R as CoreUiR
 import app.aaps.plugins.periodcalendar.model.CycleInterval
 import app.aaps.plugins.periodcalendar.model.CyclePhase
 import java.text.DateFormat
@@ -74,7 +75,7 @@ class PeriodCalendarComposeContent : ComposablePluginContent {
                 ToolbarConfig(
                     title = title,
                     navigationIcon = {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreUiR.string.back))
                     },
                     actions = {}
                 )
@@ -169,7 +170,7 @@ fun PeriodCalendarScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Add Phase")
+                    Text(stringResource(R.string.add_phase))
                 }
             }
 

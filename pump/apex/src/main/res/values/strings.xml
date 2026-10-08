@@ -198,4 +198,9 @@
     <string name="overview_pump_last_bolus_h">%1$.3fU (%2$d h ago)</string>
     <string name="overview_pump_last_bolus_min">%1$.3fU (%2$d min ago)</string>
     <string name="overview_pump_fw">FW %1$s</string>
+
+    <!-- Overview screen labels -->
+    <string name="apex_overview_title">Apex Pump</string>
+    <string name="apex_connection_label">Connection</string>
+    <string name="apex_last_update_label">Last Update</string>
 </resources>

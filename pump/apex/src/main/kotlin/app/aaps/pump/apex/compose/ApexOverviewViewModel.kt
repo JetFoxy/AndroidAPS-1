@@ -182,10 +182,10 @@ class ApexOverviewViewModel @Inject constructor(
                 }
             }
 
-            add(PumpInfoRow(label = "Connection", value = connectionStatusText))
+            add(PumpInfoRow(label = rh.gs(R.string.apex_connection_label), value = connectionStatusText))
 
             status?.let {
-                add(PumpInfoRow(label = "Pump Status", value = it.getPumpStatus(rh)))
+                add(PumpInfoRow(label = rh.gs(R.string.status_pump_status), value = it.getPumpStatus(rh)))
             }
 
             batteryText?.let {
@@ -235,7 +235,7 @@ class ApexOverviewViewModel @Inject constructor(
             }
 
             if (lastConnection.isNotEmpty()) {
-                add(PumpInfoRow(label = "Last Update", value = lastConnection))
+                add(PumpInfoRow(label = rh.gs(R.string.apex_last_update_label), value = lastConnection))
             }
         }
 
@@ -251,7 +251,7 @@ class ApexOverviewViewModel @Inject constructor(
             if (isBolusing) {
                 add(
                     PumpAction(
-                        label = "Cancel Bolus",
+                        label = rh.gs(R.string.uel_cancel_bolus),
                         icon = Icons.Filled.Cancel,
                         category = ActionCategory.PRIMARY,
                         onClick = { onCancelBolusClick() }

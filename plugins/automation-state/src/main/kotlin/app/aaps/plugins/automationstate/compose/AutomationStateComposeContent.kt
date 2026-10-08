@@ -49,6 +49,7 @@ import app.aaps.core.ui.compose.metroViewModel
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.automationstate.R
+import app.aaps.core.ui.R as CoreUiR
 
 class AutomationStateComposeContent : ComposablePluginContent {
 
@@ -72,7 +73,7 @@ class AutomationStateComposeContent : ComposablePluginContent {
                     title = title,
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreUiR.string.back))
                         }
                     },
                     actions = {}

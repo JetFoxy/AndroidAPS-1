@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import app.aaps.pump.lumipod.R
 import app.aaps.core.ui.R as CoreUiR
 import app.aaps.core.interfaces.R as CoreInterfacesR
 
@@ -129,7 +130,7 @@ class LumipodOverviewViewModel(
         }
 
         val infoRows = buildList {
-            add(PumpInfoRow(label = "Connection", value = connectionStatusText))
+            add(PumpInfoRow(label = rh.gs(R.string.lumipod_connection_label), value = connectionStatusText))
             plugin.serialNumber().takeIf { it.isNotEmpty() }?.let {
                 add(PumpInfoRow(label = rh.gs(CoreUiR.string.serial_number), value = it))
             }
@@ -153,7 +154,7 @@ class LumipodOverviewViewModel(
             if (paired) {
                 add(
                     PumpAction(
-                        label = if (plugin.isConnected() || plugin.isConnecting()) "Disconnect" else "Connect",
+                        label = if (plugin.isConnected() || plugin.isConnecting()) rh.gs(R.string.lumipod_disconnect) else rh.gs(R.string.lumipod_connect),
                         icon = if (plugin.isConnected() || plugin.isConnecting()) Icons.Filled.BluetoothDisabled else Icons.Filled.Bluetooth,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onConnectToggleClick() }
@@ -161,7 +162,7 @@ class LumipodOverviewViewModel(
                 )
                 add(
                     PumpAction(
-                        label = "Fill / Prime",
+                        label = rh.gs(R.string.lumipod_fill_prime),
                         icon = Icons.Filled.SwapHoriz,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onFillClick() }
@@ -169,7 +170,7 @@ class LumipodOverviewViewModel(
                 )
                 add(
                     PumpAction(
-                        label = "Change Reservoir",
+                        label = rh.gs(R.string.lumipod_change_reservoir),
                         icon = Icons.Filled.SwapHoriz,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onChangeReservoirClick() }
@@ -177,7 +178,7 @@ class LumipodOverviewViewModel(
                 )
                 add(
                     PumpAction(
-                        label = "Unpair",
+                        label = rh.gs(R.string.lumipod_unpair),
                         icon = Icons.Filled.BluetoothDisabled,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onUnpairClick() }
@@ -186,7 +187,7 @@ class LumipodOverviewViewModel(
             } else {
                 add(
                     PumpAction(
-                        label = "Pair",
+                        label = rh.gs(R.string.lumipod_pair),
                         icon = Icons.Filled.Bluetooth,
                         category = ActionCategory.MANAGEMENT,
                         onClick = { onPairClick() }

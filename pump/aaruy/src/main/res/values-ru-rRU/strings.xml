@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aaruy">AARUY</string>
+    <string name="aaruy_pump_description">Патч-помпа AARUY (протокол реверс-инжинирен)</string>
+    <string name="aaruy_not_implemented">AARUY: ещё не реализовано</string>
+    <string name="aaruy_command_failed">AARUY: команда не выполнена или истёк тайм-аут</string>
+
+    <string name="aaruy_connected">Подключено</string>
+    <string name="aaruy_disconnected">Отключено</string>
+    <string name="aaruy_handshake">Выполняется рукопожатие</string>
+    <string name="aaruy_device_mac">MAC-адрес устройства</string>
+    <string name="aaruy_save">Сохранить</string>
+    <string name="aaruy_connect">Подключить</string>
+    <string name="aaruy_disconnect">Отключить</string>
+    <string name="aaruy_serial">Серийный номер: %1$s</string>
+    <string name="aaruy_reservoir">Резервуар: %1$s Ед</string>
+</resources>

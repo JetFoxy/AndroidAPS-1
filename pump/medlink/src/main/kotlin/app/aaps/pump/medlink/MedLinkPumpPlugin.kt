@@ -149,16 +149,16 @@ class MedLinkPumpPlugin @Inject constructor(
         pumpEnactResultProvider().apply {
             success = false
             enacted = false
-            comment = "Not supported — set basal profile directly on pump"
+            comment = rh.gs(R.string.medlink_basal_profile_not_supported)
         }
 
     override fun isThisProfileSet(profile: PumpProfile) = true
 
     override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
         val result = pumpEnactResultProvider()
-        if (!isConnected()) return result.apply { success = false; comment = "Not connected" }
+        if (!isConnected()) return result.apply { success = false; comment = rh.gs(R.string.medlink_not_connected) }
         val units = detailedBolusInfo.insulin
-        if (units <= 0) return result.apply { success = false; comment = "Invalid bolus amount" }
+        if (units <= 0) return result.apply { success = false; comment = rh.gs(R.string.medlink_invalid_bolus) }
 
         aapsLogger.info(LTag.PUMP, "Delivering bolus $units U")
         val delivered = service?.deliverBolus(units) == true
@@ -197,7 +197,7 @@ class MedLinkPumpPlugin @Inject constructor(
         enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType
     ): PumpEnactResult {
         val result = pumpEnactResultProvider()
-        if (!isConnected()) return result.apply { success = false; comment = "Not connected" }
+        if (!isConnected()) return result.apply { success = false; comment = rh.gs(R.string.medlink_not_connected) }
 
         // Virtual TBR: tracked in AAPS, not in pump hardware
         pumpSync.syncTemporaryBasalWithPumpId(
@@ -237,11 +237,11 @@ class MedLinkPumpPlugin @Inject constructor(
     }
 
     override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult =
-        pumpEnactResultProvider().apply { success = false; enacted = false; comment = "Extended bolus not supported" }
+        pumpEnactResultProvider().apply { success = false; enacted = false; comment = rh.gs(R.string.medlink_extended_bolus_not_supported) }
 
     override suspend fun cancelExtendedBolus(): PumpEnactResult =
         pumpEnactResultProvider().apply { success = true; enacted = false }
 
     override suspend fun loadTDDs(): PumpEnactResult =
-        pumpEnactResultProvider().apply { success = false; comment = "Not supported" }
+        pumpEnactResultProvider().apply { success = false; comment = rh.gs(R.string.medlink_not_supported) }
 }
