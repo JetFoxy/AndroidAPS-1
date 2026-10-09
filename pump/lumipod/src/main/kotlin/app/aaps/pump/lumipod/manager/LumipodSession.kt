@@ -135,6 +135,19 @@ class LumipodSession {
     }
 
     /**
+     * Round 2 of the UNBIND handshake: `valueA(32B)` followed by 32 zero bytes instead of the
+     * echoed client nonce. Captured 2026-10-09 from the official app's "Отменить контроль помпы":
+     * rounds 1 and 2 only, the pump echoes this very payload back (its unbind acknowledgement),
+     * and the host drops the link without ever sending round 3. After that the pump accepted a
+     * different account's identity (the previous account was rejected with an all-zero round-1
+     * response beforehand). Encrypt with [round2Key], like the normal round 2.
+     */
+    fun buildRound2UnbindRequest(): ByteArray {
+        check(currentStage == Stage.AWAITING_ROUND2_ECHO) { "Round 2 requires AWAITING_ROUND2_ECHO, current=$currentStage" }
+        return echoedValueA!! + ByteArray(FIELD_LENGTH)
+    }
+
+    /**
      * Consume round 2's echo — the pump mirrors our round-2 request exactly. This is
      * a mutual-confirmation step; caller should verify the decrypted bytes equal
      * [buildRound2Request]'s output (not enforced here since the caller already has

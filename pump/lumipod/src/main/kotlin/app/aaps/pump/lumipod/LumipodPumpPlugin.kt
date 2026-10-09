@@ -482,15 +482,15 @@ class LumipodPumpPlugin @Inject constructor(
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod forceDisconnectAndUnpair")
         connectionHeldForFill.set(false)
         try {
-            // The pump drops an idle link after ~10 s, so by the time the user confirms the unpair
-            // there is normally no session -- and the protocol unpair used to be skipped silently.
-            // Establish one first.
-            if (isPaired() && !lumipodOperationalState.isActive) connect("unpair")
-            if (lumipodOperationalState.isActive) {
-                val result = executeViaOwner(CmdLumipodUnPair(aapsLogger, preferences, equilManager, lumipodOperationalState))
-                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod protocol unpair: success=${result.success} (${result.comment})")
-            } else {
-                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod protocol unpair SKIPPED: no session could be established")
+            // The official app's "cancel pump control" is not an operational command: it is the
+            // session handshake with a zeroed round 2 (see LumipodSession.buildRound2UnbindRequest),
+            // which the pump acknowledges by echoing it. It needs a fresh BLE link, not a session.
+            if (isPaired()) {
+                lumipodOperationalState.clear()
+                connectViaOwner()
+                val unbind = CmdLumipodSession(LumipodIdentity.compute(preferences), aapsLogger, preferences, equilManager, lumipodOperationalState, unbind = true)
+                val result = executeViaOwner(unbind)
+                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod pump unbind: success=${result.success} (${result.comment})")
             }
         } catch (e: Exception) {
             aapsLogger.error(LTag.PUMPCOMM, "Lumipod protocol unpair failed: ${e.message}")

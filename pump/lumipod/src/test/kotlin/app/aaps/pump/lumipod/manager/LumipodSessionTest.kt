@@ -67,6 +67,21 @@ class LumipodSessionTest {
     }
 
     @Test
+    fun `unbind round 2 is valueA followed by 32 zero bytes as sent by the official app`() {
+        // 2026-10-09 capture of "cancel pump control": round 1 response decrypted to
+        // 20c6ff6e...f1f17a083f + round2 key, and round 2 carried valueA + 32 x 00; the pump echoed it.
+        val session = LumipodSession()
+        session.buildRound1Request(realIdentity)
+        session.consumeRound1Response(realRound1Response)
+
+        val unbind = session.buildRound2UnbindRequest()
+
+        assertEquals(64, unbind.size)
+        assertArrayEquals(realValueA, unbind.copyOfRange(0, 32))
+        assertArrayEquals(ByteArray(32), unbind.copyOfRange(32, 64))
+    }
+
+    @Test
     fun `consumeRound1Response extracts valueA and round2Key matching real capture`() {
         val session = LumipodSession()
         session.buildRound1Request(realIdentity)

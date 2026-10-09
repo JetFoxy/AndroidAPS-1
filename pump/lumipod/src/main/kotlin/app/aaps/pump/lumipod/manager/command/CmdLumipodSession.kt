@@ -19,7 +19,9 @@ class CmdLumipodSession(
     aapsLogger: AAPSLogger,
     preferences: Preferences,
     equilManager: EquilManager,
-    private val operationalState: LumipodOperationalState
+    private val operationalState: LumipodOperationalState,
+    /** Run the unbind variant of the handshake (see [LumipodSession.buildRound2UnbindRequest]). */
+    private val unbind: Boolean = false
 ) : app.aaps.pump.equil.manager.command.BaseCmd(
     System.currentTimeMillis(), aapsLogger, preferences, equilManager
 ) {
@@ -34,6 +36,8 @@ class CmdLumipodSession(
     // dedup, so the session command would otherwise consume frames regardless of
     // whether they belong to its own response or the next command's.
     private var completed = false
+
+    private var unbindRequest: ByteArray? = null
 
     override fun getEquilResponse(): EquilResponse? {
         response = EquilResponse(createTime)
@@ -95,7 +99,7 @@ class CmdLumipodSession(
         val model = decodeModel()
         val plaintext = Utils.hexStringToBytes(AESUtil.decrypt(model, session.round1ResponseKey()))
         session.consumeRound1Response(plaintext)
-        val inner = session.buildRound2Request()
+        val inner = if (unbind) session.buildRound2UnbindRequest().also { unbindRequest = it } else session.buildRound2Request()
         val model2 = AESUtil.aesEncrypt(session.round2Key(), inner)
         runCode = model.code
         return responseCmd(model2, "0E0E" + runCode)
@@ -119,6 +123,19 @@ class CmdLumipodSession(
     private fun handleRound2Echo(): EquilResponse? {
         val model = decodeModel()
         val plaintext = Utils.hexStringToBytes(AESUtil.decrypt(model, session.round2Key()))
+        if (unbind) {
+            // The pump acknowledges the unbind by echoing our zero-nonce round 2. No round 3 follows
+            // and no session becomes active -- the caller drops the link.
+            val acknowledged = unbindRequest?.contentEquals(plaintext) == true
+            aapsLogger.warn(LTag.PUMPCOMM, "CmdLumipodSession unbind acknowledged=$acknowledged")
+            operationalState.clear()
+            completed = true
+            synchronized(this) {
+                cmdSuccess = acknowledged
+                notifyAll()
+            }
+            return null
+        }
         session.consumeRound2Response(plaintext)
         val inner = session.buildRound3Request()
         val model3 = AESUtil.aesEncrypt(session.round2Key(), inner)
