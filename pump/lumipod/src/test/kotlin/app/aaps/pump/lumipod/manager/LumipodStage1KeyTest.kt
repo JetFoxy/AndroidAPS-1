@@ -1,27 +1,33 @@
 package app.aaps.pump.lumipod.manager
 
-import app.aaps.pump.equil.manager.Utils
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import java.security.MessageDigest
 
+/**
+ * The derivation (SHA-256 over the serial decoded one hex digit per byte) was reproduced against the
+ * key seen on the wire for one real pod; that vector is deliberately not kept here, because a key
+ * derived from a six-digit serial gives the serial away. These tests use a made-up serial and pin the
+ * rule, the parsing and the failure modes.
+ */
 class LumipodStage1KeyTest {
 
-    // The one real pair of (serial, round-1 key) ever observed: key recovered by hooking
-    // mbedtls_gcm_setkey in the official app while it talked to the pod with this serial.
-    private val observedSerial = "D0067D"
-    private val observedKey = Utils.hexStringToBytes("90f706fcdc8d4c1f343c15a96eab58462f6990d076441634b2f54f533c7f23d2")
+    private val serial = "A0123F"
+    private val expected = MessageDigest.getInstance("SHA-256")
+        .digest(byteArrayOf(0x0A, 0x00, 0x01, 0x02, 0x03, 0x0F))
 
     @Test
-    fun `key for the observed serial matches the key seen on the wire`() {
-        assertArrayEquals(observedKey, LumipodStage1Key.forSerial(observedSerial))
+    fun `key is sha256 over the serial decoded one hex digit per byte`() {
+        assertArrayEquals(expected, LumipodStage1Key.forSerial(serial))
     }
 
     @Test
     fun `scan name and bare serial give the same key and case does not matter`() {
-        assertArrayEquals(LumipodStage1Key.forSerial(observedSerial), LumipodStage1Key.forDeviceName("Equil - $observedSerial"))
-        assertArrayEquals(LumipodStage1Key.forSerial(observedSerial), LumipodStage1Key.forDeviceName(" ${observedSerial.lowercase()} "))
+        assertArrayEquals(expected, LumipodStage1Key.forDeviceName("Equil - $serial"))
+        assertArrayEquals(expected, LumipodStage1Key.forDeviceName(" ${serial.lowercase()} "))
     }
 
     @Test
@@ -32,9 +38,7 @@ class LumipodStage1KeyTest {
 
     @Test
     fun `different serials give different keys`() {
-        val a = LumipodStage1Key.forSerial("D0067D")
-        val b = LumipodStage1Key.forSerial("D0067E")
-        assertEquals(false, a.contentEquals(b))
+        assertFalse(LumipodStage1Key.forSerial("A0123F").contentEquals(LumipodStage1Key.forSerial("A0123E")))
     }
 
     @Test
