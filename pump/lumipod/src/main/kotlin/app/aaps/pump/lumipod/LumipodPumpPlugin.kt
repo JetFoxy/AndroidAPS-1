@@ -70,7 +70,6 @@ import app.aaps.pump.lumipod.manager.command.CmdEventConfirmSet
 import app.aaps.pump.lumipod.manager.command.CmdHistoryGet
 import app.aaps.pump.lumipod.manager.command.CmdLargeBasalSet
 import app.aaps.pump.lumipod.manager.command.CmdLumipodSession
-import app.aaps.pump.lumipod.manager.command.CmdLumipodUnPair
 import app.aaps.pump.lumipod.manager.command.CmdRunningModeGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingSet
@@ -439,13 +438,20 @@ class LumipodPumpPlugin @Inject constructor(
             connectViaOwner()
             return
         }
+        val identity = LumipodIdentity.saved(preferences)
+        if (identity == null) {
+            // A session needs the identity this install paired with. Without one it could only be
+            // rejected -- and it must never be replaced by a guess, which could bind a freed pump.
+            aapsLogger.warn(LTag.PUMPCOMM, "Lumipod connect: no pairing identity stored, not opening a session")
+            return
+        }
         if (!sessionEstablishInProgress.compareAndSet(false, true)) {
             aapsLogger.debug(LTag.PUMPCOMM, "Lumipod connect: session establishment already in progress, skipping")
             return
         }
         try {
             connectViaOwner()
-            val sessionCmd = CmdLumipodSession(LumipodIdentity.compute(preferences), aapsLogger, preferences, equilManager, lumipodOperationalState)
+            val sessionCmd = CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState)
             executeViaOwner(sessionCmd)
             aapsLogger.debug(LTag.PUMPCOMM, "Lumipod session: ${lumipodOperationalState.isActive}")
             if (lumipodOperationalState.isActive) SystemClock.sleep(sessionDrainDelayMs)
@@ -468,32 +474,35 @@ class LumipodPumpPlugin @Inject constructor(
     }
 
     /**
-     * Full unpair: BLE disconnect + protocol-level unpair best-effort + clear all local state.
+     * Release the pump and forget it locally.
      *
-     * Mirrors the official app's [PumpManager.pumpUnPair]:
-     * 1. Send CmdLumipodUnPair if session is active (pump may or may not recognize it)
-     * 2. Disconnect BLE
-     * 3. Clear session, address, serial, credentials
+     * The pump keeps rejecting every identity but the one it first bound to until it is told to let
+     * go. The official app's "cancel pump control" does that with the session handshake whose round 2
+     * carries 32 zero bytes instead of the echoed nonce (see [LumipodSession.buildRound2UnbindRequest]);
+     * the pump echoes it back as its acknowledgement. Only after that acknowledgement is the stored
+     * identity dropped, so a pump that could not be reached stays recoverable with the same identity.
+     * The local pairing data (address, serial, credentials) is cleared either way.
      *
-     * Unlike [forceRecover], this preserves pump-side pairing so the pump can be
-     * reconnected without re-pairing. For a full factory-style reset use [forceRecover].
+     * @return true when the pump acknowledged the unbind.
      */
-    fun forceDisconnectAndUnpair() {
+    fun forceDisconnectAndUnpair(): Boolean {
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod forceDisconnectAndUnpair")
         connectionHeldForFill.set(false)
+        var released = false
         try {
-            // The official app's "cancel pump control" is not an operational command: it is the
-            // session handshake with a zeroed round 2 (see LumipodSession.buildRound2UnbindRequest),
-            // which the pump acknowledges by echoing it. It needs a fresh BLE link, not a session.
-            if (isPaired()) {
+            val identity = LumipodIdentity.saved(preferences)
+            if (isPaired() && identity != null) {
                 lumipodOperationalState.clear()
                 connectViaOwner()
-                val unbind = CmdLumipodSession(LumipodIdentity.compute(preferences), aapsLogger, preferences, equilManager, lumipodOperationalState, unbind = true)
+                val unbind = CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState, unbind = true)
                 val result = executeViaOwner(unbind)
+                released = result.success
                 aapsLogger.warn(LTag.PUMPCOMM, "Lumipod pump unbind: success=${result.success} (${result.comment})")
+            } else {
+                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod pump unbind skipped: paired=${isPaired()} identityStored=${identity != null}")
             }
         } catch (e: Exception) {
-            aapsLogger.error(LTag.PUMPCOMM, "Lumipod protocol unpair failed: ${e.message}")
+            aapsLogger.error(LTag.PUMPCOMM, "Lumipod pump unbind failed: ${e.message}")
         }
         lumipodOperationalState.clear()
         disconnectViaOwner()
@@ -501,8 +510,8 @@ class LumipodPumpPlugin @Inject constructor(
         equilManager.equilState?.serialNumber = ""
         preferences.remove(LumipodStringKey.Device)
         preferences.remove(LumipodStringKey.Password)
-        // Identity is deliberately kept: if the pump stays bound to it, dropping this value would
-        // strand the pump. It is only replaced explicitly, never as a side effect of unpair.
+        if (released) LumipodIdentity.clear(preferences)
+        return released
     }
 
     /**
@@ -542,9 +551,14 @@ class LumipodPumpPlugin @Inject constructor(
             return
         }
         if (!isPaired()) return
+        val identity = LumipodIdentity.saved(preferences)
+        if (identity == null) {
+            aapsLogger.warn(LTag.PUMPCOMM, "Lumipod getPumpStatus: no pairing identity stored, not opening a session")
+            return
+        }
         if (!lumipodOperationalState.isActive && sessionEstablishInProgress.compareAndSet(false, true)) {
             try {
-                val sessionCmd = CmdLumipodSession(LumipodIdentity.compute(preferences), aapsLogger, preferences, equilManager, lumipodOperationalState)
+                val sessionCmd = CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState)
                 val sessionResult = executeViaOwner(sessionCmd)
                 aapsLogger.debug(LTag.PUMPCOMM, "Lumipod session establishment: ${sessionResult.success}")
                 if (lumipodOperationalState.isActive) SystemClock.sleep(sessionDrainDelayMs)

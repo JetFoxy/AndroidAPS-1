@@ -10,7 +10,7 @@ import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.EquilResponse
 import app.aaps.pump.equil.manager.Utils
 import app.aaps.pump.lumipod.manager.LumipodOperationalState
-import app.aaps.pump.lumipod.manager.LumipodPairing
+import app.aaps.pump.lumipod.manager.LumipodStage1Key
 import app.aaps.pump.lumipod.manager.LumipodSession
 import java.nio.ByteBuffer
 
@@ -39,12 +39,19 @@ class CmdLumipodSession(
 
     private var unbindRequest: ByteArray? = null
 
+    /**
+     * True when the pump answered round 1 with an all-zero plaintext: it is bound to a different
+     * identity (another app or account) and refuses this one. Not a transport failure.
+     */
+    @Volatile var rejectedByPump: Boolean = false
+        private set
+
     override fun getEquilResponse(): EquilResponse? {
         response = EquilResponse(createTime)
         try {
             operationalState.clear()
             val inner = session.buildRound1Request(identity)
-            val key = Utils.hexStringToBytes(LumipodPairing.STAGE1_KEY_HEX)
+            val key = LumipodStage1Key.forDeviceName(equilManager.equilState?.serialNumber.orEmpty())
             val model = AESUtil.aesEncrypt(key, inner)
             return responseCmd(model, "0D0D0000")
         } catch (e: Exception) {
@@ -98,6 +105,17 @@ class CmdLumipodSession(
     override fun decode(): EquilResponse? {
         val model = decodeModel()
         val plaintext = Utils.hexStringToBytes(AESUtil.decrypt(model, session.round1ResponseKey()))
+        if (plaintext.all { it == 0.toByte() }) {
+            aapsLogger.warn(LTag.PUMPCOMM, "CmdLumipodSession: pump rejected the identity (all-zero round-1 response)")
+            rejectedByPump = true
+            operationalState.clear()
+            completed = true
+            synchronized(this) {
+                cmdSuccess = false
+                notifyAll()
+            }
+            return null
+        }
         session.consumeRound1Response(plaintext)
         val inner = if (unbind) session.buildRound2UnbindRequest().also { unbindRequest = it } else session.buildRound2Request()
         val model2 = AESUtil.aesEncrypt(session.round2Key(), inner)

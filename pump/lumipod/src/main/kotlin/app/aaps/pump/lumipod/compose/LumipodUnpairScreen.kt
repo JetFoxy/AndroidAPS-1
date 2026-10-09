@@ -137,6 +137,11 @@ private fun UnpairConfirmStepContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
+            Spacer(Modifier.height(AapsSpacing.medium))
+            Text(
+                text = stringResource(app.aaps.pump.lumipod.R.string.lumipod_unpair_binding_warning),
+                style = MaterialTheme.typography.bodyMedium
+            )
             if (errorMessage != null) {
                 Spacer(Modifier.height(AapsSpacing.medium))
                 ErrorBanner(message = errorMessage)

@@ -7,8 +7,8 @@ import java.security.SecureRandom
 
 /**
  * Lumipod **reconnect** session — the protocol used for every connection to an
- * *already-paired* pump, distinct from the one-time [LumipodPairing] handshake
- * (ports 0x0D/0x0E/0x0F, deviceId/password negotiation).
+ * *already-paired* pump. Pairing itself is the same handshake: a pump that has been unbound binds
+ * to the first identity it sees (see [LumipodIdentity]).
  *
  * Reverse-engineered from a live combined btsnoop + Frida hook capture on real
  * hardware (2026-08-05), hooking `mbedtls_gcm_crypt_and_tag`/`mbedtls_gcm_auth_decrypt`
@@ -46,15 +46,9 @@ import java.security.SecureRandom
  * marker is fresh random per connection (not a fixed protocol constant — an earlier
  * single-session analysis wrongly assumed it was fixed).
  *
- * The 32-byte `identity` sent in round 1 is the hex-encoded MD5 of the user account
- * identifier — `MD5(userId).toHexString().toByteArray(ASCII)` — identical to the
- * value sent as stage-1 payload bytes 0-31 during pairing (see
- * [LumipodPairing.buildStage1Request]). Confirmed constant across every Type-B
- * reconnect in live captures (e.g. `2a2b54d18fe257a8345b61455e5f8373` is MD5 of
- * that capture's logged-in account; our pairing account's value is MD5 of
- * [LumipodPairing.DEFAULT_HOST_ID], a different 32-character hex string).
- * **Do not hardcode a specific identity value here** — this class takes it as a
- * parameter computed from the stored hostId.
+ * The 32-byte `identity` sent in round 1 is 32 ASCII hex characters. The official app uses
+ * `MD5(userId)` of the logged-in account; the pump does not care how it was produced, only that it
+ * is the one it bound to. This class takes it as a parameter and never invents one.
  *
  * ### What this class deliberately does NOT do
  *
@@ -89,7 +83,7 @@ class LumipodSession {
 
     /**
      * Build round 1: `identity(32B) + clientNonce(32B)`, to be encrypted by the
-     * caller with [LumipodPairing.STAGE1_KEY_HEX].
+     * caller with [LumipodStage1Key].
      *
      * @param identity 32-byte ASCII representation of [MD5]`(userId)`, the same value
      *                 sent as stage-1 payload bytes 0-31 during pairing.
@@ -296,24 +290,6 @@ object LumipodOperationalCodec {
      */
     const val SUBTYPE_EVENT_CONFIRM: Byte = 0x02
 
-    /**
-     * SET_ADDRESS (PLAN R.1, 2026-09-04) — recovered from `PumpController::clearAddress()` /
-     * `PumpController::setAddress()` in `libblecomm-lib.so` (nm -D + objdump, no capture): both
-     * call the shared `BleController::send(port, op, param, data, len)` with identical
-     * `(port=0x01, op=CMD_SET, param=0x03)` and a 6-byte payload — `setAddress()` fills it with
-     * the pod's serial (`ByteUtils::snToBytes`), `clearAddress()` zeroes it. Byte-identical to
-     * [SUBTYPE_BOLUS]; the two are told apart **only by wire port** — this one MUST go out on
-     * [PORT_KEEPALIVE] (`0101`), never [PORT_CONTROL] (`0404`), same convention as
-     * [SUBTYPE_EVENT_CONFIRM]/[SUBTYPE_BASAL_PROFILE] above.
-     *
-     * `clearAddress()`'s response is what the official app's `PumpModel.onMessagePump` (case
-     * `operation == 5`) recognises as "pump unbind succeeded" — confirmed live 2026-09-04: a
-     * captured "Отменить контроль помпы" tap sent exactly one such round before the pump's ACK
-     * triggered that path. `BleController::unpair()` (a distinct, unrelated native symbol) is a
-     * dead stub (`return 0xffff` unconditionally, no wire traffic at all) — the unpair *this*
-     * driver's `CmdLumipodUnPair` used to target before this was recovered.
-     */
-    const val SUBTYPE_ADDRESS: Byte = 0x03
     /** Pump rates/doses are encoded as U × 160 (uint16 for basal slots, uint32 for TBR/bolus). */
     const val RATE_SCALE: Int = 160
 

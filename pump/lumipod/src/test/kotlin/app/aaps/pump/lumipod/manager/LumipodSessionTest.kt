@@ -22,13 +22,11 @@ class LumipodSessionTest {
 
     private fun hex(s: String) = Utils.hexStringToBytes(s)
 
-    // Round-1 request the official app actually sent (identity + client nonce).
-    private val realRound1Request = hex(
-        "32613262353464313866653235376138333435623631343535653566383337" +
-            "339f46de1515fe463054847020ddfa8b193b5de20ab427a9173af8593e5cd9078f"
-    )
-    private val realIdentity = realRound1Request.copyOfRange(0, 32)
-    private val realClientNonce = realRound1Request.copyOfRange(32, 64)
+    // Round-1 request: a synthetic identity (the real one is an account hash and is not published)
+    // followed by the client nonce the official app actually generated in the capture.
+    private val realIdentity = "00112233445566778899aabbccddeeff".toByteArray(Charsets.US_ASCII)
+    private val realClientNonce = hex("9f46de1515fe463054847020ddfa8b193b5de20ab427a9173af8593e5cd9078f")
+    private val realRound1Request = realIdentity + realClientNonce
 
     // Round-1 response the pump actually sent (valueA + keyRound2).
     private val realRound1Response = hex(

@@ -229,19 +229,13 @@ class LumipodPairFragment : Fragment() {
     }
 
     /**
-     * Uses [CmdLumipodSession] (round1→round2→round3 handshake), not the old
-     * [app.aaps.pump.lumipod.manager.command.CmdPairLumipod] (ports 0x0D/0x0E/0x0F,
-     * ACK, bond). That model was based on a static-disassembly misreading — a live
-     * Frida capture of the official app's own pairing (2026-08-07) confirmed there
-     * is no separate pairing protocol at all: the *same* session handshake used for
-     * every reconnect is also what establishes a fresh pairing. See
-     * `LumipodSession` class kdoc and
-     * `doc/LUMIPOD_PAIRING_UNIFIED_2026-08-07.md` for the raw evidence.
+     * Pairing is the session handshake ([CmdLumipodSession]); there is no separate pairing protocol.
+     * The pump binds to the first identity it sees after being unbound, so the identity is created
+     * and persisted before the handshake starts.
      *
-     * `equilManager.setAddress()`/`setSerialNumber()` must happen *before* building
-     * the command: [CmdLumipodSession.pairAddress] reads `equilManager.equilState`
-     * (unlike the old command, which carried its own explicit address for the
-     * pre-connect case).
+     * `equilManager.setAddress()`/`setSerialNumber()` must happen *before* building the command:
+     * [CmdLumipodSession] reads the address and the serial (which derives the round-1 key) from
+     * `equilManager.equilState`.
      */
     @SuppressLint("MissingPermission")
     private fun pair(scanResult: BluetoothDevice) {
@@ -251,11 +245,11 @@ class LumipodPairFragment : Fragment() {
         equilManager.setAddress(scanResult.address.toString())
         equilManager.setSerialNumber(scanResult.name.toString())
         aapsLogger.debug(LTag.PUMPCOMM, "Lumipod pair ${scanResult.name} / ${scanResult.address}")
+        // Persisted before the handshake: once the pump binds to it there is no way back without it.
         val identity = LumipodIdentity.getOrCreateForPairing(preferences)
-        // EXPERIMENT: logged on purpose so the identity can be recovered if the pump binds to it.
-        aapsLogger.warn(LTag.PUMPCOMM, "Lumipod pairing identity: ${identity.toString(Charsets.US_ASCII)}")
+        val sessionCmd = CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState)
         viewLifecycleOwner.lifecycleScope.launch {
-            val result = commandQueue.customCommand(CmdLumipodSession(identity, aapsLogger, preferences, equilManager, lumipodOperationalState))
+            val result = commandQueue.customCommand(sessionCmd)
             if (activity == null) return@launch
             aapsLogger.debug(LTag.PUMPCOMM, "Lumipod pair result ${result.success}")
             if (result.success) {
@@ -270,7 +264,7 @@ class LumipodPairFragment : Fragment() {
                 activity?.finish()
             } else {
                 dismissLoading()
-                showPairError(app.aaps.pump.equil.R.string.equil_pair_error)
+                showPairError(if (sessionCmd.rejectedByPump) R.string.lumipod_pair_rejected else app.aaps.pump.equil.R.string.equil_pair_error)
             }
         }
     }

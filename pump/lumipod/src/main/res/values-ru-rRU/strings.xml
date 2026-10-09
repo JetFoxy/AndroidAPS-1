@@ -8,7 +8,10 @@
     <string name="lumipod_name_short">Lumipod</string>
     <string name="lumipod_pump_description">Драйвер помпы Lumipod — поддерживаются сопряжение, болюс, подача базала/временного базала и тревоги; история ССД пока не реализована</string>
     <string name="lumipod_tdd_not_implemented">Драйвер Lumipod: история ССД пока не реализована</string>
-    <string name="lumipod_pair_rejected">Сопряжение отклонено — аккаунт не распознан помпой</string>
+    <string name="lumipod_pair_rejected">Помпа отклонила это приложение: она всё ещё привязана к другому приложению или аккаунту. Сначала отвяжите её там (в официальном приложении — «Отменить контроль помпы»), затем повторите.</string>
+    <string name="lumipod_pair_binding_warning">Сопряжение привязывает помпу к AAPS. Официальное приложение не сможет ею управлять, пока вы не отвяжете её здесь. Если помпа сейчас сопряжена с официальным приложением, сначала отвяжите её там («Отменить контроль помпы»).</string>
+    <string name="lumipod_unpair_binding_warning">Отвязка также освобождает помпу, чтобы её можно было сопрячь заново. Держите помпу включённой и рядом, пока подтверждаете.</string>
+    <string name="lumipod_unpair_not_released">Помпа недоступна и может оставаться привязанной к AAPS. AAPS забыл её локально, но сохранил идентификатор сопряжения; чтобы подключиться снова, сопрягите ещё раз.</string>
     <string name="lumipod_not_paired">Не сопряжено</string>
     <string name="lumipod_paired_status">Сопряжено: %1$s (%2$s)</string>
     <string name="lumipod_fill">Заполнить под</string>

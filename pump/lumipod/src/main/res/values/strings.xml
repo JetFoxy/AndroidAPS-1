@@ -8,7 +8,10 @@
     <string name="lumipod_name_short">Lumipod</string>
     <string name="lumipod_pump_description">Lumipod pump driver — pairing, bolus, basal/temp basal delivery and alarms are supported; TDD history is not implemented yet</string>
     <string name="lumipod_tdd_not_implemented">Lumipod driver: TDD history is not implemented yet</string>
-    <string name="lumipod_pair_rejected">Pairing rejected — account not recognized by pump</string>
+    <string name="lumipod_pair_rejected">The pump rejected this app: it is still bound to another app or account. Release it there first (official app: “Cancel pump control”), then try again.</string>
+    <string name="lumipod_pair_binding_warning">Pairing binds this pump to AAPS. The official app cannot control it until you unpair it here. If the pump is currently paired with the official app, release it there first (“Cancel pump control”).</string>
+    <string name="lumipod_unpair_binding_warning">Unpairing also releases the pump so it can be paired again. Keep the pump powered and within range while you confirm.</string>
+    <string name="lumipod_unpair_not_released">The pump could not be reached and may still be bound to AAPS. AAPS has forgotten it locally and keeps the pairing identity; pair again to reconnect.</string>
     <string name="lumipod_not_paired">Not paired</string>
     <string name="lumipod_paired_status">Paired: %1$s (%2$s)</string>
     <string name="lumipod_fill">Fill pod</string>

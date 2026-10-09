@@ -5,52 +5,34 @@ import app.aaps.pump.lumipod.keys.LumipodStringKey
 import java.security.SecureRandom
 
 /**
- * Computes the 32-byte ASCII-hex identity sent in [LumipodSession] round 1.
+ * The 32-byte ASCII-hex identity sent in round 1 of the session handshake ([LumipodSession]).
  *
- * IMPORTANT (2026-08-07 correction): this is NOT `MD5(hostId)` computed at
- * runtime — that was a wrong guess and was verified wrong by directly decoding
- * the round-1 plaintext from a live Frida capture of the official app
- * (`mbedtls_gcm_crypt_and_tag` hooked directly at the native layer,
- * `~/Projects/Dia/lumipod-re/captures/official_bond_capture.log` line 26):
- * the real, pump-accepted identity is the literal 32-char ASCII-hex string
- * [DEFAULT_IDENTITY] below. `MD5("194ded0b75ac5ee5de1df26aea9c0549")` produces
- * `3aceb48bc2dfda7822c4f4cb89092cba`, which is a *different* value and the pump
- * silently rejects it (round-1 response decrypts to all-zero plaintext instead
- * of real key material — no exception, just a garbage handshake that fails
- * downstream at round 2). This exact value is reused identically across the
- * initial pairing handshake AND every subsequent reconnect for the same
- * account — there is no separate "pairing" identity vs. "reconnect" identity.
+ * The pump binds to the first identity it sees after being unbound, and from then on rejects every
+ * other one by answering round 1 with an all-zero plaintext. The official app derives it from the
+ * logged-in account, so a pump bound by the official app must first be released there ("cancel pump
+ * control"); after that the identity is whatever this driver generates. There is no way to recover
+ * a bound pump without the identity, so it is persisted before the first handshake and only removed
+ * once the pump has acknowledged an unbind.
  */
 object LumipodIdentity {
 
-    /**
-     * Real tester-account identity, confirmed accepted by the pump via direct
-     * native-layer decode of a live official-app capture (2026-08-07). Not a
-     * value to ship — see [app.aaps.pump.lumipod.manager.command.CmdLumipodSession]
-     * for the plan to eventually replace this with a properly-registered account.
-     */
-    const val DEFAULT_IDENTITY: String = "2a2b54d18fe257a8345b61455e5f8373"
+    private const val IDENTITY_RANDOM_BYTES = 16
+    private val IDENTITY_FORMAT = Regex("[0-9a-f]{32}")
 
-    /**
-     * EXPERIMENT (2026-10-08): pairing with a freshly generated random identity instead of the
-     * tester's account hash, to learn whether a never-paired pump binds to whatever it is shown
-     * first. The value is persisted *before* the handshake starts so a pump that accepts it can
-     * never end up bound to an identity we no longer hold. An existing saved identity is reused.
-     */
+    /** The persisted identity, or null when this install has never paired (or has unbound). */
+    fun saved(preferences: Preferences): ByteArray? =
+        preferences.get(LumipodStringKey.Identity).takeIf { IDENTITY_FORMAT.matches(it) }?.toByteArray(Charsets.US_ASCII)
+
+    /** The persisted identity, creating and persisting a new random one first when there is none. */
     fun getOrCreateForPairing(preferences: Preferences): ByteArray {
-        val saved = preferences.get(LumipodStringKey.Identity)
-        if (saved.isNotEmpty()) return saved.toByteArray(Charsets.US_ASCII)
+        saved(preferences)?.let { return it }
         val random = ByteArray(IDENTITY_RANDOM_BYTES).also { SecureRandom().nextBytes(it) }
         val hex = random.joinToString("") { "%02x".format(it) }
         preferences.put(LumipodStringKey.Identity, hex)
         return hex.toByteArray(Charsets.US_ASCII)
     }
 
-    private const val IDENTITY_RANDOM_BYTES = 16
-
-    fun compute(preferences: Preferences): ByteArray {
-        val saved = preferences.get(LumipodStringKey.Identity)
-        if (saved.isNotEmpty()) return saved.toByteArray(Charsets.US_ASCII)
-        return DEFAULT_IDENTITY.toByteArray(Charsets.US_ASCII)
+    fun clear(preferences: Preferences) {
+        preferences.remove(LumipodStringKey.Identity)
     }
 }

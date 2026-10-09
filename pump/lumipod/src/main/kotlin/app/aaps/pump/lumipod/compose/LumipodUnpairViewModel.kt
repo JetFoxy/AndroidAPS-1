@@ -81,8 +81,8 @@ class LumipodUnpairViewModel(
             // the BLE round-trip freezes the UI thread for its duration (this is what produced the
             // "waited 5001ms for MotionEvent" ANR).
             val message = try {
-                withContext(Dispatchers.IO) { plugin.forceDisconnectAndUnpair() }
-                rh.gs(R.string.equil_device_unpaired)
+                val released = withContext(Dispatchers.IO) { plugin.forceDisconnectAndUnpair() }
+                if (released) rh.gs(R.string.equil_device_unpaired) else rh.gs(app.aaps.pump.lumipod.R.string.lumipod_unpair_not_released)
             } catch (e: Exception) {
                 rh.gs(R.string.equil_removed_anyway)
             }
