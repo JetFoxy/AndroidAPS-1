@@ -32,11 +32,11 @@ abstract class BaseCmd(
     var runPwd: String? = null
     var runCode: String? = null
 
-    // Pre-pairing commands (CmdPair, CmdDevicesOldGet, and pump:lumipod's CmdPairLumipod) carry
-    // their own BLE MAC address since equilManager.equilState.address is still empty at that
-    // point. EquilBLE.writeCmd() reads this instead of a closed `is CmdX` type-check so that
-    // pump:lumipod - which cannot import pump:equil's command classes without inverting the
-    // module dependency - can participate by overriding this property.
+    // Pre-pairing commands (CmdPair, CmdDevicesOldGet) carry their own BLE MAC address since
+    // equilManager.equilState.address is still empty at that point. EquilBLE.writeCmd() reads this
+    // instead of a closed `is CmdX` type-check so that drivers built on this transport (pump:lumipod,
+    // which cannot import the command classes without inverting the module dependency) can take part
+    // by overriding this property.
     open val pairAddress: String? = null
 
     abstract fun getEquilResponse(): EquilResponse?
