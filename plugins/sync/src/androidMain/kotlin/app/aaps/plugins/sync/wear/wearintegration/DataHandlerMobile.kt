@@ -3,6 +3,7 @@ package app.aaps.plugins.sync.wear.wearintegration
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.InMemoryGlucoseValue
@@ -1301,9 +1302,11 @@ class DataHandlerMobile(
             ActiveSceneInfo(name = state.scene.name, endTime = state.endsAt, chainTargetName = chainTargetOf(state)?.name)
         }
 
-    private suspend fun sendTreatments() {
+    @VisibleForTesting internal suspend fun sendTreatments() {
         val now = System.currentTimeMillis()
-        val startTimeWindow = now - (60000 * 60 * 5.5).toLong()
+        // On the step grid: getProfile caches by the second, and a window starting on a fresh
+        // millisecond each resend missed the cache at every one of the ~66 steps (#5241).
+        val startTimeWindow = (now - (60000 * 60 * 5.5).toLong()).let { it - it % TREATMENT_STEP_MS }
         val basals = arrayListOf<EventData.TreatmentData.Basal>()
         val temps = arrayListOf<EventData.TreatmentData.TempBasal>()
         val boluses = arrayListOf<EventData.TreatmentData.Treatment>()
@@ -1312,9 +1315,11 @@ class DataHandlerMobile(
         val profile = profileFunction.getProfile() ?: return
         var beginBasalSegmentTime = startTimeWindow
         var runningTime = startTimeWindow
+        // One query for the window instead of one per step.
+        val tempBasals = processedTbrEbData.getTempBasalsIncludingConvertedExtended(startTimeWindow, now)
         var beginBasalValue = profile.getBasal(beginBasalSegmentTime)
         var endBasalValue = beginBasalValue
-        var tb1 = processedTbrEbData.getTempBasalIncludingConvertedExtended(runningTime)
+        var tb1 = tempBasals.at(runningTime)
         var tb2: TB?
         var tbBefore = beginBasalValue
         var tbAmount = beginBasalValue
@@ -1340,7 +1345,7 @@ class DataHandlerMobile(
             }
 
             //temps
-            tb2 = processedTbrEbData.getTempBasalIncludingConvertedExtended(runningTime)
+            tb2 = tempBasals.at(runningTime)
             when {
                 tb1 == null && tb2 == null -> {
                     //no temp stays no temp
@@ -1371,7 +1376,7 @@ class DataHandlerMobile(
                     }
                 }
             }
-            runningTime += (5 * 60 * 1000L)
+            runningTime += TREATMENT_STEP_MS
         }
         if (beginBasalSegmentTime != runningTime) {
             //push the remaining segment
@@ -1810,4 +1815,8 @@ class DataHandlerMobile(
             importExportPrefs.exportCustomWatchface(cwfData, command.withDate)
     }
 
+    companion object {
+
+        private const val TREATMENT_STEP_MS = 5 * 60 * 1000L
+    }
 }
