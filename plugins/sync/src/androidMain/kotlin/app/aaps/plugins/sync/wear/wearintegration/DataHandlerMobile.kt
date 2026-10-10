@@ -1224,11 +1224,13 @@ class DataHandlerMobile(
         handleAvailableRunningModes()
     }
 
-    private fun AutomationEvent.toWear(now: Long): EventData.UserAction.UserActionEntry =
-        EventData.UserAction.UserActionEntry(timeStamp = now, id = id, title = title)
+    // timeStamp stays in the wire format (a watch on an older build expects it) but nothing on the
+    // watch reads it. A fixed value keeps the list byte-identical between resends, so the watch's
+    // equality check can skip it (#5241).
+    private fun AutomationEvent.toWear(): EventData.UserAction.UserActionEntry =
+        EventData.UserAction.UserActionEntry(timeStamp = 0L, id = id, title = title)
 
     suspend fun sendUserActions() {
-        val now = System.currentTimeMillis()
         val filtered = mutableListOf<AutomationEvent>()
         // Automation executes on master only — clients show no user-action tiles (tapping one would
         // run nothing). Send an empty list so the watch clears any stale tiles.
@@ -1236,16 +1238,15 @@ class DataHandlerMobile(
             for (event in automation.events.value) {
                 if (event.userAction && event.isEnabled && event.canRun()) filtered.add(event)
             }
-        sendToWear(EventData.UserAction(ArrayList(filtered.map { it.toWear(now) })))
+        sendToWear(EventData.UserAction(ArrayList(filtered.map { it.toWear() })))
     }
 
-    private fun Scene.toWear(now: Long): EventData.SceneList.SceneEntry =
-        EventData.SceneList.SceneEntry(timeStamp = now, id = id, title = name)
+    private fun Scene.toWear(): EventData.SceneList.SceneEntry =
+        EventData.SceneList.SceneEntry(timeStamp = 0L, id = id, title = name)
 
     fun sendScenes() {
-        val now = System.currentTimeMillis()
         val enabled = scenes.getScenes().filter { it.isEnabled }
-        sendToWear(EventData.SceneList(ArrayList(enabled.map { it.toWear(now) })))
+        sendToWear(EventData.SceneList(ArrayList(enabled.map { it.toWear() })))
     }
 
     /**
