@@ -111,6 +111,9 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
                     wizardBolusExecutor = wizardBolusExecutor
                 ),
             )
+        whenever(preferences.get(BooleanKey.NfcAllowRemoteCommands)).thenReturn(true)
+        whenever(rh.gs(any<TextRef>())).thenReturn("Mock String")
+        whenever(rh.gsNotLocalised(any<TextRef>())).thenReturn("Mock String")
         plugin.setPluginEnabledBlocking(PluginType.SYNC, true)
 
         runTest {
@@ -122,9 +125,6 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
             whenever(commandQueue.tempBasalAbsolute(any(), any(), any(), any(), any())).thenReturn(pumpEnactResultProvider().success(true))
             whenever(commandQueue.extendedBolus(any(), any())).thenReturn(pumpEnactResultProvider().success(true))
         }
-        whenever(preferences.get(BooleanKey.NfcAllowRemoteCommands)).thenReturn(true)
-        whenever(rh.gs(any<TextRef>())).thenReturn("Mock String")
-        whenever(rh.gsNotLocalised(any<TextRef>())).thenReturn("Mock String")
         whenever(rh.gs(SyncStrings.wrong_format)).thenReturn("Wrong format")
         whenever(rh.gs(SyncStrings.nfccommands_wrong_duration)).thenReturn("Wrong duration")
         whenever(rh.gs(InterfacesStrings.pump_disconnected)).thenReturn("Pump disconnected")
@@ -570,14 +570,14 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
         runtimeState.setWizardPreview(params.toString(), prepared)
         runTest { 
             whenever(loop.runningMode()).thenReturn(RM.Mode.CLOSED_LOOP)
-            whenever(wizardBolusExecutor.confirm(eq(123L), any(), any(), any(), any())).thenReturn(WizardBolusExecutor.ConfirmResult.Delivered)
+            whenever(wizardBolusExecutor.confirm(eq(123L), any(), any(), any(), any(), any())).thenReturn(WizardBolusExecutor.ConfirmResult.Delivered)
         }
         whenever(rh.gs(refNamed(SyncStrings.smscommunicator_bolus_delivered))).thenReturn("Bolus delivered")
 
         val result = execute(NfcCommandCode.BOLUS_WIZARD, params)
 
         assertThat(result.success).isTrue()
-        runTest { verify(wizardBolusExecutor).confirm(eq(123L), eq(Sources.NfcCommands), any(), any(), any()) }
+        runTest { verify(wizardBolusExecutor).confirm(eq(123L), eq(Sources.NfcCommands), any(), any(), any(), any()) }
     }
 
     @Test

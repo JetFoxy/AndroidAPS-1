@@ -6,6 +6,7 @@ import android.nfc.NfcAdapter
 import android.nfc.NfcManager
 import app.aaps.core.interfaces.rx.events.EventShowDialog
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.plugins.sync.SyncStrings
 import app.aaps.shared.tests.TestBaseWithProfile
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ class NfcForegroundDispatchTest : TestBaseWithProfile() {
     @BeforeEach
     fun setup() {
         whenever(mockActivity.packageName).thenReturn("app.aaps")
+        whenever(rh.gs(any<TextRef>())).thenReturn("Mock String")
+        whenever(rh.gsNotLocalised(any<TextRef>())).thenReturn("Mock String")
         dispatch = NfcForegroundDispatch(mockActivity, preferences)
     }
 

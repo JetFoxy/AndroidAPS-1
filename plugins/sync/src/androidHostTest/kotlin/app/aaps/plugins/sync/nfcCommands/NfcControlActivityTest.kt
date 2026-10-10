@@ -74,9 +74,9 @@ class NfcControlActivityTest : TestBaseWithProfile() {
                 wizardBolusExecutor = mock()
             ),
         )
-        pluginUnderTest.setPluginEnabledBlocking(app.aaps.core.data.plugin.PluginType.SYNC, true)
         whenever(rh.gs(any<TextRef>())).thenReturn("Mock String")
         whenever(rh.gsNotLocalised(any<TextRef>())).thenReturn("Mock String")
+        pluginUnderTest.setPluginEnabledBlocking(app.aaps.core.data.plugin.PluginType.SYNC, true)
     }
 
     private val runtimeState = NfcRuntimeState()
