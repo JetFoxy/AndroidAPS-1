@@ -145,6 +145,7 @@ class PersistentNotificationPlugin(
     private var scope: CoroutineScope? = null
     private val deferredStart = DeferredForegroundStart()
     private var lastAutoNotificationContent: String = ""
+    private val repostGate = RepostGate()
 
     @OptIn(FlowPreview::class)
     override suspend fun onStart() {
@@ -182,6 +183,7 @@ class PersistentNotificationPlugin(
     override suspend fun onStop() {
         scope?.cancel()
         scope = null
+        repostGate.reset()
         deferredStart.cancel()
         dummyServiceHelper.stopService(context)
         super.onStop()
@@ -340,6 +342,15 @@ class PersistentNotificationPlugin(
         val content = "$line1|$line2|$line3"
         if (includeAuto && content == lastAutoNotificationContent) return
         if (includeAuto) lastAutoNotificationContent = content
+        // Everything the notification shows, including what applyLiveUpdate puts in the Samsung chip.
+        val repostKey = "$content|$line1WithDelta|$bgStatusChipText"
+        val mNotificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as AndroidNotificationManager
+        // Phone path only; the Auto pass keeps its own check above. Skipping here also keeps the
+        // CarExtender in place: a phone post replaces the notification without it.
+        if (!includeAuto) {
+            val isShown = mNotificationManager.activeNotifications.any { it.id == notificationHolder.notificationID }
+            if (!repostGate.shouldPost(repostKey, isShown)) return
+        }
         val builder = NotificationCompat.Builder(context, notificationHolder.channelID)
         builder.setOngoing(true)
         applyLiveUpdate(
@@ -367,9 +378,9 @@ class PersistentNotificationPlugin(
         }
         /// End Android Auto
         builder.setContentIntent(notificationHolder.openAppIntent())
-        val mNotificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as AndroidNotificationManager
         val notification = builder.build()
         mNotificationManager.notify(notificationHolder.notificationID, notification)
+        repostGate.posted(repostKey)
         notificationHolder.notification = notification
     }
 
