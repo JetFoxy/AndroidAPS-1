@@ -40,6 +40,10 @@ class ServiceNsConnection(
 
     private var service: NSClientV3Service? = null
 
+    // Set when bindService is called, not when the callback arrives. Android wants unbindService for
+    // every bindService call, connected or not, and the callback may never have come.
+    private var bindRequested = false
+
     private val _connected = MutableStateFlow(false)
     override val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
@@ -81,7 +85,10 @@ class ServiceNsConnection(
             bound.initializeWebSockets(reason)
             return
         }
+        // Bind requested, callback not here yet: onServiceConnected will open the sockets.
+        if (bindRequested) return
         if (preferences.get(BooleanKey.NsClient3UseWs)) {
+            bindRequested = true
             context.bindService(Intent(context, NSClientV3Service::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
         }
     }
@@ -91,9 +98,10 @@ class ServiceNsConnection(
             // Tear down sockets synchronously before unbinding so a quick rebind
             // (e.g. via restartOnChange) doesn't race the async service onDestroy.
             service?.shutdownWebsockets()
-            if (service != null) context.unbindService(serviceConnection)
+            if (bindRequested) context.unbindService(serviceConnection)
         } catch (_: Exception) {
         }
+        bindRequested = false
         service = null
     }
 
