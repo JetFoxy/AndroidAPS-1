@@ -19,6 +19,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -112,6 +113,38 @@ class ServiceNsConnectionTest : TestBase() {
         sut.stop()
 
         verify(context, never()).unbindService(any<ServiceConnection>())
+    }
+
+    /**
+     * The service field is set only in onServiceConnected, which is asynchronous. A stop() before it
+     * (a quick NsPaused or URL toggle) used to skip unbindService, leaving the binding - and the
+     * service and its wake lock - alive after the "stop".
+     */
+    @Test
+    fun `stop before the bind callback still releases the binding`() {
+        sut.start("test")
+
+        sut.stop()
+
+        verify(context).unbindService(any<ServiceConnection>())
+    }
+
+    @Test
+    fun `start twice before the bind callback binds once`() {
+        sut.start("first")
+        sut.start("second")
+
+        verify(context, times(1)).bindService(any<Intent>(), any<ServiceConnection>(), anyInt())
+    }
+
+    @Test
+    fun `stop twice unbinds once`() {
+        bindAndConnect()
+
+        sut.stop()
+        sut.stop()
+
+        verify(context, times(1)).unbindService(any<ServiceConnection>())
     }
 
     /**

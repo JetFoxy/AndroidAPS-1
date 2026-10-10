@@ -127,8 +127,11 @@ class DataLayerListenerServiceWear : WearableListenerService() {
 
         when (messageEvent.path) {
             rxPath     -> {
-                aapsLogger.debug(LTag.WEAR, "onMessageReceived: ${String(messageEvent.data)}")
-                val command = EventData.deserialize(String(messageEvent.data))
+                // Decoded once; logged as a preview. The full GraphData JSON went to logcat and the
+                // log file on every sync (#5242).
+                val json = String(messageEvent.data)
+                aapsLogger.debug(LTag.WEAR, "onMessageReceived: ${json.length} chars ${json.take(LOG_PREVIEW_CHARS)}")
+                val command = EventData.deserialize(json)
                 rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
                 // Use this sender
                 transcriptionNodeId = messageEvent.sourceNodeId
@@ -284,6 +287,9 @@ class DataLayerListenerServiceWear : WearableListenerService() {
     }
 
     companion object {
+
+        /** Enough to see which event it was; the full payload is logged nowhere. */
+        private const val LOG_PREVIEW_CHARS = 200
 
         const val PHONE_CAPABILITY = "androidaps_mobile"
 

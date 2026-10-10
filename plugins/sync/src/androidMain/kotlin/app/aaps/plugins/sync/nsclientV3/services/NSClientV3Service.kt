@@ -6,6 +6,7 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.annotation.OpenForTesting
+import androidx.annotation.VisibleForTesting
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.di.ApplicationScope
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -61,15 +62,24 @@ class NSClientV3Service : MetroService() {
     @Inject lateinit var nsConnection: ServiceNsConnection
 
 
-    private var wakeLock: PowerManager.WakeLock? = null
+    // Held only while a socket exists (see holdWakeLock). It used to be taken in onCreate and kept for
+    // the service's whole life, so a paused or disallowed client - no socket at all - still kept the
+    // CPU from suspending all day (#5243). Not reference counted: acquire/release pair with the
+    // socket, not with the number of initializeWebSockets calls.
+    @VisibleForTesting internal var wakeLock: PowerManager.WakeLock? = null
     private val binder: IBinder = LocalBinder(this)
 
-    @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
-        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAPS:NSClientService")
-        wakeLock?.acquire()
+        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAPS:NSClientService")
+            .apply { setReferenceCounted(false) }
         initializeWebSockets("onCreate")
+    }
+
+    @SuppressLint("WakelockTimeout")
+    private fun holdWakeLock() {
+        wakeLock?.acquire()
     }
 
     override fun onDestroy() {
@@ -109,6 +119,7 @@ class NSClientV3Service : MetroService() {
         wsConnected = false
         storageSocket = null
         alarmSocket = null
+        if (wakeLock?.isHeld == true) wakeLock?.release()
     }
 
     @Suppress("SameParameterValue")
@@ -152,6 +163,7 @@ class NSClientV3Service : MetroService() {
                 return
             }
             storageSocket = storage
+            holdWakeLock()
             storage.on(NsSocket.EVENT_CONNECT, onConnectStorage)
             storage.on(NsSocket.EVENT_DISCONNECT, onDisconnectStorage)
             storage.on("create", onDataCreateUpdate)

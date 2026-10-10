@@ -3,6 +3,7 @@ package app.aaps.plugins.sync.wear.wearintegration
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.InMemoryGlucoseValue
@@ -1224,11 +1225,13 @@ class DataHandlerMobile(
         handleAvailableRunningModes()
     }
 
-    private fun AutomationEvent.toWear(now: Long): EventData.UserAction.UserActionEntry =
-        EventData.UserAction.UserActionEntry(timeStamp = now, id = id, title = title)
+    // timeStamp stays in the wire format (a watch on an older build expects it) but nothing on the
+    // watch reads it. A fixed value keeps the list byte-identical between resends, so the watch's
+    // equality check can skip it (#5241).
+    private fun AutomationEvent.toWear(): EventData.UserAction.UserActionEntry =
+        EventData.UserAction.UserActionEntry(timeStamp = 0L, id = id, title = title)
 
     suspend fun sendUserActions() {
-        val now = System.currentTimeMillis()
         val filtered = mutableListOf<AutomationEvent>()
         // Automation executes on master only — clients show no user-action tiles (tapping one would
         // run nothing). Send an empty list so the watch clears any stale tiles.
@@ -1236,16 +1239,15 @@ class DataHandlerMobile(
             for (event in automation.events.value) {
                 if (event.userAction && event.isEnabled && event.canRun()) filtered.add(event)
             }
-        sendToWear(EventData.UserAction(ArrayList(filtered.map { it.toWear(now) })))
+        sendToWear(EventData.UserAction(ArrayList(filtered.map { it.toWear() })))
     }
 
-    private fun Scene.toWear(now: Long): EventData.SceneList.SceneEntry =
-        EventData.SceneList.SceneEntry(timeStamp = now, id = id, title = name)
+    private fun Scene.toWear(): EventData.SceneList.SceneEntry =
+        EventData.SceneList.SceneEntry(timeStamp = 0L, id = id, title = name)
 
     fun sendScenes() {
-        val now = System.currentTimeMillis()
         val enabled = scenes.getScenes().filter { it.isEnabled }
-        sendToWear(EventData.SceneList(ArrayList(enabled.map { it.toWear(now) })))
+        sendToWear(EventData.SceneList(ArrayList(enabled.map { it.toWear() })))
     }
 
     /**
@@ -1300,9 +1302,11 @@ class DataHandlerMobile(
             ActiveSceneInfo(name = state.scene.name, endTime = state.endsAt, chainTargetName = chainTargetOf(state)?.name)
         }
 
-    private suspend fun sendTreatments() {
+    @VisibleForTesting internal suspend fun sendTreatments() {
         val now = System.currentTimeMillis()
-        val startTimeWindow = now - (60000 * 60 * 5.5).toLong()
+        // On the step grid: getProfile caches by the second, and a window starting on a fresh
+        // millisecond each resend missed the cache at every one of the ~66 steps (#5241).
+        val startTimeWindow = (now - (60000 * 60 * 5.5).toLong()).let { it - it % TREATMENT_STEP_MS }
         val basals = arrayListOf<EventData.TreatmentData.Basal>()
         val temps = arrayListOf<EventData.TreatmentData.TempBasal>()
         val boluses = arrayListOf<EventData.TreatmentData.Treatment>()
@@ -1311,9 +1315,11 @@ class DataHandlerMobile(
         val profile = profileFunction.getProfile() ?: return
         var beginBasalSegmentTime = startTimeWindow
         var runningTime = startTimeWindow
+        // One query for the window instead of one per step.
+        val tempBasals = processedTbrEbData.getTempBasalsIncludingConvertedExtended(startTimeWindow, now)
         var beginBasalValue = profile.getBasal(beginBasalSegmentTime)
         var endBasalValue = beginBasalValue
-        var tb1 = processedTbrEbData.getTempBasalIncludingConvertedExtended(runningTime)
+        var tb1 = tempBasals.at(runningTime)
         var tb2: TB?
         var tbBefore = beginBasalValue
         var tbAmount = beginBasalValue
@@ -1339,7 +1345,7 @@ class DataHandlerMobile(
             }
 
             //temps
-            tb2 = processedTbrEbData.getTempBasalIncludingConvertedExtended(runningTime)
+            tb2 = tempBasals.at(runningTime)
             when {
                 tb1 == null && tb2 == null -> {
                     //no temp stays no temp
@@ -1370,7 +1376,7 @@ class DataHandlerMobile(
                     }
                 }
             }
-            runningTime += (5 * 60 * 1000L)
+            runningTime += TREATMENT_STEP_MS
         }
         if (beginBasalSegmentTime != runningTime) {
             //push the remaining segment
@@ -1809,4 +1815,8 @@ class DataHandlerMobile(
             importExportPrefs.exportCustomWatchface(cwfData, command.withDate)
     }
 
+    companion object {
+
+        private const val TREATMENT_STEP_MS = 5 * 60 * 1000L
+    }
 }

@@ -82,6 +82,7 @@ class StatusViewModel(
         persistenceLayer.databaseClearedFlow
             .onEach { refreshState() }.launchIn(viewModelScope)
         rxBus.toFlow(EventPumpStatusChanged::class)
+            .statusLightRefreshes()
             .onEach { refreshState() }.launchIn(viewModelScope)
         rxBus.toFlow(EventNsClientStatusUpdated::class)
             .onEach { refreshState() }.launchIn(viewModelScope)
