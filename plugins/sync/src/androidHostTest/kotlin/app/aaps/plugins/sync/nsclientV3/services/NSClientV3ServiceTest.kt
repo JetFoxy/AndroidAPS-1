@@ -2,6 +2,7 @@ package app.aaps.plugins.sync.nsclientV3.services
 
 import android.content.Intent
 import android.os.IBinder
+import android.os.PowerManager
 import app.aaps.core.interfaces.nsclient.StoreDataForDb
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.StringKey
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 class NSClientV3ServiceTest : TestBaseWithProfile() {
@@ -32,6 +35,8 @@ class NSClientV3ServiceTest : TestBaseWithProfile() {
     @Mock lateinit var nsClientV3Plugin: NSClientV3Plugin
 
     @Mock lateinit var nsSocketFactory: NsSocketFactory
+
+    private val wakeLock: PowerManager.WakeLock = mock()
 
     private lateinit var nsClientMvvmRepository: NSClientRepositoryImpl
     private lateinit var sut: NSClientV3Service
@@ -67,7 +72,17 @@ class NSClientV3ServiceTest : TestBaseWithProfile() {
             it.nsClientRepository = nsClientMvvmRepository
             it.nsSocketFactory = nsSocketFactory
             it.nsConnection = nsConnection
+            it.wakeLock = wakeLock
         }
+    }
+
+    private fun givenAllowedWebsockets() {
+        whenever(preferences.get(StringKey.NsClientUrl)).thenReturn("http://something")
+        whenever(preferences.get(BooleanKey.NsClient3UseWs)).thenReturn(true)
+        whenever(preferences.get(BooleanKey.NsClientNotificationsFromAnnouncements)).thenReturn(false)
+        whenever(preferences.get(BooleanKey.NsClientNotificationsFromAlarms)).thenReturn(false)
+        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(false)
+        whenever(nsClientV3Plugin.isAllowed).thenReturn(true)
     }
 
     @Test
@@ -351,5 +366,50 @@ class NSClientV3ServiceTest : TestBaseWithProfile() {
         assertThat(logs.any { it.action == "► WS" && it.logText?.contains("do connect storage TestReason") ?: false }).isTrue()
         assertThat(logs.any { it.action == "► WS" && it.logText?.contains("do connect alarm TestReason") ?: false }).isTrue()
         sut.shutdownWebsockets()
+    }
+
+    @Test
+    fun `opening the storage socket takes the wake lock`() {
+        givenAllowedWebsockets()
+
+        sut.initializeWebSockets("Test")
+
+        verify(wakeLock).acquire()
+        sut.shutdownWebsockets()
+    }
+
+    @Test
+    fun `a paused client opens no socket and takes no wake lock`() {
+        whenever(preferences.get(StringKey.NsClientUrl)).thenReturn("http://something")
+        whenever(preferences.get(BooleanKey.NsClient3UseWs)).thenReturn(true)
+        whenever(preferences.get(NsclientBooleanKey.NsPaused)).thenReturn(true)
+        whenever(nsClientV3Plugin.isAllowed).thenReturn(true)
+
+        sut.initializeWebSockets("Test")
+
+        verify(wakeLock, never()).acquire()
+    }
+
+    @Test
+    fun `a disallowed client takes no wake lock`() {
+        whenever(preferences.get(StringKey.NsClientUrl)).thenReturn("http://something")
+        whenever(preferences.get(BooleanKey.NsClient3UseWs)).thenReturn(true)
+        whenever(nsClientV3Plugin.isAllowed).thenReturn(false)
+        whenever(nsClientV3Plugin.blockingReason).thenReturn("No network connection")
+
+        sut.initializeWebSockets("Test")
+
+        verify(wakeLock, never()).acquire()
+    }
+
+    @Test
+    fun `closing the sockets releases the wake lock`() {
+        givenAllowedWebsockets()
+        sut.initializeWebSockets("Test")
+        whenever(wakeLock.isHeld).thenReturn(true)
+
+        sut.shutdownWebsockets()
+
+        verify(wakeLock).release()
     }
 }
