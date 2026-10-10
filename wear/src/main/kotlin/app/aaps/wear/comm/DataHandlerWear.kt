@@ -44,6 +44,7 @@ import app.aaps.wear.complications.IobDetailedComplication
 import app.aaps.wear.complications.IobIconComplication
 import app.aaps.wear.complications.LongStatusComplication
 import app.aaps.wear.complications.LongStatusFlippedComplication
+import app.aaps.wear.complications.RefreshCoalescer
 import app.aaps.wear.complications.RunningModeComplication
 import app.aaps.wear.complications.SgvComplication
 import app.aaps.wear.complications.SgvComplicationExt1
@@ -92,6 +93,10 @@ class DataHandlerWear(
     // Coroutine scope for DataStore operations
     private val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // SingleBg and Status of one sync both asked for all 23 complications to update, a few ms apart.
+    // One round after the burst is enough, and it does not depend on which DataStore write lands
+    // first: both run concurrently on dataStoreScope (#5242).
+    private val complicationRefresh = RefreshCoalescer(dataStoreScope) { triggerComplicationUpdates() }
 
     init {
         setupBus()
@@ -193,7 +198,7 @@ class DataHandlerWear(
 
                 // Trigger complications AFTER DataStore write completes
                 // This ensures complications showing IOB/COB/BR update immediately
-                triggerComplicationUpdates()
+                complicationRefresh.request("sync", COMPLICATION_QUIET_MS)
             }
             LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(DataLayerListenerServiceWear.INTENT_NEW_DATA))
         }
@@ -203,7 +208,7 @@ class DataHandlerWear(
                 complicationDataRepository.updateBgData(it)
 
                 // Trigger complications AFTER DataStore write completes
-                triggerComplicationUpdates()
+                complicationRefresh.request("sync", COMPLICATION_QUIET_MS)
                 TileService.getUpdater(context).requestUpdate(BgGraphTileService::class.java)
             }
 
@@ -475,5 +480,11 @@ class DataHandlerWear(
                 aapsLogger.error(LTag.WEAR, "Failed to trigger complication update: ${complicationClass.simpleName}", e)
             }
         }
+    }
+
+    companion object {
+
+        /** Short: a sync's messages arrive within milliseconds, and the glucose should not lag. */
+        private const val COMPLICATION_QUIET_MS = 500L
     }
 }
