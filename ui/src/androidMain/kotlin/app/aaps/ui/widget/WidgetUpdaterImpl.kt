@@ -32,10 +32,15 @@ class WidgetUpdaterImpl(
     private val aapsLogger: AAPSLogger,
     // Unqualified: @ApplicationScope is a javax qualifier and cannot appear in commonMain. The graph
     // binds the same instance under both names.
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val screenGate: WidgetScreenGate
 ) : WidgetUpdater {
 
     override fun update(from: String) {
+        if (!screenGate.admit(from) { update("ScreenOn") }) {
+            aapsLogger.debug(LTag.WIDGET, "updateWidget $from deferred, screen off")
+            return
+        }
         scope.launch {
             aapsLogger.debug(LTag.WIDGET, "updateWidget $from")
             runCatching { AapsGlanceWidget().updateAll(context) }
