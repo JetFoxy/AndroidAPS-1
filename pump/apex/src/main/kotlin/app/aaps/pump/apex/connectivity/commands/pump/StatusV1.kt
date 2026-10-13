@@ -111,13 +111,26 @@ class StatusV1(
     /** Reservoir level, last 3 numbers are decimals */
     val reservoir get() = getUnsignedInt(command.objectData, 54)
 
-    /** Current alarms list */
+    /**
+     * Current alarms list.
+     *
+     * The code table in [Alarm] comes from static RE of the official app and is only partly
+     * confirmed on hardware. Field logs (Oct 13 2026: reservoir 19.65 U, threshold 20 U, no
+     * button involved) show the pump reporting a plain low-reservoir condition as 0x103, which
+     * the table calls [Alarm.ButtonError]. Until the table is verified, 0x103 with the reservoir
+     * below the low-reservoir threshold is taken as [Alarm.LowReservoir] rather than a button fault.
+     */
     val alarms get() = buildList {
         for (i in 0..<9) {
             val raw = getUnsignedShort(command.objectData, 58 + 2 * i)
-            if (raw != 0) add(Alarm.entries.find { it.raw == raw } ?: Alarm.Unknown)
+            if (raw == 0) continue
+            val alarm = Alarm.entries.find { it.raw == raw } ?: Alarm.Unknown
+            add(if (alarm == Alarm.ButtonError && isReservoirBelowThreshold) Alarm.LowReservoir else alarm)
         }
     }
+
+    /** Reservoir has 3 decimal digits, threshold is in whole units. */
+    private val isReservoirBelowThreshold get() = reservoir < lowReservoirThreshold * 1000
 
     /** Current basal rate in 0.025U steps */
     val currentBasalRate get() = getUnsignedShort(command.objectData, 78)

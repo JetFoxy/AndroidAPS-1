@@ -2,6 +2,7 @@ package app.aaps.pump.apex
 
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
 import app.aaps.pump.apex.connectivity.commands.device.SetBluetoothPassword
+import app.aaps.pump.apex.connectivity.commands.pump.Alarm
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
 import app.aaps.pump.apex.connectivity.commands.pump.AlarmType
 import app.aaps.pump.apex.connectivity.commands.pump.BasalProfile
@@ -216,6 +217,47 @@ class CommandsTest : TestBase() {
         assert(!data.totalDailyDoseLimitEnabled)
         assert(data.screenTimeout == 300)
         assert(data.currentBasalRate == 36)
+    }
+
+    // Real StatusV1 frame from the field log of 2026-10-13 10:47:05: reservoir 19.650 U, low
+    // reservoir threshold 20 U, alarm slot 0x103. Table calls 0x103 ButtonError, but this is
+    // a plain low-reservoir condition - no button was involved.
+    private val lowReservoirFrame = "aa6001a300aa04010000000100011404000007002c01830200006400000050009001b50002000300040005000600070008001a0a0d0a2f000001c24c00000301000000000000000000000000000000000000140000000000010078001a00a76f"
+        .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun statusV1With(reservoir: Int? = null, alarm: Int? = null): StatusV1 {
+        val frame = lowReservoirFrame.copyOf()
+        // Offsets in the frame: objectData starts at 4; reservoir at objectData[54], alarm slot 0 at [58].
+        reservoir?.let { for (i in 0..3) frame[4 + 54 + i] = (it shr (8 * i)).toByte() }
+        alarm?.let { for (i in 0..1) frame[4 + 58 + i] = (it shr (8 * i)).toByte() }
+        return StatusV1(PumpCommand(frame), info411)
+    }
+
+    @Test
+    fun statusV1_realFrame_alarm0x103BelowThresholdIsLowReservoir() {
+        val command = deserialiseHead(PumpObject.StatusV1, lowReservoirFrame)
+        val data = StatusV1(command, info411)
+        assert(data.reservoir == 19650)
+        assert(data.lowReservoirThreshold == 20)
+        assert(data.alarms == listOf(Alarm.LowReservoir))
+    }
+
+    @Test
+    fun statusV1_alarm0x103AtOrAboveThresholdStaysButtonError() {
+        assert(statusV1With(reservoir = 20000).alarms == listOf(Alarm.ButtonError))
+        assert(statusV1With(reservoir = 150000).alarms == listOf(Alarm.ButtonError))
+    }
+
+    @Test
+    fun statusV1_alarm0x104IsStillLowReservoir() {
+        assert(statusV1With(alarm = 0x104).alarms == listOf(Alarm.LowReservoir))
+        assert(statusV1With(reservoir = 150000, alarm = 0x104).alarms == listOf(Alarm.LowReservoir))
+    }
+
+    @Test
+    fun statusV1_otherAlarmsAreNotRemappedBelowThreshold() {
+        assert(statusV1With(alarm = 0x101).alarms == listOf(Alarm.LowBattery))
+        assert(statusV1With(alarm = 0x10d).alarms == listOf(Alarm.NoDosage))
     }
 
     @Test
