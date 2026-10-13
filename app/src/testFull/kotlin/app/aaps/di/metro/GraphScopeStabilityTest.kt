@@ -96,7 +96,6 @@ class GraphScopeStabilityTest {
             "activePlugin",
             "activeSceneManager",
             "activeSceneSync",
-            "activityMonitor",
             "activityMonitoringRegistrar",
             "alarmSoundPlayer",
             "appRepository",

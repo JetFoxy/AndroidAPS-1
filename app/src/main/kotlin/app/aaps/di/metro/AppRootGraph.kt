@@ -347,9 +347,6 @@ interface AppRootGraph : MetroViewModelMultibindings {
     val nsClientRepository: NSClientRepository
     val builtInSearchables: BuiltInSearchables
 
-    /** Read by `MainApp`. */
-    val activityMonitor: ActivityMonitor
-
     /** Read by `MainApp` (at startup) and `ComposeMainActivity` (on every resume). */
     val activityMonitoringRegistrar: ActivityMonitoringRegistrar
 

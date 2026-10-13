@@ -279,7 +279,6 @@ class MetroGraphs(
     val persistenceLayer: PersistenceLayer get() = root.persistenceLayer
     val appRepository: AppRepository get() = root.appRepository
     val constraintsChecker: ConstraintsChecker get() = root.constraintsChecker
-    val activityMonitor: ActivityMonitor get() = root.activityMonitor
     val activityMonitoringRegistrar: ActivityMonitoringRegistrar get() = root.activityMonitoringRegistrar
     val notificationManager: NotificationManager get() = root.notificationManager
     val profileSwitchScheduler: ProfileSwitchScheduler get() = root.profileSwitchScheduler
