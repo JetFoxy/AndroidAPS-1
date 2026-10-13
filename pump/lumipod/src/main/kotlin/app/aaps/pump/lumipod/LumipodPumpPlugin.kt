@@ -216,10 +216,13 @@ class LumipodPumpPlugin @Inject constructor(
                 // LumipodStatusCodec.decodeReservoir needs BOTH raw bytes -- the reservoir's 9th bit
                 // lives in equilState.battery, not currentInsulin -- so both must be read together,
                 // from the same advertisement, before either is used.
+                // battery is null until the first status arrives; without the raw byte the 9th
+                // reservoir bit cannot be decoded, so leave both levels as they were.
                 equilManager.equilState?.let { state ->
-                    reservoirFilter.evaluate(LumipodStatusCodec.decodeReservoir(state.battery, state.currentInsulin), connectionHeldForFill.get())
+                    val rawBattery = state.battery ?: return@let
+                    reservoirFilter.evaluate(LumipodStatusCodec.decodeReservoir(rawBattery, state.currentInsulin), connectionHeldForFill.get())
                     _reservoirLevel.value = PumpInsulin(reservoirFilter.currentValue?.toDouble() ?: 0.0)
-                    _batteryLevel.value = LumipodStatusCodec.decodeBattery(state.battery)
+                    _batteryLevel.value = LumipodStatusCodec.decodeBattery(rawBattery)
                 }
                 playAlarm()
             }
@@ -875,14 +878,14 @@ class LumipodPumpPlugin @Inject constructor(
             if (!alarmBattery10) {
                 notificationManager.post(
                     NotificationId.EQUIL_LOW_BATTERY,
-                    rh.gs(app.aaps.pump.equil.R.string.equil_low_battery) + battery + "%",
+                    rh.gs(app.aaps.pump.equil.R.string.equil_low_battery_level, battery),
                     sound = AlarmSound.ALARM
                 )
                 preferences.put(EquilBooleanKey.AlarmBattery10, true)
             } else if (battery < 5) {
                 notificationManager.post(
                     NotificationId.EQUIL_LOW_BATTERY,
-                    rh.gs(app.aaps.pump.equil.R.string.equil_low_battery) + battery + "%",
+                    rh.gs(app.aaps.pump.equil.R.string.equil_low_battery_level, battery),
                     NotificationLevel.IMPORTANT,
                     sound = AlarmSound.ALARM
                 )
@@ -934,7 +937,7 @@ class LumipodPumpPlugin @Inject constructor(
                         notificationManager.dismiss(NotificationId.EQUIL_ALARM_INSULIN)
                         notificationManager.post(
                             NotificationId.EQUIL_ALARM_INSULIN,
-                            rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin) + insulin + "U",
+                            rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin_level, rh.gs(app.aaps.core.interfaces.InterfacesStrings.format_insulin_units, insulin.toDouble())),
                             sound = AlarmSound.ALARM
                         )
                         preferences.put(EquilBooleanKey.AlarmInsulin10, true)
@@ -945,7 +948,7 @@ class LumipodPumpPlugin @Inject constructor(
                     notificationManager.dismiss(NotificationId.EQUIL_ALARM_INSULIN)
                     notificationManager.post(
                         NotificationId.EQUIL_ALARM_INSULIN,
-                        rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin) + insulin + "U",
+                        rh.gs(app.aaps.pump.equil.R.string.equil_low_insulin_level, rh.gs(app.aaps.core.interfaces.InterfacesStrings.format_insulin_units, insulin.toDouble())),
                         NotificationLevel.URGENT,
                         sound = AlarmSound.ALARM
                     )
