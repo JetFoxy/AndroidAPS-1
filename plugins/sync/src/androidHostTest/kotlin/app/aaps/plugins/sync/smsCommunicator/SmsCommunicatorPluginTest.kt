@@ -54,6 +54,7 @@ import org.mockito.ArgumentMatchers.anyDouble
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
+import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
@@ -147,6 +148,8 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         smsCommunicatorPlugin.setPluginEnabledBlocking(PluginType.SYNC, true)
         // Pump commands go through the executor now; the plugin itself only reads the pump status.
         runBlocking { whenever(commandQueue.readStatus(anyString())).thenReturn(pumpEnactResultProvider().success(true)) }
+        // LOOP SUSPEND cancels the temp basal first (LoopSuspendAction); the cancel succeeds unless a test says otherwise.
+        runBlocking { whenever(commandQueue.cancelTempBasal(anyBoolean(), anyBoolean())).thenReturn(pumpEnactResultProvider().success(true)) }
 
         runBlocking { whenever(iobCobCalculator.calculateIobFromBolus()).thenReturn(IobTotal(0)) }
         runBlocking { whenever(iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended()).thenReturn(IobTotal(0)) }
@@ -333,10 +336,11 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         passCode = smsCommunicatorPlugin.messageToConfirm?.confirmCode!!
         smsCommunicatorPlugin.processSms(Sms("1234", passCode))
         assertThat(smsCommunicatorPlugin.messages[2].text).isEqualTo(passCode)
-        // No "temp basal canceled": the running mode reconciler cancels it, and the action does not see that.
-        assertThat(smsCommunicatorPlugin.messages[3].text).isEqualTo("Loop suspended")
+        // The fork's LoopSuspendAction cancels the temp basal itself and says so in the reply.
+        assertThat(smsCommunicatorPlugin.messages[3].text).isEqualTo("Loop suspended Temp basal canceled")
         // The requested 100 minutes must arrive as 100 minutes.
-        assertThat(lastAction()).isEqualTo(BatchAction.RunningMode(RM.Mode.SUSPENDED_BY_USER, 100))
+        verifyBlocking(commandQueue) { cancelTempBasal(eq(true), anyBoolean()) }
+        verifyBlocking(loop) { handleRunningModeChange(eq(RM.Mode.SUSPENDED_BY_USER), any(), any(), any(), eq(100), any()) }
 
         //LOOP SUSPEND 200 : limit to 180 min + wrong answer
         smsCommunicatorPlugin.messages = ArrayList()
@@ -613,8 +617,23 @@ class SmsCommunicatorPluginTest : TestBaseWithProfile() {
         val passCode: String = smsCommunicatorPlugin.messageToConfirm?.confirmCode!!
         smsCommunicatorPlugin.processSms(Sms("1234", passCode))
 
-        assertThat(smsCommunicatorPlugin.messages[3].text).isEqualTo("Loop suspended")
-        assertThat(lastAction()).isEqualTo(BatchAction.RunningMode(RM.Mode.SUSPENDED_BY_USER, 180))
+        assertThat(smsCommunicatorPlugin.messages[3].text).isEqualTo("Loop suspended Temp basal canceled")
+        verifyBlocking(loop) { handleRunningModeChange(eq(RM.Mode.SUSPENDED_BY_USER), any(), any(), any(), eq(180), any()) }
+    }
+
+    /** Unlike other mode changes, an SMS suspend is only reported done if the temp basal really was canceled. */
+    @Test fun processLoopSuspendDoesNotSuspendWhenTheTempBasalCancelFails() = runTest {
+        whenever(preferences.get(BooleanKey.SmsAllowRemoteCommands)).thenReturn(true)
+        whenever(loop.allowedNextModes()).thenReturn(listOf(RM.Mode.SUSPENDED_BY_USER))
+        whenever(commandQueue.cancelTempBasal(anyBoolean(), anyBoolean())).thenReturn(pumpEnactResultProvider().success(false))
+
+        smsCommunicatorPlugin.messages = ArrayList()
+        smsCommunicatorPlugin.processSms(Sms("1234", "LOOP SUSPEND 60"))
+        val passCode: String = smsCommunicatorPlugin.messageToConfirm?.confirmCode!!
+        smsCommunicatorPlugin.processSms(Sms("1234", passCode))
+
+        verifyBlocking(loop, never()) { handleRunningModeChange(any(), any(), any(), any(), any(), any()) }
+        assertThat(smsCommunicatorPlugin.messages.last().text).doesNotContain("Loop suspended")
     }
 
     @Test fun processProfileTest() = runTest {
