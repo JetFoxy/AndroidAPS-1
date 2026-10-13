@@ -3,7 +3,6 @@ package app.aaps.plugins.sync.wear.wearintegration
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
-import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.InMemoryGlucoseValue
@@ -52,6 +51,7 @@ import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
+import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpStatusProvider
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
@@ -91,7 +91,6 @@ import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.apsAdjustedTargetMgdl
 import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.round
@@ -126,6 +125,13 @@ import kotlin.math.min
 // Quiet-period that closes a Wear-event batch. Long enough to absorb a Data Layer reconnect-flush,
 // short enough that live data stays effectively real-time.
 private const val HEALTH_EVENT_QUIET_PERIOD_MS = 500L
+
+/**
+ * How much BG history the watch gets in `GraphData`. The largest window any watch surface draws: the
+ * BG graph complication, tile and activity offer 1, 3 or 6 h, the code-based faces 1 to 5 h. Raise it
+ * together with those settings, never on its own.
+ */
+private const val WEAR_GRAPH_HOURS = 6L
 
 @SingleIn(AppScope::class)
 @Inject
@@ -202,6 +208,19 @@ class DataHandlerMobile(
     }
 
     /**
+     * [onEvent] for a command that changes therapy. The handler only runs while the phone's
+     * "Wear control" switch is on; otherwise the watch gets an error reply (see [rejectIfWearControlOff]).
+     * Register every bolus, carbs, target, profile, running mode, scene and user-action command through
+     * this, so a new one cannot forget the gate.
+     */
+    private inline fun <reified T : EventData> onControlEvent(crossinline handler: suspend (T) -> Unit) {
+        onEvent<T> { event ->
+            if (rejectIfWearControlOff()) return@onEvent
+            handler(event)
+        }
+    }
+
+    /**
      * Fire-immediately sibling of [onEvent] for non-suspend handlers (no concatMap serialization).
      * Emits the same uniform "<Type> received from <node>" debug line; extra diagnostics go through
      * [detail]. Errors are routed to [FabricPrivacy.logException], matching the prior subscriptions.
@@ -224,8 +243,8 @@ class DataHandlerMobile(
             if (rejectIfNotReady()) return@onEventSync
             activePlugin.activePump.stopBolusDelivering()
         }
-        onEvent<EventData.OpenLoopRequestConfirmed> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.OpenLoopRequestConfirmed> {
+            if (rejectIfNotReady()) return@onControlEvent
             // A refused accept (loop paused, suggestion too old) must say so, or the watch shows it as done.
             loop.acceptChangeRequest()?.let { sendError(it) }
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(Constants.NOTIFICATION_ID)
@@ -262,25 +281,25 @@ class DataHandlerMobile(
             )
         }
         onEvent<EventData.RunningModeRequest> { handleAvailableRunningModes() }
-        onEvent<EventData.RunningModeSelected> { handleRunningModeSelected(it) }
-        onEvent<EventData.RunningModeConfirmed> { handleRunningModeConfirmed(it) }
+        onControlEvent<EventData.RunningModeSelected> { handleRunningModeSelected(it) }
+        onControlEvent<EventData.RunningModeConfirmed> { handleRunningModeConfirmed(it) }
         onEvent<EventData.ActionTddStatus> { handleTddStatus() }
         onEvent<EventData.ActionProfileSwitchSendInitialData> { handleProfileSwitchSendInitialData() }
-        onEvent<EventData.ActionProfileSwitchPreCheck> { handleProfileSwitchPreCheck(it) }
-        onEvent<EventData.ActionProfileSwitchConfirmed> {
+        onControlEvent<EventData.ActionProfileSwitchPreCheck> { handleProfileSwitchPreCheck(it) }
+        onControlEvent<EventData.ActionProfileSwitchConfirmed> {
             // Commit the parked profile switch through the role-transparent relay (MASTER → local applyProfileSwitch;
             // CLIENT → signed BolusCommit so the MASTER applies it, not the follower locally).
             contacting() // CLIENT: show the spinner during the commit round-trip too (no-op on master).
             onCommitResult(batchExecutor.commit(it.bolusId, Sources.Wear, rh.gs(CoreUiStrings.careportal_profileswitch)))
         }
-        onEvent<EventData.ActionTempTargetPreCheck> { handleTempTargetPreCheck(it) }
-        onEvent<EventData.ActionTempTargetConfirmed> {
+        onControlEvent<EventData.ActionTempTargetPreCheck> { handleTempTargetPreCheck(it) }
+        onControlEvent<EventData.ActionTempTargetConfirmed> {
             // Commit the parked TT through the relay (MASTER → local applyTempTarget set/cancel; CLIENT → master applies).
             contacting() // CLIENT: show the spinner during the commit round-trip too (no-op on master).
             onCommitResult(batchExecutor.commit(it.bolusId, Sources.Wear, rh.gs(CoreUiStrings.temporary_target)))
         }
-        onEvent<EventData.ActionBolusPreCheck> { handleBolusPreCheck(it) }
-        onEvent<EventData.ActionBolusConfirmed> {
+        onControlEvent<EventData.ActionBolusPreCheck> { handleBolusPreCheck(it) }
+        onControlEvent<EventData.ActionBolusConfirmed> {
             // Commit the parked dose by id through the role-transparent relay (MASTER → local deliver; CLIENT →
             // signed BolusCommit). Consume-once = no double bolus; a failure surfaces to the watch.
             contacting() // CLIENT: show the spinner during the commit round-trip too (no-op on master).
@@ -293,8 +312,8 @@ class DataHandlerMobile(
                 sendQuickWizardListToWear()
             }
         }
-        onEvent<EventData.ActionECarbsPreCheck> { handleECarbsPreCheck(it) }
-        onEvent<EventData.ActionECarbsConfirmed> {
+        onControlEvent<EventData.ActionECarbsPreCheck> { handleECarbsPreCheck(it) }
+        onControlEvent<EventData.ActionECarbsConfirmed> {
             // Commit the parked eCarbs through the relay (MASTER → local deliverECarbs; CLIENT → master records them).
             contacting() // CLIENT: show the spinner during the commit round-trip too (no-op on master).
             onCommitResult(batchExecutor.commit(it.bolusId, Sources.Wear, rh.gs(CoreUiStrings.overview_treatment_label)))
@@ -302,19 +321,19 @@ class DataHandlerMobile(
         // Same pre-init gate as every other handler here. These reach the wizard/batch path, and before
         // ConfigBuilder.initialize() has run verifySelectionInCategories() the active APS is still null, so a
         // dose recompute would hit ProfileSealed's "APS not defined" guard.
-        onEvent<EventData.ActionFillPresetPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionFillPresetPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleFillPresetPreCheck(it)
         }
-        onEvent<EventData.ActionFillPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionFillPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleFillPreCheck(it)
         }
-        onEvent<EventData.ActionFillConfirmed> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionFillConfirmed> {
+            if (rejectIfNotReady()) return@onControlEvent
             // Defense-in-depth: Fill is off-relay and delivered locally only — a client must never reach here.
-            if (rejectIfAapsClient()) return@onEvent
-            if (constraintChecker.applyBolusConstraints(ConstraintObject(it.insulin, aapsLogger)).value() - it.insulin != 0.0) {
+            if (rejectIfAapsClient()) return@onControlEvent
+            if (constraintChecker.applyPrimingConstraints(PumpInsulin(it.insulin)).cU - it.insulin != 0.0) {
                 rxBus.send(EventShowSnackbar("aborting: previously applied constraint changed", EventShowSnackbar.Type.Warning))
                 sendError("aborting: previously applied constraint changed")
             } else
@@ -326,15 +345,15 @@ class DataHandlerMobile(
         // These two are the ones that actually recompute a dose. The executor they delegate to already
         // refuses before init, so this is defence in depth - but it keeps the refusal in one place with the
         // rest, so a later direct call here cannot bring back the "APS not defined" crash.
-        onEvent<EventData.ActionQuickWizardPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionQuickWizardPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleQuickWizardPreCheck(it)
         }
-        onEvent<EventData.ActionWizardPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionWizardPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleWizardPreCheck(it)
         }
-        onEvent<EventData.ActionWizardConfirmed> {
+        onControlEvent<EventData.ActionWizardConfirmed> {
             // Commit the parked wizard/quick-wizard dose by id through the role-transparent relay (MASTER → local
             // deliver; CLIENT → signed BolusCommit; wear has no advisor fork → asAdvisor=false). Refresh the watch's
             // quick-wizard list (lastUsed) only when something was actually delivered; a failure surfaces to the watch.
@@ -345,32 +364,32 @@ class DataHandlerMobile(
                 sendQuickWizardListToWear()
             }
         }
-        onEvent<EventData.ActionUserActionPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionUserActionPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleUserActionPreCheck(it)
         }
-        onEvent<EventData.ActionUserActionConfirmed> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionUserActionConfirmed> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleUserActionConfirmed(it)
         }
-        onEvent<EventData.ActionScenePreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionScenePreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleScenePreCheck(it)
         }
-        onEvent<EventData.ActionSceneConfirmed> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionSceneConfirmed> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleSceneConfirmed(it)
         }
-        onEvent<EventData.ActionSceneStop> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionSceneStop> {
+            if (rejectIfNotReady()) return@onControlEvent
             scenes.stopActiveScene()
         }
-        onEvent<EventData.ActionSceneStopPreCheck> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionSceneStopPreCheck> {
+            if (rejectIfNotReady()) return@onControlEvent
             handleSceneStopPreCheck(it)
         }
-        onEvent<EventData.ActionSceneStopConfirmed> {
-            if (rejectIfNotReady()) return@onEvent
+        onControlEvent<EventData.ActionSceneStopConfirmed> {
+            if (rejectIfNotReady()) return@onControlEvent
             // The master re-derives the follow-up itself and falls back to a plain stop if it is gone
             onCommitResult(sceneActions.stop(triggerChain = it.triggerChain))
         }
@@ -438,8 +457,7 @@ class DataHandlerMobile(
         // Map loop mode
         val runningModeRecord = loop.runningModeRecord()
         val loopMode = runningModeRecord.mode.toLoopMode()
-        // End time of a temporary mode (suspend/disconnect/superbolus) so the watch can show remaining duration
-        val modeEndTime = if (runningModeRecord.isTemporary()) runningModeRecord.timestamp + runningModeRecord.duration else null
+        val modeEndTime = runningModeRecord.endTimeForWatch()
 
         // Build temp target info
         val tempTargetInfo = tempTarget?.let {
@@ -607,6 +625,18 @@ class DataHandlerMobile(
     }
 
     /**
+     * A patch pump fills and primes in its own activation wizard. Say so before the watch asks to confirm
+     * a prime; `deliverFillBolus` refuses it anyway.
+     */
+    private fun rejectIfPrimeNotAvailable(): Boolean {
+        if (!activePlugin.activePump.pumpDescription.isRefillingCapable) {
+            sendError(rh.gs(CoreUiStrings.prime_not_available))
+            return true
+        }
+        return false
+    }
+
+    /**
      * The phone cannot act on this yet, and the watch is told so instead of being left waiting.
      *
      * [app.aaps.core.interfaces.configuration.Config.appInitialized] is false in two situations, and the
@@ -630,6 +660,26 @@ class DataHandlerMobile(
         if (!config.appInitialized) {
             aapsLogger.debug(LTag.WEAR, "Refusing a watch action: app not initialized or reconfiguring")
             sendError(rh.gs(SyncStrings.wear_phone_not_ready))
+            return true
+        }
+        return false
+    }
+
+    /**
+     * The phone's "Wear control" switch is the user's word that the watch may change therapy. The watch
+     * hides its control screens when the switch is off, but the watch is the device the switch is meant
+     * to restrain (a child's watch, a borrowed one, a stale build), so the phone must not rely on the
+     * watch UI to enforce it. Every command that changes therapy is refused here with an error reply,
+     * so the watch does not show a spinner that never resolves.
+     *
+     * Read-only requests (status, TDD, resend, health data, watchfaces) are not gated: the watch still
+     * displays data with control off. `CancelBolus` is not gated either - stopping a running bolus is a
+     * safety action, not control.
+     */
+    internal fun rejectIfWearControlOff(): Boolean {
+        if (!preferences.get(BooleanKey.WearControl)) {
+            aapsLogger.debug(LTag.WEAR, "Refusing a watch action: Wear control is off")
+            sendError(rh.gs(SyncStrings.wear_control_disabled))
             return true
         }
         return false
@@ -935,6 +985,7 @@ class DataHandlerMobile(
 
     private suspend fun handleFillPresetPreCheck(command: EventData.ActionFillPresetPreCheck) {
         if (rejectIfAapsClient()) return
+        if (rejectIfPrimeNotAvailable()) return
         runningModeGuard.rejectionMessage(PumpCommandGate.CommandKind.BOLUS)?.let {
             sendError(it)
             return
@@ -945,7 +996,8 @@ class DataHandlerMobile(
             3    -> preferences.get(DoubleKey.ActionsFillButton3)
             else -> return
         }
-        val insulinAfterConstraints = constraintChecker.applyBolusConstraints(ConstraintObject(amount, aapsLogger)).value()
+        // A prime is in pump units.
+        val insulinAfterConstraints = constraintChecker.applyPrimingConstraints(PumpInsulin(amount)).cU
         var message = rh.gs(CoreUiStrings.prime_fill) + ": " + insulinAfterConstraints + rh.gs(SyncStrings.units_short)
         if (insulinAfterConstraints - amount != 0.0) message += "\n" + rh.gs(CoreUiStrings.constraint_applied)
         sendToWear(
@@ -958,11 +1010,13 @@ class DataHandlerMobile(
 
     private suspend fun handleFillPreCheck(command: EventData.ActionFillPreCheck) {
         if (rejectIfAapsClient()) return
+        if (rejectIfPrimeNotAvailable()) return
         runningModeGuard.rejectionMessage(PumpCommandGate.CommandKind.BOLUS)?.let {
             sendError(it)
             return
         }
-        val insulinAfterConstraints = constraintChecker.applyBolusConstraints(ConstraintObject(command.insulin, aapsLogger)).value()
+        // A prime is in pump units.
+        val insulinAfterConstraints = constraintChecker.applyPrimingConstraints(PumpInsulin(command.insulin)).cU
         var message = rh.gs(CoreUiStrings.prime_fill) + ": " + insulinAfterConstraints + rh.gs(SyncStrings.units_short)
         if (insulinAfterConstraints - command.insulin != 0.0) message += "\n" + rh.gs(CoreUiStrings.constraint_applied)
         sendToWear(
@@ -1208,15 +1262,7 @@ class DataHandlerMobile(
         // so a resend must not disagree with the flow about whether the STOP button belongs there.
         sendActiveSceneState(scenes.hasSceneToStop())
         // GraphData
-        iobCobCalculator.ads.getBucketedDataTableCopy()?.let { bucketedData ->
-            // Hoist out of the per-bucket map: getGlucoseStatusData copies the bucketed table and runs a polynomial fit on every call.
-            val glucoseStatus = glucoseStatusProvider.getGlucoseStatusData(true)
-            val units = profileFunction.getUnits()
-            val lowLine = profileUtil.convertToMgdl(preferences.get(UnitDoubleKey.OverviewLowMark), units)
-            val highLine = profileUtil.convertToMgdl(preferences.get(UnitDoubleKey.OverviewHighMark), units)
-            val slopeArrow = (trendCalculator.getTrendArrow(iobCobCalculator.ads) ?: TrendArrow.NONE).symbol
-            sendToWear(EventData.GraphData(ArrayList(bucketedData.map { buildSingleBg(it, glucoseStatus, units, lowLine, highLine, slopeArrow) })))
-        }
+        buildGraphData()?.let { sendToWear(it) }
         // Treatments
         sendTreatments()
         // Status
@@ -1225,9 +1271,30 @@ class DataHandlerMobile(
         handleAvailableRunningModes()
     }
 
-    // timeStamp stays in the wire format (a watch on an older build expects it) but nothing on the
-    // watch reads it. A fixed value keeps the list byte-identical between resends, so the watch's
-    // equality check can skip it (#5241).
+    /**
+     * The BG history for the watch graph, or null before the bucketed table exists.
+     *
+     * The table holds 24 h plus the longest DIA, about 400 buckets; the watch draws at most
+     * [WEAR_GRAPH_HOURS] of it. Sending all of it cost the watch a ~100 KB message, its parse, four
+     * DataStore writes and a log line - every BG, all day.
+     */
+    // internal, not private, so the test can drive it without the rest of resendData.
+    internal suspend fun buildGraphData(): EventData.GraphData? =
+        iobCobCalculator.ads.getBucketedDataTableCopy()?.let { bucketedData ->
+            // Hoist out of the per-bucket map: getGlucoseStatusData copies the bucketed table and runs a polynomial fit on every call.
+            val glucoseStatus = glucoseStatusProvider.getGlucoseStatusData(true)
+            val units = profileFunction.getUnits()
+            val lowLine = profileUtil.convertToMgdl(preferences.get(UnitDoubleKey.OverviewLowMark), units)
+            val highLine = profileUtil.convertToMgdl(preferences.get(UnitDoubleKey.OverviewHighMark), units)
+            val slopeArrow = (trendCalculator.getTrendArrow(iobCobCalculator.ads) ?: TrendArrow.NONE).symbol
+            val graphStart = dateUtil.now() - T.hours(WEAR_GRAPH_HOURS).msecs()
+            val recent = bucketedData.filter { it.timestamp >= graphStart }
+            EventData.GraphData(ArrayList(recent.map { buildSingleBg(it, glucoseStatus, units, lowLine, highLine, slopeArrow) }))
+        }
+
+    // The entries used to carry the send time. Nothing on the watch reads it, but the watch only
+    // writes a list and refreshes its tile when the serialized list differs from the stored one - and
+    // with a fresh time in every entry it always differed. The field stays, for older watches, at 0.
     private fun AutomationEvent.toWear(): EventData.UserAction.UserActionEntry =
         EventData.UserAction.UserActionEntry(timeStamp = 0L, id = id, title = title)
 
@@ -1302,21 +1369,20 @@ class DataHandlerMobile(
             ActiveSceneInfo(name = state.scene.name, endTime = state.endsAt, chainTargetName = chainTargetOf(state)?.name)
         }
 
-    @VisibleForTesting internal suspend fun sendTreatments() {
+    private suspend fun sendTreatments() {
         val now = System.currentTimeMillis()
-        // On the step grid: getProfile caches by the second, and a window starting on a fresh
-        // millisecond each resend missed the cache at every one of the ~66 steps (#5241).
-        val startTimeWindow = (now - (60000 * 60 * 5.5).toLong()).let { it - it % TREATMENT_STEP_MS }
+        val startTimeWindow = now - (60000 * 60 * 5.5).toLong()
         val basals = arrayListOf<EventData.TreatmentData.Basal>()
         val temps = arrayListOf<EventData.TreatmentData.TempBasal>()
         val boluses = arrayListOf<EventData.TreatmentData.Treatment>()
         val predictions = arrayListOf<EventData.SingleBg>()
         if (!config.appInitialized) return
         val profile = profileFunction.getProfile() ?: return
+        // One read for the whole window; the 5 min walk below asked the database at every step (66 of
+        // them), on every resend, every BG.
+        val tempBasals = processedTbrEbData.getTempBasalsIncludingConvertedExtended(startTimeWindow, now)
         var beginBasalSegmentTime = startTimeWindow
         var runningTime = startTimeWindow
-        // One query for the window instead of one per step.
-        val tempBasals = processedTbrEbData.getTempBasalsIncludingConvertedExtended(startTimeWindow, now)
         var beginBasalValue = profile.getBasal(beginBasalSegmentTime)
         var endBasalValue = beginBasalValue
         var tb1 = tempBasals.at(runningTime)
@@ -1376,14 +1442,14 @@ class DataHandlerMobile(
                     }
                 }
             }
-            runningTime += TREATMENT_STEP_MS
+            runningTime += (5 * 60 * 1000L)
         }
         if (beginBasalSegmentTime != runningTime) {
             //push the remaining segment
             basals.add(EventData.TreatmentData.Basal(beginBasalSegmentTime, runningTime, beginBasalValue))
         }
         if (tb1 != null) {
-            tb2 = processedTbrEbData.getTempBasalIncludingConvertedExtended(now) //use "now" to express current situation
+            tb2 = tempBasals.at(now) //use "now" to express current situation
             if (tb2 == null) {
                 //express the canceled temp by painting it down one minute early
                 temps.add(EventData.TreatmentData.TempBasal(tbStart, tbBefore, now - 60 * 1000, endBasalValue, tbAmount))
@@ -1399,7 +1465,7 @@ class DataHandlerMobile(
                 }
             }
         } else {
-            tb2 = processedTbrEbData.getTempBasalIncludingConvertedExtended(now) //use "now" to express current situation
+            tb2 = tempBasals.at(now) //use "now" to express current situation
             if (tb2 != null) {
                 //onset at the end
                 val profileTB = profileFunction.getProfile(runningTime)
@@ -1557,7 +1623,7 @@ class DataHandlerMobile(
                 reservoir = reservoir,
                 reservoirLevel = reservoirLevel,
                 loopMode = runningModeRecord.mode.toLoopMode(),
-                modeEndTime = if (runningModeRecord.isTemporary()) runningModeRecord.timestamp + runningModeRecord.duration else null,
+                modeEndTime = runningModeRecord.endTimeForWatch(),
                 modeFromScene = runningModeRecord.id == activeSceneSync.getActiveState()?.scopedRecords?.rmId
             )
         )
@@ -1815,8 +1881,14 @@ class DataHandlerMobile(
             importExportPrefs.exportCustomWatchface(cwfData, command.withDate)
     }
 
-    companion object {
-
-        private const val TREATMENT_STEP_MS = 5 * 60 * 1000L
-    }
 }
+
+/**
+ * End time of a temporary mode (suspend / disconnect / superbolus) so the watch can show the
+ * remaining time, or null when there is none to show. A pump suspend has no end the user chose:
+ * `LoopPlugin.runningModePreCheck` stores Int.MAX_VALUE minutes, which the watch showed as
+ * "35791394 h". The Overview chip treats a duration of 30 days or more as open-ended and shows
+ * no time; the same rule here keeps phone and watch in agreement.
+ */
+internal fun RM.endTimeForWatch(): Long? =
+    if (isTemporary() && duration < T.days(30).msecs()) timestamp + duration else null

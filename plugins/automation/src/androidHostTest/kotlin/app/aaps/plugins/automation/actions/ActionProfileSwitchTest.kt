@@ -149,6 +149,20 @@ class ActionProfileSwitchTest : ActionsTestBase() {
         )
     }
 
+    /** A refused switch says why in the automation log, not "OK" next to a failure. */
+    @Test fun aRefusedSwitchSaysWhy() = runTest {
+        whenever(profileFunction.getProfile()).thenReturn(effectiveProfile)
+        whenever(profileFunction.getProfileName()).thenReturn("Active")
+        // createProfileSwitch is not stubbed, so it refuses (null).
+        whenever(profileFunction.profileSwitchRefusal(any(), eq(TESTPROFILENAME), eq(0), eq(100), eq(0), any())).thenReturn("The pump cannot take it")
+        sut.inputProfileName = InputProfileName(TESTPROFILENAME)
+
+        sut.doAction().let {
+            assertThat(it.success).isFalse()
+            assertThat(it.comment).isEqualTo("The pump cannot take it")
+        }
+    }
+
     @Test fun hasDialogTest() = runTest {
         assertThat(sut.hasDialog()).isTrue()
     }

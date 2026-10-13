@@ -14,7 +14,6 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.wear.complications.CwfAmbientBgComplication
 import app.aaps.wear.complications.CwfAmbientStatusComplication
 import app.aaps.wear.complications.CwfImageComplication
-import app.aaps.wear.complications.RefreshCoalescer
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.COALESCE_MS
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.DEMAND_TIMEOUT_MS
 import app.aaps.wear.complications.cwf.CwfComplicationUpdater.Companion.FACE_DEDUPE_MS
@@ -34,6 +33,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Asks the system to refresh the Custom watch face image complications when the picture has actually
@@ -128,6 +128,17 @@ class CwfComplicationUpdater(
          * is still the same picture.
          */
         private const val DATA_COALESCE_MS = 5_000L
+
+        /**
+         * How often the debounce above is checked.
+         *
+         * [COALESCE_MS] is a **trailing** debounce - the refresh waits for that much quiet - not a
+         * tumbling window. A fixed window only rate-limits: three arrivals a second apart were
+         * measured producing three full refreshes, each redrawing both halves, because each landed
+         * in a window of its own. Polling has to be well below the debounce so waiting for quiet
+         * does not add a visible delay of its own.
+         */
+        private const val COALESCE_POLL_MS = 200L
 
         /**
          * How recently the face must have been asked for before a clock tick skips itself.
@@ -315,8 +326,14 @@ class CwfComplicationUpdater(
         requestFace()
     }
 
-    /** Turns a burst of triggers into one refresh, after the quiet gap the trigger asked for. */
-    private val refreshes = RefreshCoalescer(scope) { reason -> refreshAll(reason) }
+    /** A refresh waiting to be issued: why it was asked for, and how much quiet it wants first. */
+    private data class Pending(val reason: String, val quietMs: Long)
+
+    /** Set by any trigger; the coalescing loop turns a burst of them into one refresh. */
+    private val pending = AtomicReference<Pending?>(null)
+
+    /** When the most recent trigger arrived, so the loop can wait for a quiet gap after it. */
+    private val lastTrigger = AtomicLong(0)
 
     /**
      * Refreshes as soon as the watch enters or leaves ambient.
@@ -342,11 +359,11 @@ class CwfComplicationUpdater(
                 // read afresh by every frame anyway, so nothing here is needed later either.
                 if (!hasDemand()) return
                 aapsLogger.debug(LTag.WEAR, "CwfComplicationUpdater: ambient=$ambient secondsShown=${CwfFaceComplication.showsSeconds()}")
-                // Refreshed here and now rather than through the coalescing queue. The coalescer waits
-                // out a quiet gap, and the process is being frozen as the watch dozes, so a refresh left
-                // pending often never got issued - the picture then kept the second hand it was drawn
-                // with while awake, frozen, until the next minute tick. Coalescing exists to tame bursts
-                // of data and preference events; a mode change is neither.
+                // Refreshed here and now rather than through the coalescing loop. That loop sleeps a
+                // second between passes, and the process is being frozen as the watch dozes, so a
+                // refresh left pending often never got issued - the picture then kept the second hand
+                // it was drawn with while awake, frozen, until the next minute tick. Coalescing exists
+                // to tame bursts of data and preference events; a mode change is neither.
                 // Not refreshAll: that invalidates the data too, and the data has not changed - only
                 // the way it should be drawn has. Invalidating here is what made the first frame after
                 // a wake rebuild every layer, throwing away the cache at the very moment it was needed.
@@ -387,7 +404,12 @@ class CwfComplicationUpdater(
      * data is arriving means the user is looking at the watch, and should not wait out the longer
      * data gap.
      */
-    private fun requestRefresh(reason: String, quietMs: Long) = refreshes.request(reason, quietMs)
+    private fun requestRefresh(reason: String, quietMs: Long) {
+        pending.getAndUpdate { current ->
+            if (current == null || quietMs < current.quietMs) Pending(reason, quietMs) else current
+        }
+        lastTrigger.set(System.currentTimeMillis())
+    }
 
     /** Consecutive clock ticks that found no prepared frame. Reset as soon as one is ready. */
     private var emptyTicks = 0
@@ -582,6 +604,14 @@ class CwfComplicationUpdater(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { requestRefresh("data changed", DATA_COALESCE_MS) }
+        }
+        scope.launch {
+            while (true) {
+                delay(COALESCE_POLL_MS)
+                val waiting = pending.get() ?: continue
+                if (System.currentTimeMillis() - lastTrigger.get() >= waiting.quietMs)
+                    pending.getAndSet(null)?.let { refreshAll(it.reason) }
+            }
         }
 
         context.getSystemService(DisplayManager::class.java)

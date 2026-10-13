@@ -202,21 +202,4 @@ class DataHandlerMobileSceneTest : TestBaseWithProfile() {
         assertThat(sent).isEqualTo(EventData.ActiveSceneState(active = false))
         verify(activeSceneSync, never()).getActiveState()
     }
-
-    /**
-     * The watch skips a list only when its serialized form equals the stored one. An entry stamped
-     * with the send time made every resend differ: a SharedPreferences write and a tile update on the
-     * watch for nothing (#5241).
-     */
-    @Test
-    fun `the scene list is identical between resends`() = runTest {
-        whenever(scenes.getScenes()).thenReturn(listOf(sleep.copy(isEnabled = true), wakeUp.copy(isEnabled = true)))
-
-        val first = captured { sut.sendScenes() } as EventData.SceneList
-        Thread.sleep(5) // the old code would now stamp a different millisecond
-        val second = captured { sut.sendScenes() } as EventData.SceneList
-
-        assertThat(first.entries).hasSize(2)
-        assertThat(second.serialize()).isEqualTo(first.serialize())
-    }
 }

@@ -103,9 +103,8 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
         if (wearPlugin.isEnabled()) {
             when (messageEvent.path) {
                 rxPath          -> {
-                    val json = String(messageEvent.data)
-                    aapsLogger.debug(LTag.WEAR, "onMessageReceived rxPath: ${json.length} chars ${json.take(LOG_PREVIEW_CHARS)}")
-                    val command = EventData.deserialize(json)
+                    aapsLogger.debug(LTag.WEAR, "onMessageReceived rxPath: ${String(messageEvent.data)}")
+                    val command = EventData.deserialize(String(messageEvent.data))
                     rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
                 }
 
@@ -167,8 +166,9 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
     }
 
     private fun sendMessage(path: String, data: String?) {
-        // Size only: the GraphData payload alone is tens of KB, logged on every resend (#5241).
-        aapsLogger.debug(LTag.WEAR, "sendMessage: $path ${data?.length ?: 0} chars")
+        // Size only, like the ByteArray overload: the full GraphData payload copied into a log string
+        // on every resend was a cost of its own.
+        aapsLogger.debug(LTag.WEAR, "sendMessage: $path ${data?.length ?: 0}")
         transcriptionNodeId?.also { nodeId ->
             messageClient
                 .sendMessage(nodeId, path, data?.toByteArray() ?: byteArrayOf()).apply {
@@ -194,9 +194,6 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
     }
 
     companion object {
-
-        /** Enough to see which event it was; the full payload is logged nowhere. */
-        private const val LOG_PREVIEW_CHARS = 200
 
         const val WEAR_CAPABILITY = "androidaps_wear"
     }
