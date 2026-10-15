@@ -12,7 +12,6 @@ import kotlinx.datetime.toLocalDateTime
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Instant
 
-
 /**
  * Emulates Dana RS pump command processing.
  *
@@ -34,7 +33,6 @@ class PumpEmulator(val state: PumpState = PumpState()) {
 
     /** Delay between history events in [processApsHistoryEvents]. Tests can set to 0. */
     var historyEventDelayMs: Long = 10L
-
 
     // Track background notification threads (bolus delivery, history events) so tests can
     // await/cancel them and avoid touching Mockito mocks after inline mocks are cleared.
@@ -70,7 +68,6 @@ class PumpEmulator(val state: PumpState = PumpState()) {
         pendingThreads.add(thread)
         thread.start()
     }
-
 
     /**
      * Process a command and return the response data bytes.
@@ -342,9 +339,7 @@ class PumpEmulator(val state: PumpState = PumpState()) {
             // Schedule bolus delivery notifications on a separate thread.
             // Delivery takes amount * speed seconds (e.g., 1U at speed 12 = 12 seconds).
             // Send progress every second to match the app's expected delivery timing.
-
             launchTracked {
-
                 @Suppress("SleepInsteadOfDelay")
                 val intervalMs = state.bolusDeliveryIntervalMs
                 val deliveryTimeMs = if (intervalMs > 0) (amount * speed * 1000).toLong() else 0L
@@ -352,9 +347,7 @@ class PumpEmulator(val state: PumpState = PumpState()) {
                 val stepAmount = amountHundredths / steps
                 for (i in 1..steps) {
                     if (intervalMs > 0) Thread.sleep(intervalMs)
-
                     if (Thread.currentThread().isInterrupted) return@launchTracked
-
                     val delivered = minOf(stepAmount * i, amountHundredths)
                     val rateData = byteArrayOf(
                         (delivered and 0xFF).toByte(),
@@ -362,18 +355,14 @@ class PumpEmulator(val state: PumpState = PumpState()) {
                     )
                     onSpontaneousMessage?.invoke(BleEncryption.DANAR_PACKET__TYPE_NOTIFY, BleEncryption.DANAR_PACKET__OPCODE_NOTIFY__DELIVERY_RATE_DISPLAY, rateData)
                 }
-
                 if (Thread.currentThread().isInterrupted) return@launchTracked
-
                 // NOTIFY__DELIVERY_COMPLETE
                 val completeData = byteArrayOf(
                     (amountHundredths and 0xFF).toByte(),
                     ((amountHundredths shr 8) and 0xFF).toByte()
                 )
                 onSpontaneousMessage?.invoke(BleEncryption.DANAR_PACKET__TYPE_NOTIFY, BleEncryption.DANAR_PACKET__OPCODE_NOTIFY__DELIVERY_COMPLETE, completeData)
-
             }
-
         }
         return byteArrayOf(0x00) // OK (error code 0 = no error)
     }
@@ -524,14 +513,12 @@ class PumpEmulator(val state: PumpState = PumpState()) {
         if (events.isEmpty()) return store.doneMarker
 
         // Return first event directly; send remaining + done via spontaneous messages
-
         launchTracked {
             @Suppress("SleepInsteadOfDelay")
             for (i in 1 until events.size) {
                 if (historyEventDelayMs > 0) Thread.sleep(historyEventDelayMs)
                 if (Thread.currentThread().isInterrupted) return@launchTracked
-
-                val data = buildHistoryEventData(events[i], (i + 1).toShort())
+                val data = buildHistoryEventData(events[i])
                 onSpontaneousMessage?.invoke(
                     BleEncryption.DANAR_PACKET__TYPE_RESPONSE,
                     BleEncryption.DANAR_PACKET__OPCODE__APS_HISTORY_EVENTS,
@@ -539,27 +526,23 @@ class PumpEmulator(val state: PumpState = PumpState()) {
                 )
             }
             Thread.sleep(10)
-
             if (Thread.currentThread().isInterrupted) return@launchTracked
-
             onSpontaneousMessage?.invoke(
                 BleEncryption.DANAR_PACKET__TYPE_RESPONSE,
                 BleEncryption.DANAR_PACKET__OPCODE__APS_HISTORY_EVENTS,
                 store.doneMarker
             )
-
         }
 
-
-        return buildHistoryEventData(events[0], 1)
+        return buildHistoryEventData(events[0])
     }
 
     /**
      * Build a history event data payload in the format matching the pump's time mode.
      */
-    private fun buildHistoryEventData(event: HistoryEvent, id: Short): ByteArray {
+    private fun buildHistoryEventData(event: HistoryEvent): ByteArray {
         return if (state.usingUTC) {
-            state.historyStore.buildEventDataUtc(event, id)
+            state.historyStore.buildEventDataUtc(event)
         } else {
             state.historyStore.buildEventData(event)
         }
