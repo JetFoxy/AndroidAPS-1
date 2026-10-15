@@ -164,7 +164,7 @@ class PostCalculationRunnerTest : TestBaseWithProfile() {
 
         assertFailsWith<CancellationException> { run() }
 
-        verify(loop).lastBgTriggeredRun = 5000L
+        verify(loop).lastBgTriggeredRun = T.hours(10).msecs()
         verify(loop).lastBgTriggeredRun = 4000L
     }
 
@@ -191,7 +191,7 @@ class PostCalculationRunnerTest : TestBaseWithProfile() {
 
         assertFailsWith<CancellationException> { run() }
 
-        verify(loop).lastBgTriggeredRun = 5000L
+        verify(loop).lastBgTriggeredRun = T.hours(10).msecs()
         verify(loop, never()).lastBgTriggeredRun = 4000L
     }
 
