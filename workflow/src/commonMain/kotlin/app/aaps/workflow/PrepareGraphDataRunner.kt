@@ -247,9 +247,12 @@ class PrepareGraphDataRunner(
         val calibratedStatus = statusCopy?.let { activePlugin.activeCalibration.calibrate(it, CalibrationContext.QUIET) }
 
         // A source whose observation arrives at its own cadence faster than the 5-minute grid is fed to
-        // the estimator as-is, and the grid then only samples the result. For every other source the
-        // grid itself is smoothed, exactly as before.
-        if (calibratedGrid.firstOrNull()?.sourceSensor?.rawObservationEstimatorSupported() == true && readings.isNotEmpty()) {
+        // the estimator as-is, and the grid then only samples the result. Only a smoother whose time
+        // constants are in minutes takes that path; for every other source or smoother the grid itself
+        // is smoothed, exactly as before.
+        if (smoothing.handlesSourceCadence &&
+            calibratedGrid.firstOrNull()?.sourceSensor?.rawObservationEstimatorSupported() == true && readings.isNotEmpty()
+        ) {
             val observations = readings.map { InMemoryGlucoseValue.fromGv(it) }.toMutableList()
             val calibratedObservations = activePlugin.activeCalibration.calibrate(observations, CalibrationContext.QUIET)
             smoothing.smooth(calibratedObservations)

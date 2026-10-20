@@ -23,4 +23,11 @@ interface Smoothing {
      * that silently stays correct only for as long as nobody adds state to it.
      */
     fun smoothWithoutLearning(data: MutableList<InMemoryGlucoseValue>): MutableList<InMemoryGlucoseValue>
+
+    /**
+     * True when the plugin's time constants are in minutes rather than per reading, so it can be fed a
+     * fast source's own readings instead of the 5-minute grid. A per-reading filter fed one-minute
+     * data would smooth five times less in time than the user chose, so the default is false.
+     */
+    val handlesSourceCadence: Boolean get() = false
 }

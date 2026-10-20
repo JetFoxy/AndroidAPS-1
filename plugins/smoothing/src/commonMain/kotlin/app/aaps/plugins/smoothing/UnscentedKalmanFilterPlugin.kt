@@ -125,6 +125,9 @@ class UnscentedKalmanFilterPlugin(
      */
     internal var profileOverride: UkfProfile? = null
 
+    // Process noise scales with dt and the profile adapts to the source's spacing.
+    override val handlesSourceCadence: Boolean = true
+
     // FIXED process noise covariances - tuned for realistic glucose dynamics.
     // These values must accommodate meal responses (rapid rises) and insulin action (rapid falls).
     private val q: DoubleArray get() = profile.q
