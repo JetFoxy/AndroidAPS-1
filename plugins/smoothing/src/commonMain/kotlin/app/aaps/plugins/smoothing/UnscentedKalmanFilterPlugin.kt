@@ -323,7 +323,9 @@ class UnscentedKalmanFilterPlugin(
                 sensorSessionId = preferences.get(UkfIntNonKey.SessionId)
 
                 // Validate loaded R.
-                if (learnedR !in rMin..rMax) {
+                // Checked against the widest floor any profile can use, so an R learned on a dense
+                // source survives a restart instead of being reset by the 5-minute default floor.
+                if (learnedR !in DENSE_R_MIN..rMax) {
                     aapsLogger.info(
                         LTag.GLUCOSE,
                         "UKF: Loaded R ($learnedR) out of bounds, resetting to R_INIT"
@@ -650,6 +652,8 @@ class UnscentedKalmanFilterPlugin(
         // Per-source tuning. Default profile keeps the historical behaviour, so only a source that
         // has an entry below changes anything. profileOverride is the tooling hook (tests only).
         profile = profileOverride ?: profileFor(data.firstOrNull()?.sourceSensor).forCadence(medianSpacingMinutes(data))
+        // A cadence change moves the R bounds; keep the carried-over estimate inside them.
+        learnedR = learnedR.coerceIn(rMin, rMax)
         if (learn && shouldResetLearning(data[0].timestamp)) {
             resetLearning()
         }
@@ -1461,12 +1465,12 @@ private val AIDEX_PROFILE = UkfProfile(
     rateInitMinDt = 0.5,
 )
 
-// Cadence adaptation of the spacing gate and the rate-seeding window. The default profile assumes a
-// 5-minute grid: the 2-minute lower bound is the grid's spacing, and the oldest interval seeds the
-// initial rate only when it is 3-7 minutes long. A source that reports every minute is denser than
-// both bounds, so every interval used to close the segment (no segment was ever formed and the
-// plugin silently returned the input) and the rate was never seeded (the filter started flat). The
-// gate and the seeding window now follow the source's own cadence; R and Q keep the family preset.
+// Cadence adaptation. The default profile assumes a 5-minute grid: R is per reading with a floor of
+// 16 (σ ≈ 4 mg/dL) while process noise scales with time. On a 1–3 minute observation stream that
+// floor makes the filter average harder than at 5 minutes (slower step, larger overshoot), and the
+// 2-minute spacing gate stops it filtering 1-minute data at all. Replays of AiDex, Libre 2, Sibionics
+// and Ottai/Syai (FilterComparisonHarnessTest.ukfProfileSweep) favour a floor of ~1 on dense sources;
+// at 5 minutes the same floor lets too much of an isolated spike through, so it applies only there.
 
 /** A source whose median spacing is at most this (minutes) is treated as dense. */
 private const val DENSE_CADENCE_MAX_MINUTES = 3.5
@@ -1475,6 +1479,8 @@ private const val CADENCE_SAMPLE_INTERVALS = 30
 private const val CADENCE_MIN_INTERVALS = 5
 private const val CADENCE_MAX_INTERVAL_MINUTES = 7.0
 private const val DENSE_MIN_SPACING_MINUTES = 0.5
+internal const val DENSE_R_MIN = 1.0
+private const val DENSE_R_INIT = 4.0
 
 /**
  * Median spacing in minutes of the newest readings (newest-first list), ignoring gaps and duplicate
@@ -1492,16 +1498,13 @@ internal fun medianSpacingMinutes(data: List<InMemoryGlucoseValue>): Double? {
     return if (intervals.size % 2 == 1) intervals[mid] else (intervals[mid - 1] + intervals[mid]) / 2.0
 }
 
-/**
- * This profile adjusted for the source's cadence: on a dense stream the spacing gate accepts the
- * readings instead of rejecting every one of them, and the oldest interval is allowed to seed the
- * initial rate. Five-minute data and an unknown cadence keep the profile unchanged. R and Q are
- * deliberately not touched here.
- */
+/** This profile adjusted for the source's cadence; unchanged for 5-minute data or an unknown cadence. */
 internal fun UkfProfile.forCadence(medianSpacingMinutes: Double?): UkfProfile {
     if (medianSpacingMinutes == null || medianSpacingMinutes > DENSE_CADENCE_MAX_MINUTES) return this
     return copy(
         minSpacingMinutes = min(minSpacingMinutes, DENSE_MIN_SPACING_MINUTES),
         rateInitMinDt = min(rateInitMinDt, DENSE_MIN_SPACING_MINUTES),
+        rMin = min(rMin, DENSE_R_MIN),
+        rInit = min(rInit, DENSE_R_INIT),
     )
 }

@@ -245,21 +245,33 @@ internal class UnscentedKalmanFilterPluginTest {
         assertThat(medianSpacingMinutes(series(100.0, 100.0, 100.0, 100.0, stepMin = 1))).isNull()
     }
 
-    @Test fun `dense cadence opens the gate and the rate-seeding window, R and Q stay`() {
+    @Test fun `dense cadence lowers the R floor and the spacing gate, five minutes keeps the profile`() {
         val base = UkfProfile.DEFAULT
         assertThat(base.forCadence(5.0)).isEqualTo(base)
         assertThat(base.forCadence(null)).isEqualTo(base)
         val dense = base.forCadence(1.0)
+        assertThat(dense.rMin).isEqualTo(DENSE_R_MIN)
         assertThat(dense.minSpacingMinutes).isLessThan(1.0)
-        assertThat(dense.rateInitMinDt).isAtMost(1.0)
-        // R and Q are out of scope here: the filter keeps its family preset on any cadence.
-        assertThat(dense.rMin).isEqualTo(base.rMin)
-        assertThat(dense.rInit).isEqualTo(base.rInit)
-        assertThat(dense.rMax).isEqualTo(base.rMax)
+        assertThat(dense.rateInitMinDt).isLessThan(1.0)
         assertThat(dense.qGlucose).isEqualTo(base.qGlucose)
-        assertThat(dense.qRate).isEqualTo(base.qRate)
-        assertThat(base.forCadence(3.0).minSpacingMinutes).isLessThan(1.0)
-        assertThat(base.forCadence(3.0).rateInitMinDt).isAtMost(1.0)
+        assertThat(dense.rMax).isEqualTo(base.rMax)
+        assertThat(base.forCadence(3.0).rMin).isEqualTo(DENSE_R_MIN)
+    }
+
+    // The point of the lower floor: on a dense stream the filter follows a real step faster than with
+    // the 5-minute floor, which over-averages when it gets five readings for every one it was tuned on.
+    @Test fun `a step on a one minute stream is followed faster than with the five minute R floor`() {
+        fun step() = (0 until 240).map { i ->
+            val minute = 240L - i // newest first
+            InMemoryGlucoseValue(timestamp = gridBase + minute * 60_000L, value = if (minute > 200) 140.0 else 100.0)
+        }.toMutableList()
+        val adaptive = step().also { plugin().smooth(it) }
+        val floor16 = step().also {
+            plugin().apply { profileOverride = UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 0.5) }.smooth(it)
+        }
+        // three minutes after the step (index of minute 203 in the newest-first list)
+        val i = 240 - 203
+        assertThat(adaptive[i].smoothed!!).isGreaterThan(floor16[i].smoothed!!)
     }
 
     // On a dense stream the oldest interval is one minute, so the 3-7 minute seeding window never
