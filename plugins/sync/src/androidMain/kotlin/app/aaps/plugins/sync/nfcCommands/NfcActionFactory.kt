@@ -1,7 +1,7 @@
 package app.aaps.plugins.sync.nfcCommands
 
 import app.aaps.core.interfaces.aps.Loop
-import app.aaps.core.interfaces.bolus.WizardBolusExecutor
+import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
@@ -81,7 +81,7 @@ class NfcActionFactory @Inject constructor(
     private val sceneAutomationApi: SceneAutomationApi,
     private val sceneIconResolver: SceneIconResolver,
     private val uel: UserEntryLogger,
-    private val wizardBolusExecutor: WizardBolusExecutor
+    private val wizardBolusExecutor: MasterActionExecutor
 ) {
 
     /** The action for [code], with its parameters unset. */
