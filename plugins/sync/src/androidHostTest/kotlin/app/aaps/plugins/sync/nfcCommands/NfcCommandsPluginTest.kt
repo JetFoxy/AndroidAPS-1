@@ -577,7 +577,7 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
         val result = execute(NfcCommandCode.BOLUS_WIZARD, params)
 
         assertThat(result.success).isTrue()
-        runTest { verify(wizardBolusExecutor).confirm(eq(123L), eq(Sources.NfcCommands), any(), any(), any(), any()) }
+        runTest { verify(wizardBolusExecutor).confirm(eq(123L), eq(Sources.NfcCommands), any(), any(), any(), anyOrNull(), any()) }
     }
 
     @Test
