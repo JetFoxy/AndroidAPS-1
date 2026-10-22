@@ -570,7 +570,7 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
         runtimeState.setWizardPreview(params.toString(), prepared)
         runTest { 
             whenever(loop.runningMode()).thenReturn(RM.Mode.CLOSED_LOOP)
-            whenever(wizardBolusExecutor.confirm(eq(123L), any(), any(), any(), any(), any())).thenReturn(MasterActionExecutor.ConfirmResult.Delivered)
+            whenever(wizardBolusExecutor.confirm(eq(123L), any(), any(), any(), any(), anyOrNull(), any())).thenReturn(MasterActionExecutor.ConfirmResult.Delivered)
         }
         whenever(rh.gs(refNamed(SyncStrings.smscommunicator_bolus_delivered))).thenReturn("Bolus delivered")
 
@@ -588,14 +588,14 @@ class NfcCommandsPluginTest : TestBaseWithProfile() {
 
         whenever(profileFunction.getOriginalProfileName()).thenReturn("Default")
         val prepared = MasterActionExecutor.PrepareResult.Preview(insulin = 1.5, carbs = 20, bolusId = 123L)
-        whenever(wizardBolusExecutor.prepareWizard(any())).thenReturn(prepared)
+        whenever(wizardBolusExecutor.prepareWizard(any(), anyOrNull())).thenReturn(prepared)
         whenever(rh.gs(refNamed(CoreUiStrings.goingtodeliver))).thenReturn("Going to deliver 1.5U")
         whenever(rh.gs(refNamed(InterfacesStrings.format_carbs))).thenReturn("20g carbs")
 
         val result = action.formatParams("Test tag")
 
         assertThat(result).contains("Going to deliver")
-        verify(wizardBolusExecutor).prepareWizard(any())
+        verify(wizardBolusExecutor).prepareWizard(any(), anyOrNull())
         assertThat(runtimeState.getWizardPreview(params.toString())).isEqualTo(prepared)
     }
 
