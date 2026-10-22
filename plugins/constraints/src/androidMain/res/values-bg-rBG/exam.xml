@@ -78,7 +78,6 @@
     <string name="troubleshooting_yourendo">Трябва да попитате вашия диабетен лекар/ендокринолог.</string>
     <string name="troubleshooting_hint2">https://www.facebook.com/groups/AndroidAPSUsers/</string>
     <string name="troubleshooting_hint3">https://discord.gg/4fQUWHZ4Mw</string>
-    <string name="troubleshooting_discord">Можете да попитате за съвет, обсъдите технически проблеми и пожелаете нови функции в AAPS Discord.</string>
     <string name="troubleshooting_github">Можете да публикувате проблеми като бъгове и искане за нови функции в Github.</string>
     <string name="troubleshooting_hint1">https://wiki.aaps.app/en/latest/GettingHelp/WhereCanIGetHelp.html</string>
     <string name="troubleshooting_hint4">https://github.com/nightscout/AndroidAPS/issues</string>
