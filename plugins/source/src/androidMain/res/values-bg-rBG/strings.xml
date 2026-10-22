@@ -22,12 +22,6 @@
     <string name="random_bg">Произволна КЗ</string>
     <string name="description_source_random_bg">Генерира произволни захари(демо режим)</string>
     <!-- Patched Syai Tag App -->
-    <!-- Patched SI App -->
-    <!-- Patched Sino App -->
-    <!-- Instara App -->
-    <!-- Instara preferences -->
-    <!-- Notification Reader -->
-    <!-- Permission rationales -->
     <string name="syai_tag_app">Syai</string>
     <string name="description_source_patched_syai_tag_app">Получаване на захари от Syai/Ottai.</string>
     <string name="patched_si_app">SI App</string>

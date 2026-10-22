@@ -4,6 +4,7 @@ import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
+import app.aaps.core.data.model.CAL
 import app.aaps.core.data.model.EB
 import app.aaps.core.data.model.EPS
 import app.aaps.core.data.model.GV
@@ -14,6 +15,7 @@ import app.aaps.core.data.model.SC
 import app.aaps.core.data.model.TB
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TT
+import app.aaps.core.data.model.endOf
 import app.aaps.core.data.model.latestRunningAt
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.InterfacesStrings
@@ -42,6 +44,7 @@ import app.aaps.core.interfaces.overview.graph.BgRange
 import app.aaps.core.interfaces.overview.graph.BgiGraphData
 import app.aaps.core.interfaces.overview.graph.BolusGraphPoint
 import app.aaps.core.interfaces.overview.graph.BolusType
+import app.aaps.core.interfaces.overview.graph.CalibrationGraphPoint
 import app.aaps.core.interfaces.overview.graph.CarbsGraphPoint
 import app.aaps.core.interfaces.overview.graph.CobGraphData
 import app.aaps.core.interfaces.overview.graph.DevSlopeGraphData
@@ -276,7 +279,7 @@ class OverviewDataCacheImpl(
     override val heartRateGraphFlow: StateFlow<HeartRateGraphData> = _heartRateGraphFlow.asStateFlow()
     private val _stepsGraphFlow = MutableStateFlow(StepsGraphData(emptyList()))
     override val stepsGraphFlow: StateFlow<StepsGraphData> = _stepsGraphFlow.asStateFlow()
-    private val _treatmentGraphFlow = MutableStateFlow(TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList()))
+    private val _treatmentGraphFlow = MutableStateFlow(TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
     override val treatmentGraphFlow: StateFlow<TreatmentGraphData> = _treatmentGraphFlow.asStateFlow()
     private val _epsGraphFlow = MutableStateFlow<List<EpsGraphPoint>>(emptyList())
     override val epsGraphFlow: StateFlow<List<EpsGraphPoint>> = _epsGraphFlow.asStateFlow()
@@ -343,10 +346,9 @@ class OverviewDataCacheImpl(
         }
 
         // Scope-agnostic: new predictions move the right edge of the axis, and the series that are
-        // drawn to that edge have to follow. `timeRangeFlow` alone is not enough - it only carries
-        // the horizon as `TimeRange.endTime`, which is clamped to two hours, and a `StateFlow` drops
-        // a value equal to the last one. So a prediction run that leaves `endTime` where it was
-        // emits nothing here, and the basal would keep the previous horizon while the axis has
+        // drawn to that edge have to follow. `timeRangeFlow` alone is not enough: a `StateFlow`
+        // drops a value equal to the last one, so a prediction run that leaves `endTime` where it
+        // was emits nothing here, and the basal would keep the previous horizon while the axis has
         // already taken the new one.
         scope.launch {
             predictionsFlow
@@ -441,7 +443,7 @@ class OverviewDataCacheImpl(
 
             // Observe treatment-related DB changes
             for (type in listOf(
-                BS::class, CA::class, EB::class, TE::class
+                BS::class, CA::class, EB::class, TE::class, CAL::class
             )) {
                 scope.launch {
                     persistenceLayer.observeChanges(type)
@@ -966,7 +968,7 @@ class OverviewDataCacheImpl(
 
         // Therapy events
         val therapyEventPoints = persistenceLayer.getTherapyEventDataFromToTime(fromTime - T.hours(6).msecs(), toTime)
-            .filter { te -> te.timestamp + te.duration >= fromTime && te.timestamp <= toTime }
+            .filter { te -> endOf(te.timestamp, te.duration) >= fromTime && te.timestamp <= toTime }
             .map { te ->
                 val teType = when {
                     te.type == TE.Type.NS_MBG                -> TherapyEventType.MBG
@@ -981,7 +983,20 @@ class OverviewDataCacheImpl(
                     timestamp = te.timestamp,
                     eventType = teType,
                     label = therapyEventLabel(te, translator.translate(te.type), profileUtil, rh),
-                    duration = te.duration
+                    duration = te.duration,
+                    glucoseUserUnits = te.glucose?.let { profileUtil.fromMgdlToUnits(profileUtil.convertToMgdl(it, te.glucoseUnit)) }
+                )
+            }
+
+        // Calibration pairs — only the finger value is drawn, at its own glucose value
+        val calibrationPoints = persistenceLayer.getValidCalibrationEntriesSince(fromTime)
+            .filter { it.timestamp <= toTime }
+            .map { cal ->
+                CalibrationGraphPoint(
+                    timestamp = cal.timestamp,
+                    fingerstickUserUnits = profileUtil.fromMgdlToUnits(cal.fingerstickMgdl),
+                    isValid = cal.isValid,
+                    label = profileUtil.fromMgdlToStringWithUnits(cal.fingerstickMgdl)
                 )
             }
 
@@ -989,7 +1004,8 @@ class OverviewDataCacheImpl(
             boluses = bolusPoints,
             carbs = carbsPoints,
             extendedBoluses = extendedBolusPoints,
-            therapyEvents = therapyEventPoints
+            therapyEvents = therapyEventPoints,
+            calibrations = calibrationPoints
         )
     }
 
@@ -1313,7 +1329,7 @@ class OverviewDataCacheImpl(
         _varSensGraphFlow.value = VarSensGraphData(emptyList())
         _heartRateGraphFlow.value = HeartRateGraphData(emptyList())
         _stepsGraphFlow.value = StepsGraphData(emptyList())
-        _treatmentGraphFlow.value = TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList())
+        _treatmentGraphFlow.value = TreatmentGraphData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         _epsGraphFlow.value = emptyList()
         _basalGraphFlow.value = BasalGraphData(emptyList(), emptyList(), 0.0)
         _targetLineFlow.value = TargetLineData(emptyList())
@@ -1357,13 +1373,15 @@ internal fun profileBoundariesIn(switches: List<EPS>, fromTime: Long): List<Long
  *
  * `graphTimeRange` ends at `TimeRange.endTime`, and that is not always the right edge of the chart.
  * The axis is `max(newest BG / bucketed / prediction point, endTime)` (see
- * `GraphViewModel.derivedTimeRange`), and `endTime` is the shorter of the two in two ways:
+ * `GraphViewModel.derivedTimeRange`), and `endTime` can still be the shorter of the two: it is only
+ * as new as the last run of `PostCalculationRunner`, which is the phase that owns it. Until that
+ * phase has run once - a fresh start, or a restore that reset the cache - the range holds `toTime`
+ * alone while a prediction from an earlier loop run already reaches further.
  *
- * - `PostCalculationRunner` clamps the horizon to two hours while the predictions themselves are
- *   not clamped, so the last prediction can sit past `endTime`.
- * - `PrepareGraphDataRunner` collapses `endTime` back to `toTime` on every pass and
- *   `PostCalculationRunner` restores it afterwards, so it stays short for as long as that second
- *   pass does not run - after a failed or skipped loop run, indefinitely.
+ * It used to be short in two more ways, both fixed in `:workflow` rather than worked around here:
+ * the horizon was clamped to two hours while the predictions were not, and `PrepareGraphDataRunner`
+ * collapsed `endTime` back to `toTime` on every pass - which also cut the future IOB and activity
+ * short, because those are built in that pass. See `app.aaps.workflow.keptEndTime`.
  *
  * A series that stops at `endTime` then ends before the axis does. On the basal graph that reads as
  * the line simply stopping short of "now", because basal is the one series a reader expects to be

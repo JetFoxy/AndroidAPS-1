@@ -16,6 +16,7 @@ import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.Round
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
@@ -32,6 +33,8 @@ import app.aaps.pump.carelevo.coordinator.CarelevoBolusCoordinator.Companion.NEW
 import app.aaps.pump.carelevo.domain.model.ResponseResult
 import app.aaps.pump.carelevo.domain.model.bt.InfusionModeResult
 import app.aaps.pump.carelevo.domain.model.bt.InfusionModeResult.Companion.codeToInfusionModeCommand
+import app.aaps.pump.carelevo.domain.model.bt.SetBolusProgramResult
+import app.aaps.pump.carelevo.domain.model.bt.SetBolusProgramResult.Companion.codeToSetBolusProgramCommand
 import app.aaps.pump.carelevo.domain.usecase.bolus.CarelevoCancelExtendBolusInfusionUseCase
 import app.aaps.pump.carelevo.domain.usecase.bolus.CarelevoCancelImmeBolusInfusionUseCase
 import app.aaps.pump.carelevo.domain.usecase.bolus.CarelevoFinishImmeBolusInfusionUseCase
@@ -69,7 +72,8 @@ class CarelevoBolusCoordinator @Inject constructor(
     private val finishImmeBolusInfusionUseCase: CarelevoFinishImmeBolusInfusionUseCase,
     private val cancelImmeBolusInfusionUseCase: CarelevoCancelImmeBolusInfusionUseCase,
     private val startExtendBolusInfusionUseCase: CarelevoStartExtendBolusInfusionUseCase,
-    private val cancelExtendBolusInfusionUseCase: CarelevoCancelExtendBolusInfusionUseCase
+    private val cancelExtendBolusInfusionUseCase: CarelevoCancelExtendBolusInfusionUseCase,
+    private val decimalFormatter: DecimalFormatter
 ) {
 
     companion object {
@@ -102,6 +106,9 @@ class CarelevoBolusCoordinator @Inject constructor(
 
     @Volatile private var isImmeBolusStop = false
 
+    // Pump-reported partial amount of a user-stopped immediate bolus, set together with [isImmeBolusStop].
+    @Volatile private var immeBolusStopInfused = 0.0
+
     // True for the WHOLE out-of-band cancel span (across retries) — the delivery worker's guard blocks
     // while this is set so it can't re-dial the primary link while the cancel's GATT is open (two-GATT status-133).
     @Volatile private var immeBolusCancelInFlight = false
@@ -109,6 +116,11 @@ class CarelevoBolusCoordinator @Inject constructor(
     // Set when the out-of-band cancel has finished, confirmed or not. The delivery worker waits for it, also when
     // the cancel finished before the worker started to wait.
     @Volatile private var immeBolusCancelDone = false
+
+    // Pump id and type of the running immediate bolus, also read by the out-of-band cancel. Every record of the bolus
+    // uses this pump id, so a later record of it (recoverLeftoverBolus) updates the first one instead of adding one.
+    @Volatile private var immeBolusPumpId: Long = 0
+    @Volatile private var immeBolusType: BS.Type = BS.Type.NORMAL
 
     // Written on the queue worker (handleBolusSuccess), read from the out-of-band cancel thread
     // (calculateMaxRetry in cancelImmediateBolusInternal) — needs the same visibility guarantee
@@ -143,16 +155,22 @@ class CarelevoBolusCoordinator @Inject constructor(
                 "immeInfo=${infusionInfo?.immeBolusInfusionInfo}"
         )
         if (infusionInfo?.immeBolusInfusionInfo != null) {
-            aapsLogger.warn(LTag.PUMPCOMM, "deliverTreatment.reject reason=immeBolusInProgress")
-            result.success = false
-            result.enacted = false
-            result.bolusDelivered = 0.0
-            result.comment("Another bolus is in progress")
-            return result
+            // A record of an earlier bolus is left. Record or correct that bolus from the patch first. If it had not
+            // been recorded, this bolus was calculated without it, so it is refused once.
+            val leftover = recoverLeftoverBolus(carelevoPatch.getPatchInfoAddress()?.let { readInfusionInfoOrNull(it) }, serialNumber)
+            if (leftover != LeftoverBolus.CORRECTED) {
+                aapsLogger.warn(LTag.PUMPCOMM, "deliverTreatment.reject reason=immeBolusInProgress leftover=$leftover")
+                result.success = false
+                result.enacted = false
+                result.bolusDelivered = 0.0
+                result.comment(if (leftover == LeftoverBolus.ADDED) rh.gs(R.string.carelevo_bolus_rejected_missed_bolus_recorded) else "Another bolus is in progress")
+                return result
+            }
         }
 
         isImmeBolusStop = false
         immeBolusCancelDone = false
+        immeBolusStopInfused = 0.0
         val actionId = (carelevoPatch.patchInfo.value?.getOrNull()?.bolusActionSeq ?: 0) + 1
         val normalizedActionId = if (actionId <= 0) 1 else ((actionId - 1) % 255) + 1
 
@@ -338,6 +356,8 @@ class CarelevoBolusCoordinator @Inject constructor(
                 result.bolusDelivered = 0.0
                 return result.comment(rh.gs(app.aaps.core.ui.R.string.stop))
             }
+            immeBolusPumpId = dateUtil.now()
+            immeBolusType = detailedBolusInfo.bolusType
             val response = runBlocking { bleSession.runSingle(address, ImmediateBolusCommand(actionId, detailedBolusInfo.insulin)) }
             val bolusStartMs = System.currentTimeMillis()
             if (response.resultCode != RESULT_SUCCESS) {
@@ -345,13 +365,16 @@ class CarelevoBolusCoordinator @Inject constructor(
                 result.success = false
                 result.enacted = false
                 result.bolusDelivered = 0.0
-                return result.comment(rh.gs(R.string.alarm_feat_msg_check_patch_connect))
+                return result.comment(startRejectedMessage(response.resultCode, response.remainingReservoirUnits))
             }
             // The pump ACKed (resultCode==0) — insulin IS being delivered from this point on. The
             // local persist is bookkeeping only: if it fails we MUST still run the delivery loop and
             // record the bolus in pumpSync, otherwise a delivered dose would vanish from IOB and the
             // loop could stack insulin on top of it. Persist failure is logged as a secondary fault.
-            if (!startImmeBolusInfusionUseCase.persistImmeBolusStarted(actionId, detailedBolusInfo.insulin, response.expectedCompletionSeconds)) {
+            if (!startImmeBolusInfusionUseCase.persistImmeBolusStarted(
+                    actionId, detailedBolusInfo.insulin, response.expectedCompletionSeconds, immeBolusPumpId, immeBolusType, bolusTotalBefore
+                )
+            ) {
                 aapsLogger.error(LTag.PUMPCOMM, "newBle.deliverTreatment persist failed — continuing, pump is delivering (bookkeeping will recover on next status read)")
             }
             aapsLogger.info(LTag.PUMPCOMM, "ble.deliverTreatment start insulin=${detailedBolusInfo.insulin} expectSec=${response.expectedCompletionSeconds}")
@@ -367,7 +390,14 @@ class CarelevoBolusCoordinator @Inject constructor(
                 pluginDisposable
             )
             awaitImmeBolusCancelIfStopped()
-            if (!completed && bolusProgressData.isStopPressed && !isImmeBolusStop) {
+            if (isImmeBolusStop) {
+                // A pump-confirmed user stop is a partial success, not a delivery failure: success=false
+                // makes the core raise the urgent BOLUS_DELIVERY_FAILED alarm. The cancel path already
+                // recorded the partial amount in pumpSync, so it is only reported here.
+                result.success = true
+                result.enacted = immeBolusStopInfused > 0.0
+                result.bolusDelivered = immeBolusStopInfused
+            } else if (!completed && bolusProgressData.isStopPressed) {
                 recordUnconfirmedStop(detailedBolusInfo, bolusTotalBefore, bolusStartMs, address, result, serialNumber, onStatusRefreshRequested)
             }
             result
@@ -445,7 +475,7 @@ class CarelevoBolusCoordinator @Inject constructor(
                     detailedInfo.timestamp,
                     PumpInsulin(delivered),
                     detailedInfo.bolusType,
-                    dateUtil.now(),
+                    immeBolusPumpId,
                     PumpType.CAREMEDI_CARELEVO,
                     serialNumber
                 )
@@ -468,6 +498,57 @@ class CarelevoBolusCoordinator @Inject constructor(
             result.success = false
             result.comment(text)
         }
+    }
+
+    /** What [recoverLeftoverBolus] found and did. */
+    enum class LeftoverBolus {
+
+        /** No bolus record is left. */
+        NONE,
+
+        /** The patch could not be read, so nothing was changed. */
+        UNKNOWN,
+
+        /** The patch still gives the bolus. The full dose is recorded for now; the record stays. */
+        RUNNING,
+
+        /** The bolus had not been recorded. It is recorded now and the record is removed. */
+        ADDED,
+
+        /** The bolus was already recorded. Its amount is set to what the patch gave and the record is removed. */
+        CORRECTED
+    }
+
+    /**
+     * A bolus record is left when the app stopped during a bolus (an update, out of memory, a crash), or when a bolus
+     * was not cleaned up. The patch then gave the bolus, but it may never have been recorded. Record it now, at its
+     * start: the patch's bolus total now minus the total saved before the bolus, or the full dose when that is not
+     * known. It uses the bolus' own pump id, so a bolus that was already recorded is only corrected, never counted
+     * twice. While the patch still gives the bolus, the full dose is recorded and the record stays, so this runs
+     * again at the next status read. Runs on the queue worker: from the status read and before a new bolus.
+     */
+    fun recoverLeftoverBolus(info: InfusionInfoResponse?, serialNumber: String): LeftoverBolus {
+        val leftover = carelevoPatch.infusionInfo.value?.getOrNull()?.immeBolusInfusionInfo ?: return LeftoverBolus.NONE
+        if (info == null) return LeftoverBolus.UNKNOWN
+        val running = info.isImmeBolusRunning()
+        val volume = leftover.volume ?: 0.0
+        // Another patch's total says nothing about this bolus.
+        val samePatch = leftover.address.equals(carelevoPatch.getPatchInfoAddress(), ignoreCase = true)
+        val fromPatch = leftover.bolusTotalBefore
+            ?.takeIf { !running && samePatch }
+            ?.let { info.infusedTotalBolusAmount - it }
+            ?.takeIf { it >= 0.0 }
+            ?.let { Round.roundTo(min(it, volume), BOLUS_TOTAL_STEP) }
+        val amount = fromPatch ?: volume
+        val pumpId = leftover.pumpId ?: leftover.createdAt.toEpochMilliseconds()
+        val type = BS.Type.entries.firstOrNull { it.name == leftover.bolusType } ?: BS.Type.NORMAL
+        val added = amount > 0.0 && runBlocking {
+            pumpSync.syncBolusWithPumpId(pumpId, PumpInsulin(amount), type, pumpId, PumpType.CAREMEDI_CARELEVO, serialNumber)
+        }
+        aapsLogger.warn(LTag.PUMPCOMM, "newBle.leftoverBolus volume=$volume amount=$amount fromPatch=${fromPatch != null} running=$running added=$added pumpId=$pumpId")
+        if (running) return LeftoverBolus.RUNNING
+        if (!cancelImmeBolusInfusionUseCase.persistImmeBolusCancelled()) aapsLogger.error(LTag.PUMPCOMM, "newBle.leftoverBolus clearing the local bolus record failed")
+        return if (added) LeftoverBolus.ADDED else LeftoverBolus.CORRECTED
     }
 
     /** Reads the patch until it reports no running immediate bolus. Returns its bolus total then, or null. */
@@ -537,16 +618,19 @@ class CarelevoBolusCoordinator @Inject constructor(
                         val persisted = cancelImmeBolusInfusionUseCase.persistImmeBolusCancelled()
                         if (!persisted) aapsLogger.error(LTag.PUMPCOMM, "newBle.cancelImmediateBolus persist failed — stale local bolus record until next status read")
                         runBlocking {
+                            // At the bolus start, with its own type and pump id: a stopped priming bolus must stay
+                            // PRIMING, and a later record of this bolus must update this one.
                             pumpSync.syncBolusWithPumpId(
-                                dateUtil.now(),
+                                immeBolusPumpId,
                                 PumpInsulin(infusedAmount),
-                                BS.Type.NORMAL,
-                                dateUtil.now(),
+                                immeBolusType,
+                                immeBolusPumpId,
                                 PumpType.CAREMEDI_CARELEVO,
                                 serialNumber
                             )
                         }
                         onStatusRefreshRequested()
+                        immeBolusStopInfused = infusedAmount
                         isImmeBolusStop = true
                         aapsLogger.info(LTag.PUMPCOMM, "newBle.cancelImmediateBolus infused=$infusedAmount")
                         return
@@ -629,7 +713,7 @@ class CarelevoBolusCoordinator @Inject constructor(
                         detailedInfo.timestamp,
                         PumpInsulin(detailedInfo.insulin),
                         detailedInfo.bolusType,
-                        dateUtil.now(),
+                        immeBolusPumpId,
                         PumpType.CAREMEDI_CARELEVO,
                         serialNumber
                     )
@@ -669,13 +753,31 @@ class CarelevoBolusCoordinator @Inject constructor(
             // User stopped mid-bolus (loop broke before the finish step). The actual partial amount is
             // recorded separately: by the cancel path via syncBolusWithPumpId(infusedAmount), or by
             // recordUnconfirmedStop when the patch did not confirm the stop. So don't report the full
-            // requested dose as delivered here. Matches VirtualPumpPlugin's stop contract.
+            // requested dose as delivered here. deliverTreatmentInternal sets the final result once the
+            // cancel settles: a pump-confirmed stop becomes a partial success.
             result.success = false
             result.enacted = false
             result.bolusDelivered = 0.0
             result.comment(rh.gs(app.aaps.core.ui.R.string.stop))
         }
         return completed
+    }
+
+    /**
+     * Reason shown under the core's bolus-error alarm when the patch rejects the start. On
+     * [SetBolusProgramResult.EXCEED_LIMIT] the response carries the amount still deliverable instead of the reservoir.
+     */
+    private fun startRejectedMessage(resultCode: Int, remains: Double): String = when (resultCode.codeToSetBolusProgramCommand()) {
+        SetBolusProgramResult.INSULIN_DEFICIENCY -> rh.gs(R.string.alarm_feat_title_warning_low_insulin)
+        SetBolusProgramResult.EXPIRED            -> rh.gs(R.string.alarm_feat_title_warning_expired_patch)
+        SetBolusProgramResult.LOW_VOLTAGE        -> rh.gs(R.string.alarm_feat_title_warning_low_battery)
+        SetBolusProgramResult.ABNORMAL_TEMP      -> rh.gs(R.string.alarm_feat_title_warning_invalid_temperature)
+        SetBolusProgramResult.PUMP_ERROR         -> rh.gs(R.string.alarm_feat_title_warning_patch_error)
+        SetBolusProgramResult.EXCEED_LIMIT       ->
+            if (remains < PumpType.CAREMEDI_CARELEVO.bolusSize()) rh.gs(R.string.carelevo_bolus_rejected_exceed_limit_none)
+            else rh.gs(R.string.carelevo_bolus_rejected_exceed_limit, rh.gs(R.string.common_label_unit_value_dose_with_space, decimalFormatter.to2Decimal(remains)))
+
+        else                                     -> rh.gs(R.string.alarm_feat_msg_check_patch_connect)
     }
 
     private fun handleBolusError(e: Throwable, result: PumpEnactResult) {

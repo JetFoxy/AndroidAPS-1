@@ -273,8 +273,8 @@ val TriangleShape: Shape = GenericShape { size, _ ->
 /**
  * Inverted triangle shape pointing downward (flat base at top, apex at bottom).
  *
- * Used for rendering bolus markers on graphs. The base sits at the data point's
- * y-coordinate with the apex pointing down.
+ * Used for rendering carbs markers on graphs. The apex sits at the data point's
+ * y-coordinate with the base above it.
  */
 val InvertedTriangleShape: Shape = GenericShape { size, _ ->
     val baseHalf = size.width * 0.3f         // Narrow base for sharper triangle
@@ -282,6 +282,25 @@ val InvertedTriangleShape: Shape = GenericShape { size, _ ->
     moveTo(cx - baseHalf, 0f)               // Top left (base)
     lineTo(cx + baseHalf, 0f)               // Top right (base)
     lineTo(cx, size.height / 2f)            // Bottom center (apex)
+    close()
+}
+
+/**
+ * Triangle pointing downward, drawn in the lower half of its box: flat base at the data point's
+ * y-coordinate, apex below it.
+ *
+ * Vico centers a point component on its data point, and both [TriangleShape] and
+ * [InvertedTriangleShape] draw in the upper half of the box, so neither can hang below a point.
+ * This one does, which is what the carbs half of a treatment marker on the BG graph needs:
+ * insulin grows upward from the reading ([TriangleShape]) and carbs downward from it.
+ * Same proportions as the other two.
+ */
+val TriangleBelowShape: Shape = GenericShape { size, _ ->
+    val baseHalf = size.width * 0.3f         // Narrow base for sharper triangle
+    val cx = size.width / 2f
+    moveTo(cx - baseHalf, size.height / 2f)  // Left base, at the data point
+    lineTo(cx + baseHalf, size.height / 2f)  // Right base, at the data point
+    lineTo(cx, size.height)                  // Bottom center (apex)
     close()
 }
 
@@ -619,6 +638,8 @@ data class ActivityOverlayScale(val zeroLevel: Double, val scale: Double) {
  * [activityMin] and [activityMax] are taken from the visible window only, like every other scale in
  * these graphs. They are nice-ified ([zeroFloorNiceRange]) even though no label is ever drawn from
  * them, so the curve's height steps in discrete jumps instead of wobbling on every scroll tick.
+ *
+ * A window whose activity is zero everywhere returns a zero scale, so the caller draws nothing.
  */
 fun activityOverlayScale(
     activityMin: Double,
@@ -628,6 +649,13 @@ fun activityOverlayScale(
     roomBelow: Double,
     heightFraction: Double = ACTIVITY_HEIGHT_FRACTION
 ): ActivityOverlayScale {
+    // Activity is zero across the whole window (no insulin on board) — there is no curve to draw.
+    // This has to be caught before the nice-ification: zeroFloorNiceRange(0.0, 0.0) comes back as
+    // 0..1, because niceScale widens a zero-width range by 1 so that it always has a usable tick
+    // step. That would give a positive scale and draw a flat line on [zeroLevel] — on the BG graph
+    // that is the low mark, the bottom edge of the in-range belt, where it reads as a second
+    // target line.
+    if (activityMin == 0.0 && activityMax == 0.0) return ActivityOverlayScale(zeroLevel, 0.0)
     val nice = zeroFloorNiceRange(activityMin, activityMax, SECONDARY_GRAPH_TICK_COUNT)
     val positiveLimit = if (nice.max > 0.0) roomAbove * heightFraction / nice.max else Double.MAX_VALUE
     val negativeLimit = if (nice.min < 0.0 && roomBelow > 0.0) roomBelow / -nice.min else Double.MAX_VALUE

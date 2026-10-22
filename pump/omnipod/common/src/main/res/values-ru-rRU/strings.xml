@@ -167,6 +167,9 @@
         <item quantity="many">Оповещений Pod: %1$s</item>
         <item quantity="other">Оповещений Pod: %1$s</item>
     </plurals>
+    <!-- Omnipod - History -->
+    <string name="omnipod_common_history_bolus_value">%1$.2f ед</string>
+    <string name="omnipod_common_history_total_delivered">Всего подано: %1$.2f ед</string>
     <string name="omnipod_common_preferences_notification_delivery_suspended_sound_enabled">Звук на приостановку подачи включен</string>
     <string name="omnipod_common_cmd_set_tbr">Установить TBR</string>
     <string name="omnipod_common_cmd_cancel_tbr_by_driver">Отменить TBR</string>
