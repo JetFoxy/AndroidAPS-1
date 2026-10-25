@@ -295,6 +295,11 @@ class PluginLifetimeWorkScanTest {
             "readStatus(unconfirmed_command). A read. SAFE to abandon - but see handleCommandConfirmation " +
                 "below, which is the reason unconfirmed commands are being chased in the first place."
         ),
+        "O5PumpPlugin.kt#refreshStatusOnUnacknowledgedCommands" to Site(
+            1,
+            "readStatus(omnipod_5_unconfirmed_command). A copy of OmnipodDashPumpPlugin#refreshStatusOnUnacknowledgedCommands. " +
+                "A read. SAFE to abandon."
+        ),
         "OmnipodErosPumpPlugin.kt#queueAcknowledgeAlertsCommand" to Site(
             1,
             "customCommand(CommandSilenceAlerts), result only logged. Silencing an alert is a pod write, but " +
@@ -342,6 +347,13 @@ class PluginLifetimeWorkScanTest {
                 "of the Clear Pump Alarm button (see the PLAN P.7 comment on that entry), never on its own. It " +
                 "queues CmdEventConfirmSet then awaits the result. SAFE to abandon, same reasoning as " +
                 "EquilPumpPlugin#getPumpStatus above: the command is already queued before any cancel point."
+        ),
+        "O5PumpPlugin.kt#queueBasalCorrectionIfNeeded" to Site(
+            1,
+            "customCommand(CommandDeliverBasalCorrection). DELIVERS INSULIN. The O5 copy of the correction in " +
+                "OmnipodDashPumpPlugin#handleCommandConfirmation, and the same decision: it must NOT be cancelled, " +
+                "and cancelling would not stop it anyway, because the command is already in the queue. The queued " +
+                "command checks the drift again before it sends anything. Rules out a per-enable pluginScope for O5 too."
         )
     )
 
