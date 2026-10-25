@@ -113,12 +113,12 @@ class DetermineBasalAutoISFTest : TestBaseWithProfile() {
         profile_percentage = 100
     )
 
-    private fun run(mealData: MealData, currentTemp: CurrentTemp = CurrentTemp(0, 0.0, null)): RT =
+    private fun run(mealData: MealData, currentTemp: CurrentTemp = CurrentTemp(0, 0.0, null), profile: OapsProfileAutoIsf = profile()): RT =
         sut.determine_basal(
             glucose_status = glucoseStatus(),
             currenttemp = currentTemp,
             iob_data_array = iobArray(),
-            profile = profile(),
+            profile = profile,
             autosens_data = AutosensResult(ratio = 1.0),
             meal_data = mealData,
             microBolusAllowed = false,
@@ -136,6 +136,21 @@ class DetermineBasalAutoISFTest : TestBaseWithProfile() {
         )
 
     private fun RT.console(): String = (consoleLog.orEmpty() + consoleError.orEmpty()).joinToString(" ")
+
+    @Test
+    fun `half basal exercise target is already mg-dl and is not converted again for mmol users`() {
+        // 7 mmol/L = 126 mg/dL, temp target 178.35 mg/dL: 26 / (26 + 78.35) = 0.25
+        val rT = run(
+            MealData(carbs = 0.0, mealCOB = 0.0, slopeFromMaxDeviation = 0.0, slopeFromMinDeviation = 0.0, lastBolusTime = 0L, lastCarbTime = 0L),
+            profile = profile().copy(
+                min_bg = 178.354341, max_bg = 178.354341, target_bg = 178.354341,
+                temptargetSet = true, high_temptarget_raises_sensitivity = true,
+                half_basal_exercise_target = 126, out_units = "mmol/L"
+            )
+        )
+
+        assertThat(rT.console()).contains("Sensitivity ratio set to 0.25")
+    }
 
     @Test
     fun `COB left after carbs aged out does not poison the prediction blend`() {

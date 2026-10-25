@@ -291,7 +291,7 @@ class DetermineBasalAutoISF(
         // when temptarget is 160 mg/dL, run 50% basal (120 = 75%; 140 = 60%),  80 mg/dL with low_temptarget_lowers_sensitivity would give 1.5x basal, but is limited to autosens_max (1.2x by default)
         val exerciseModeActive = high_temptarget_raises_sensitivity && profile.temptargetSet && Constants.isAboveNormalTarget(target_bg)
         val resistanceModeActive = profile.low_temptarget_lowers_sensitivity && profile.temptargetSet && Constants.isBelowNormalTarget(target_bg)
-        val mgdlHalfBasalTarget = profile.half_basal_exercise_target * if (profile.out_units == "mmol/L") Constants.MMOLL_TO_MGDL else 1.0
+        val mgdlHalfBasalTarget = profile.half_basal_exercise_target // already mg/dL, the plugin converts it when building the profile
 
         if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
             if (exerciseModeActive || resistanceModeActive) {
