@@ -35,6 +35,7 @@
     <string name="seconds_ago">seconds ago</string>
     <string name="in_days">in %1$.0f days</string>
     <string name="in_days_round">in %1$.0f days</string>
+    <string name="shortday">d</string>
     <string name="shorthour">h</string>
     <string name="days">days</string>
     <string name="hours">hours</string>
