@@ -27,8 +27,7 @@ import app.aaps.pump.apex.events.EventApexPumpDataChanged
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.ui.compose.StatusLevel
-import app.aaps.core.ui.compose.pump.ActionCategory
-import app.aaps.core.ui.compose.pump.PumpAction
+import app.aaps.core.ui.compose.ScreenAction
 import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.core.ui.compose.pump.PumpInfoRow
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
@@ -241,26 +240,24 @@ class ApexOverviewViewModel @Inject constructor(
 
         val primaryActions = buildList {
             add(
-                PumpAction(
+                ScreenAction(
                     label = rh.gs(CoreUiR.string.refresh),
                     icon = Icons.Filled.Refresh,
-                    category = ActionCategory.PRIMARY,
                     onClick = { onRefreshClick() }
                 )
             )
             if (isBolusing) {
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = rh.gs(R.string.uel_cancel_bolus),
                         icon = Icons.Filled.Cancel,
-                        category = ActionCategory.PRIMARY,
                         onClick = { onCancelBolusClick() }
                     )
                 )
             }
         }
 
-        val managementActions = emptyList<PumpAction>()
+        val managementActions = emptyList<ScreenAction>()
 
         return PumpOverviewUiState(
             statusBanner = statusBanner,

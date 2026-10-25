@@ -14,8 +14,7 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.ui.compose.pump.ActionCategory
-import app.aaps.core.ui.compose.pump.PumpAction
+import app.aaps.core.ui.compose.ScreenAction
 import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.core.ui.compose.pump.PumpInfoRow
 import app.aaps.core.ui.compose.pump.PumpOverviewUiState
@@ -153,52 +152,46 @@ class LumipodOverviewViewModel(
         val managementActions = buildList {
             if (paired) {
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = if (plugin.isConnected() || plugin.isConnecting()) rh.gs(R.string.lumipod_disconnect) else rh.gs(R.string.lumipod_connect),
                         icon = if (plugin.isConnected() || plugin.isConnecting()) Icons.Filled.BluetoothDisabled else Icons.Filled.Bluetooth,
-                        category = ActionCategory.MANAGEMENT,
                         onClick = { onConnectToggleClick() }
                     )
                 )
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = rh.gs(R.string.lumipod_fill_prime),
                         icon = Icons.Filled.SwapHoriz,
-                        category = ActionCategory.MANAGEMENT,
                         onClick = { onFillClick() }
                     )
                 )
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = rh.gs(R.string.lumipod_change_reservoir),
                         icon = Icons.Filled.SwapHoriz,
-                        category = ActionCategory.MANAGEMENT,
                         onClick = { onChangeReservoirClick() }
                     )
                 )
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = rh.gs(R.string.lumipod_unpair),
                         icon = Icons.Filled.BluetoothDisabled,
-                        category = ActionCategory.MANAGEMENT,
                         onClick = { onUnpairClick() }
                     )
                 )
             } else {
                 add(
-                    PumpAction(
+                    ScreenAction(
                         label = rh.gs(R.string.lumipod_pair),
                         icon = Icons.Filled.Bluetooth,
-                        category = ActionCategory.MANAGEMENT,
                         onClick = { onPairClick() }
                     )
                 )
             }
             add(
-                PumpAction(
+                ScreenAction(
                     label = rh.gs(CoreUiR.string.history),
                     icon = Icons.Filled.History,
-                    category = ActionCategory.MANAGEMENT,
                     onClick = { onHistoryClick() }
                 )
             )
@@ -208,10 +201,9 @@ class LumipodOverviewViewModel(
             statusBanner = communicationStatus.statusBanner(),
             infoRows = infoRows,
             primaryActions = listOf(
-                PumpAction(
+                ScreenAction(
                     label = rh.gs(CoreUiR.string.refresh),
                     icon = Icons.Filled.Refresh,
-                    category = ActionCategory.PRIMARY,
                     onClick = { onRefreshClick() }
                 )
             ),
