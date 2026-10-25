@@ -418,6 +418,7 @@ fun QuickWizardEditor(
                         onValueChange = onTtTargetChange,
                         valueRange = if (isMmol) 3.3..11.1 else 60.0..200.0,
                         step = if (isMmol) 0.1 else 1.0,
+                        decimalPlaces = if (isMmol) 1 else 0,
                         unitLabel = if (isMmol) CoreUiStrings.units_mmol else CoreUiStrings.units_mgdl,
                         modifier = Modifier.fillMaxWidth()
                     )
