@@ -217,6 +217,7 @@ dynisf_bg_cap|UnitDoubleKey|true
 dynisf_use_profile_percentage|BooleanKey|true
 dynisf_use_profile_sens|BooleanKey|true
 dynisf_velocity|IntKey|true
+eat_reminder|StringNonKey|false
 email_for_crash_report|StringKey|true
 enableSMB_after_carbs|BooleanKey|true
 enableSMB_always|BooleanKey|true

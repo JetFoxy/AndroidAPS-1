@@ -23,6 +23,9 @@ import dev.zacsweers.metro.Inject
  * `AlarmNotificationManager.scheduleScreenWakeAndLaunch`), and it fires to this same receiver with
  * [EXTRA_REALARM] set.
  *
+ * The same silencing runs when the user swipes the notification away ([EXTRA_SWIPED]): since Android 14
+ * even an ongoing notification can be swiped, and the looping sound must not outlive it (#5338).
+ *
  * A manifest [BroadcastReceiver] is not injected by the system, so it asks the graph itself - the
  * same way the other receivers in this module do.
  */
@@ -37,6 +40,9 @@ class AlarmMuteReceiver : MetroBroadcastReceiver() {
         const val SNOOZE_MINUTES = 5
 
         const val EXTRA_SNOOZE_MINUTES = "snoozeMinutes"
+
+        /** True when the user swiped the notification away instead of pressing Mute. Only changes the log. */
+        const val EXTRA_SWIPED = "app.aaps.implementation.alarmMute.swiped"
         const val EXTRA_STATUS = "status"
         const val EXTRA_TITLE = "title"
         const val EXTRA_SOUND = "sound"
@@ -61,7 +67,8 @@ class AlarmMuteReceiver : MetroBroadcastReceiver() {
             )
             return
         }
-        uiInteraction.stopAlarm("Notification mute action")
+        val swiped = intent.getBooleanExtra(EXTRA_SWIPED, false)
+        uiInteraction.stopAlarm(if (swiped) "Notification swiped away" else "Notification mute action")
         val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 0)
         if (snoozeMinutes > 0) scheduleRealarm(context, intent, snoozeMinutes)
     }

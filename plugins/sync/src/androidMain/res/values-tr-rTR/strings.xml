@@ -19,6 +19,11 @@
     <string name="blocked_by_connectivity">Bağlantı seçenekleri tarafından engellendi</string>
     <string name="no_connectivity">Bağlantı yok</string>
     <string name="unsupported_ns_version">Nightscout\'un desteklenmeyen sürümü</string>
+    <!-- AAPSClient -->
+    <!-- Authorized clients (paired devices that can issue signed commands) -->
+    <!-- Pair with master (client side PIN entry) -->
+    <!-- Client set-up from the master's QR code -->
+    <!-- Client-control orphan notification (master no longer recognises this client) -->
     <string name="ns_client">NSClient</string>
     <string name="ns_client_v3_title">NSClientV3</string>
     <string name="deliver_now">Simdi ilet</string>
@@ -99,6 +104,7 @@
     <string name="last_aps_result_na">Son sonuç mevcut değil!</string>
     <string name="loop_status_closed">KAPALI DÖNGÜ</string>
     <string name="loop_status_open">AÇIK DÖNGÜ</string>
+    <string name="loop_status_lgs">LGS</string>
     <string name="loop_status_disabled">DÖNGÜ DEVRE DIŞI</string>
     <string name="aps">APS (YPS)</string>
     <string name="last_run">Son Çalıştırma</string>
