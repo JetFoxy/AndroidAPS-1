@@ -1,7 +1,7 @@
 package app.aaps.plugins.automationstate.services
 
 import app.aaps.core.interfaces.automation.AutomationStateInterface
-import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.core.interfaces.sharedPreferences.KeyValueStore
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class AutomationStateService @Inject constructor(
-    private val sp: SP
+    private val sp: KeyValueStore
 ) : AutomationStateInterface {
 
     private var automationStates: HashMap<String, String> = HashMap()
