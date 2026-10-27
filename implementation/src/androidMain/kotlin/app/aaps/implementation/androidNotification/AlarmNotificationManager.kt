@@ -351,7 +351,8 @@ class AlarmNotificationManager(
             .setContentIntent(pendingIntent)
             .setDeleteIntent(swipePendingIntent)
             .addAction(0, rh.gs(app.aaps.core.ui.R.string.mute), mutePendingIntent)
-            .addAction(0, rh.gs(app.aaps.core.ui.R.string.mute5min), mute5MinPendingIntent)
+            // Not on the eat reminder: its own +5 min below moves the timer, and a snooze re-alarm would double it.
+            .apply { if (!eatReminder) addAction(0, rh.gs(app.aaps.core.ui.R.string.mute5min), mute5MinPendingIntent) }
             .apply {
                 // +5 min next to Mute, so the timer can be moved from the lock screen. Mute ends the timer
                 // (EatReminder.onAlarmStopped), like every other way of stopping its alarm.

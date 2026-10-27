@@ -83,7 +83,7 @@ class AlarmNotificationManagerFullScreenTest {
     fun theMuteButtonIsNotReportedAsASwipe() {
         sut().postFullScreenAlarm(status = "Check BG", title = "AAPS", sound = AlarmSound.ALARM)
 
-        val mute = shadowOf(checkNotNull(postedNotification().actions.single().actionIntent))
+        val mute = shadowOf(checkNotNull(postedNotification().actions.first().actionIntent))
         assertThat(mute.savedIntent.component?.className).isEqualTo(AlarmMuteReceiver::class.java.name)
         assertThat(mute.savedIntent.getBooleanExtra(AlarmMuteReceiver.EXTRA_SWIPED, false)).isFalse()
     }
@@ -111,10 +111,10 @@ class AlarmNotificationManagerFullScreenTest {
     }
 
     @Test
-    fun anOtherAlarmHasOnlyMute() {
+    fun anOtherAlarmHasMuteAndMuteFor5Minutes() {
         sut().postFullScreenAlarm(status = "Check BG", title = "AAPS", sound = AlarmSound.ALARM)
 
-        assertThat(postedNotification().actions).hasLength(1)
+        assertThat(postedNotification().actions).hasLength(2)
     }
 
     @Test
