@@ -40,11 +40,12 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.withEntries
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.data.time.SystemTimeZone
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.objects.extensions.put
 import app.aaps.core.objects.extensions.store
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.constraints.ConstraintsStrings
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -161,7 +162,7 @@ class SafetyPlugin(
         val end = parseMinutesOfDay(preferences.get(StringKey.NightModeEnd))
         if (start == null || end == null) return "invalid night mode time"
 
-        val currentMin = MidnightUtils.secondsFromMidnight(dateUtil.now()) / 60
+        val currentMin = MidnightTime.secondsFromMidnight(dateUtil.now(), SystemTimeZone.current()) / 60
         val offset = preferences.getRaw(UnitDoubleKey.NightModeBgOffset).roundToInt()
 
         // Displayed in the user's chosen unit (mmol/L or mg/dL), not the internal mg/dL.

@@ -259,11 +259,23 @@ class PreferencesImpl(
     }
 
     override fun get(key: UnitDoublePreferenceKey): Double =
-        if (simpleMode && key.defaultedBySM) profileUtil().valueInCurrentUnitsDetect(key.defaultValue)
-        else profileUtil().valueInCurrentUnitsDetect(sp.getDouble(key.key, key.defaultValue))
+        if (simpleMode && key.defaultedBySM) profileUtil().fromMgdlToUnits(key.defaultValue)
+        else unitDoubleDisplay(key, sp.getDouble(key.key, key.defaultValue))
 
     override fun getIfExists(key: UnitDoublePreferenceKey): Double? =
-        if (sp.contains(key.key)) profileUtil().valueInCurrentUnitsDetect(sp.getDouble(key.key, key.defaultValue)) else null
+        if (sp.contains(key.key)) unitDoubleDisplay(key, sp.getDouble(key.key, key.defaultValue)) else null
+
+    /**
+     * The stored value in display units.
+     *
+     * A value below the key's own mg/dL floor is a 3.3-era value, stored in the units the user was in
+     * then; that is what the old magnitude test (>= 36 means mg/dL) was for, and it is kept for those.
+     * Everything at or above the floor is mg/dL, including values below 36: night mode's offset (0-90)
+     * and a low overview mark (25-160) are inside that window, and multiplying them by 18 was the bug.
+     */
+    private fun unitDoubleDisplay(key: UnitDoublePreferenceKey, raw: Double): Double =
+        if (raw < key.minMgdl) profileUtil().valueInCurrentUnitsDetect(raw)
+        else profileUtil().fromMgdlToUnits(raw)
 
     override fun put(key: UnitDoublePreferenceKey, value: Double) {
         sp.putDouble(key.key, value)

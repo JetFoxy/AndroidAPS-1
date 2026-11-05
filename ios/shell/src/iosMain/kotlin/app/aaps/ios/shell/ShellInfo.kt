@@ -8,6 +8,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.implementation.logging.AAPSLoggerIos
 import app.aaps.ios.shell.di.IosProbeGraph
+import app.aaps.ios.shell.di.NoCrashReporter
 import app.aaps.ios.shell.prefs.IosStorage
 import app.aaps.shared.clientbindings.ClientGraphBindings
 import dev.zacsweers.metro.createGraphFactory
@@ -63,8 +64,8 @@ object ShellInfo {
      *   caller sees which step broke instead of only a crash.
      */
     fun checkDi(): String = try {
-        val graph = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings)
-        val other = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings)
+        val graph = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings, NoCrashReporter)
+        val other = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings, NoCrashReporter)
 
         val built = listOf(
             graph.noSmoothing, graph.avgSmoothing, graph.exponentialSmoothing, graph.noCalibration
@@ -179,16 +180,16 @@ object ShellInfo {
     /**
      * Looks for the alarm audio, and starts one briefly.
      *
-     * Two things here can fail without any compiler noticing. The four MP3s are copied into the
+     * Two things here can fail without any compiler noticing. The five MP3s are copied into the
      * bundle by a script in the Xcode project, so a rename on the Android side leaves them missing,
      * and `AVAudioPlayer` refuses to start for reasons - a bad file, a session it cannot activate -
      * that only show at run time. Both would end as an alarm that stays silent, which is the worst
      * way for this to break.
      */
     fun checkAlarm(): String = try {
-        val found = listOf("alarm", "urgentalarm", "error", "boluserror")
+        val found = listOf("alarm", "urgentalarm", "error", "boluserror", "eatreminder")
             .count { NSBundle.mainBundle.URLForResource(it, withExtension = "mp3") != null }
-        val graph = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings)
+        val graph = createGraphFactory<IosProbeGraph.Factory>().create(CoreObjectsGraph, ClientGraphBindings, NoCrashReporter)
         val player = graph.alarmSoundPlayer
         // Started and stopped straight away: this is a check that it runs, not a demonstration.
         player.play(AlarmSound.ERROR, AlarmSoundPlayer.OWNER_INTERNAL)
@@ -196,7 +197,7 @@ object ShellInfo {
         // Not "the alarm works": play() is asynchronous, so this only says the call was accepted.
         // Whether AVAudioPlayer actually started is in the log, and on the simulator it does not.
         listOf(
-            "alarm sounds bundled: $found of 4",
+            "alarm sounds bundled: $found of 5",
             "play requested: yes (see the log for whether audio started)"
         ).joinToString("\n")
     } catch (e: Throwable) {

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -29,6 +30,7 @@ import app.aaps.appshell.navigation.handleNotificationAction
 import app.aaps.appshell.navigation.handleQuickLaunchAction
 import app.aaps.appshell.navigation.handleSearchResultClick
 import app.aaps.core.interfaces.configuration.ExternalOptions
+import app.aaps.core.interfaces.configuration.initializeAndAnnounceReady
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
@@ -40,6 +42,7 @@ import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.LocalMetroViewModelFactory
 import app.aaps.core.ui.compose.metroViewModel
+import app.aaps.core.ui.compose.rememberOwnViewModelStoreOwner
 import app.aaps.desktop.shell.config.DesktopClientConfig
 import app.aaps.desktop.shell.config.GeneratedBuildInfo
 import app.aaps.desktop.shell.di.DesktopAppGraph
@@ -308,7 +311,11 @@ private fun startPlugins(graph: DesktopAppGraph) {
     // shown in and the order category defaults are picked in.
     val plugins = graph.contributedPlugins.entries.sortedBy { it.key }.map { it.value }
     graph.pluginStore.plugins = plugins
-    graph.configBuilder.initialize()
+    // Starts the plugins and says the app is ready once they have started. `IobCobCalculatorPlugin`
+    // runs the first IOB/COB calculation on that event, and subscribes to it in its own `onStart`,
+    // so it has to be announced after the start jobs finish. Only `MainApp` sent it, so desktop and
+    // iOS both showed an empty graph until the next glucose reading (nightscout/AndroidAPS#5485).
+    graph.configBuilder.initializeAndAnnounceReady(graph.appScope, graph.rxBus, graph.logger)
     // The periodic housekeeping Android gets from KeepAliveWorker. The work is shared; only the
     // trigger is not, because there is no WorkManager here.
     graph.periodicMaintenance.start(graph.appScope)
@@ -374,7 +381,11 @@ private fun AapsDesktopApp(graph: DesktopAppGraph, appIcon: Painter, appName: St
     // scroll position lost on a language change is acceptable where losing it constantly is not.
     val restart by graph.uiRestart.signal.collectAsState()
     key(restart) {
-    CompositionLocalProvider(LocalMetroViewModelFactory provides viewModelFactory) {
+    CompositionLocalProvider(
+        LocalMetroViewModelFactory provides viewModelFactory,
+        // New with every rebuild, so the view models are rebuilt too, not only the screens
+        LocalViewModelStoreOwner provides rememberOwnViewModelStoreOwner()
+    ) {
         AapsAppRoot(
             config = graph.config,
             preferences = graph.preferences,
@@ -530,7 +541,6 @@ private fun AapsDesktopApp(graph: DesktopAppGraph, appIcon: Painter, appName: St
                             commandQueue = graph.commandQueue,
                             pumpCommunicationStatus = graph.pumpCommunicationStatus,
                             appName = appName,
-                            authorizationFailedMessage = "Authorization failed",
                             onNavigate = { request -> navigator.handleNavigationRequest(request) },
                             onSearchResultClick = { entry -> navigator.handleSearchResultClick(entry) },
                             onNotificationActionClick = { n -> navigator.handleNotificationAction(n.id) },
@@ -543,7 +553,6 @@ private fun AapsDesktopApp(graph: DesktopAppGraph, appIcon: Painter, appName: St
                             onLaunchBrowser = { url -> graph.authBrowser.show(url) },
                             onBringToForeground = { logger.debug(LTag.CORE, "Desktop window is already in front") },
                             onRecreateActivity = { logger.notWiredYet("window recreate") },
-                            onAuthorizationFailed = { logger.error(LTag.CORE, "Authorization failed") },
                             autoShowNotificationSheet = false,
                             onAutoShowConsumed = {}
                         )

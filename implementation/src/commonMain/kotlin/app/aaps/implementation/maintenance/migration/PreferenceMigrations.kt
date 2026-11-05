@@ -1,6 +1,7 @@
 package app.aaps.implementation.maintenance.migration
 
 import app.aaps.core.data.configuration.Constants
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.model.TTPreset
@@ -118,6 +119,7 @@ class PreferenceMigrations(
         apsMode(sp)
         tempTargetPresets(sp)
         activityMonitorRetired(sp)
+        nightModeBgOffset(sp)
     }
 
     /**
@@ -142,6 +144,8 @@ class PreferenceMigrations(
             sp.remove("ConfigBuilder_INSULIN_${plugin}_Enabled")
             sp.remove("ConfigBuilder_INSULIN_${plugin}_Visible")
             sp.remove("ConfigBuilder_Enabled_INSULIN_$plugin")
+            // The renamed visibility row too, or an import lists all four as names it does not know
+            sp.remove("ConfigBuilder_Visible_INSULIN_$plugin")
         }
         sp.remove("insulin_oref_peak")
     }
@@ -215,6 +219,34 @@ class PreferenceMigrations(
         listOf(UnitDoubleKey.OverviewLowMark.key, UnitDoubleKey.OverviewHighMark.key).forEach { name ->
             if (LegacyPreferenceValue.asDouble(values[name]) == 0.0) sp.remove(name)
         }
+    }
+
+    /**
+     * Night mode's BG offset is a `UnitDoubleKey` in mg/dL now, but before this branch it was a plain
+     * `DoubleKey` stored in the user's display units. The stored name is the only thing connecting a
+     * value to the code that reads it, so the name is changed together with the unit: [LEGACY_OFFSET]
+     * is moved to [UnitDoubleKey.NightModeBgOffset]'s name and converted once here.
+     *
+     * A value this build already wrote is mg/dL, and there the keys' own bounds do the distinguishing:
+     * only a legacy mmol/L offset is a small number (inside [MMOL_OFFSET_RANGE]); a meaningful mg/dL
+     * offset is at least about 9. A value above [UnitDoubleKey.NightModeBgOffset.maxMgdl] cannot be a
+     * real offset either, and is what the old magnitude test (>= 36 means mg/dL) did to a small mg/dL
+     * value, so it is scaled back.
+     *
+     * Anything unreadable is left where it is, as every migration here does: skipping is the only
+     * answer that cannot invent a setting.
+     */
+    private fun nightModeBgOffset(sp: KeyValueStore) {
+        val name = LEGACY_OFFSET
+        val value = LegacyPreferenceValue.asDouble(sp.getAll()[name]) ?: return
+        val units = GlucoseUnit.fromText(sp.getString(StringKey.GeneralUnits.key, StringKey.GeneralUnits.defaultValue))
+        val mgdl = when {
+            units == GlucoseUnit.MMOL && value in MMOL_OFFSET_RANGE -> profileUtil.convertToMgdl(value, GlucoseUnit.MMOL)
+            value > UnitDoubleKey.NightModeBgOffset.maxMgdl -> value / Constants.MMOLL_TO_MGDL
+            else -> value
+        }
+        sp.remove(name)
+        sp.putDouble(UnitDoubleKey.NightModeBgOffset.key, mgdl)
     }
 
     /**
@@ -497,6 +529,12 @@ class PreferenceMigrations(
     private companion object {
 
         const val LOCAL_PROFILE_PREFIX = "LocalProfile_"
+
+        /** The stored name of night mode's BG offset before it became a mg/dL [UnitDoubleKey]. */
+        const val LEGACY_OFFSET = "night_mode_glucose_offset"
+
+        /** The values the old offset was offered in mmol/L: 0.1-5.0. */
+        val MMOL_OFFSET_RANGE = 0.1..5.0
 
         /** The five schedules a profile carries, and the key each one moves to. */
         val SCHEDULE_FIELDS = mapOf(

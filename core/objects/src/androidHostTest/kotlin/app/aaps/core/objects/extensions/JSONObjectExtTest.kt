@@ -55,7 +55,9 @@ class JSONObjectExtTest {
         val prefs = mock<Preferences>()
         whenever(prefs.get(IntKey.OverviewCarbsButtonIncrement1)).thenReturn(7)
         whenever(prefs.get(DoubleKey.OverviewInsulinButtonIncrement1)).thenReturn(2.5)
-        whenever(prefs.get(UnitDoubleKey.OverviewLowMark)).thenReturn(80.0)
+        // Display units are mmol here; the exported value must still be the stored mg/dL.
+        whenever(prefs.get(UnitDoubleKey.OverviewLowMark)).thenReturn(4.4)
+        whenever(prefs.getRaw(UnitDoubleKey.OverviewLowMark)).thenReturn(80.0)
         whenever(prefs.get(StringNonKey.QuickWizard)).thenReturn("qw")
         whenever(prefs.get(BooleanNonKey.GeneralSetupWizardProcessed)).thenReturn(true)
 
@@ -71,6 +73,33 @@ class JSONObjectExtTest {
         assertThat(j.getDouble(UnitDoubleKey.OverviewLowMark.key)).isEqualTo(80.0)
         assertThat(j.getString(StringNonKey.QuickWizard.key)).isEqualTo("qw")
         assertThat(j.getBoolean(BooleanNonKey.GeneralSetupWizardProcessed.key)).isTrue()
+    }
+
+    /**
+     * The plugin/running configuration is applied with a raw `put`, so it has to carry the stored
+     * mg/dL value. Exporting the display value would turn a 1.0 mmol/L night offset into 1 mg/dL on
+     * the device that applies the configuration.
+     */
+    @Test
+    fun unitDoublePut_exportsTheStoredMgdlNotTheDisplayValue() {
+        val prefs = mock<Preferences>()
+        whenever(prefs.get(UnitDoubleKey.NightModeBgOffset)).thenReturn(1.0)
+        whenever(prefs.getRaw(UnitDoubleKey.NightModeBgOffset)).thenReturn(18.01559)
+
+        val j = JSONObject().put(UnitDoubleKey.NightModeBgOffset, prefs)
+
+        assertThat(j.getDouble(UnitDoubleKey.NightModeBgOffset.key)).isEqualTo(18.01559)
+    }
+
+    @Test
+    fun kotlinxUnitDoublePut_exportsTheStoredMgdlNotTheDisplayValue() {
+        val prefs = mock<Preferences>()
+        whenever(prefs.get(UnitDoubleKey.NightModeBgOffset)).thenReturn(1.0)
+        whenever(prefs.getRaw(UnitDoubleKey.NightModeBgOffset)).thenReturn(18.01559)
+
+        val j = buildJsonObject { }.put(UnitDoubleKey.NightModeBgOffset, prefs)
+
+        assertThat(j.getValue(UnitDoubleKey.NightModeBgOffset.key).jsonPrimitive.double).isEqualTo(18.01559)
     }
 
     @Test

@@ -373,7 +373,7 @@ nfccommunicator_remotecommandsallowed|BooleanKey|true
 night_mode_begin|StringKey|true
 night_mode_cob|BooleanKey|true
 night_mode_end|StringKey|true
-night_mode_glucose_offset|UnitDoubleKey|true
+night_mode_glucose_offset_mgdl|UnitDoubleKey|true
 night_mode_low_tt|BooleanKey|true
 night_mode|BooleanKey|true
 notification_reader_dedup_state|StringNonKey|true

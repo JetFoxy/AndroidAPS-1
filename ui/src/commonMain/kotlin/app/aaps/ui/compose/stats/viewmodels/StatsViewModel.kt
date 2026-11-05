@@ -201,8 +201,8 @@ class StatsViewModel(
                     val readings = persistenceLayer.getBgReadingsDataFromTimeToTime(range.startTime(endTime), endTime, true)
                     calculateAgpStatsData(
                         readings = readings,
-                        lowMgdl = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.OverviewLowMark)),
-                        highMgdl = profileUtil.convertToMgdlDetect(preferences.get(UnitDoubleKey.OverviewHighMark))
+                        lowMgdl = preferences.getRaw(UnitDoubleKey.OverviewLowMark),
+                        highMgdl = preferences.getRaw(UnitDoubleKey.OverviewHighMark)
                     )
                 }
                 _uiState.update { it.copy(agpStatsData = data, agpLoading = false) }

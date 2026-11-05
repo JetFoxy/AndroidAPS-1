@@ -157,10 +157,8 @@ internal class StatsViewModelTest {
             sourceSensor = SourceSensor.UNKNOWN
         )
         whenever(dateUtil.now()).thenReturn(now)
-        whenever(preferences.get(UnitDoubleKey.OverviewLowMark)).thenReturn(72.0)
-        whenever(preferences.get(UnitDoubleKey.OverviewHighMark)).thenReturn(180.0)
-        whenever(profileUtil.convertToMgdlDetect(72.0)).thenReturn(72.0)
-        whenever(profileUtil.convertToMgdlDetect(180.0)).thenReturn(180.0)
+        whenever(preferences.getRaw(UnitDoubleKey.OverviewLowMark)).thenReturn(72.0)
+        whenever(preferences.getRaw(UnitDoubleKey.OverviewHighMark)).thenReturn(180.0)
         whenever(persistenceLayer.getBgReadingsDataFromTimeToTime(range.startTime(now), now, true)).thenReturn(listOf(reading))
         Dispatchers.setMain(UnconfinedTestDispatcher())
 

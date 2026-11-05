@@ -57,7 +57,6 @@
     <string name="goingtodeliver">Будет подано %1$.2f ед инс</string>
     <string name="androidaps_start">AAPS запущен</string>
     <string name="format_hours">%1$.2f ч</string>
-    <string name="format_mins">%1$d мин</string>
     <string name="objectives">Цели</string>
     <string name="please_wait">Подождите…</string>
     <string name="stop">Стоп</string>
@@ -65,7 +64,6 @@
     <string name="no_profile_set">ПРОФИЛЬ НЕ ЗАДАН</string>
     <string name="active"><![CDATA[Активен]]></string>
     <string name="date">Дата</string>
-    <string name="units_label">единицы</string>
     <string name="dia_label">DIA (время действия инсулина)</string>
     <string name="ic_label">Углеводный коэффициент IC (ГУ/ед. инс)</string>
     <string name="isf_label">ISF (чувствительность к инсулину)</string>
@@ -230,6 +228,8 @@
     <string name="pump_battery_change">Замена батареи помпы</string>
     <string name="temporary_target">Временная цель</string>
     <string name="running_mode">Текущий режим</string>
+    <!-- Client-control action labels (shown in the pending/failure modal as "Couldn't {label}") -->
+    <!-- Client-control failure reasons (mapped from a FailureReason code on the showing device) -->
     <string name="careportal_temporarytargetvalue">Временное целевое значение</string>
     <string name="careportal_temporarytargetcancel">Отмена временной цели</string>
     <string name="boluswizard">Мастер Болюса</string>
@@ -444,17 +444,7 @@
     <string name="wizard_no_actual_bg">Нет данных ГК для основы расчета!</string>
     <string name="wizard_no_active_profile">Активный профиль не установлен!</string>
     <string name="wizard_carbs_constraint">Нарушено ограничение по углеводам!</string>
-    <string name="wizard_explain_calc">Кальк (IC:%1$.1f ISF: %2$.1f)</string>
-    <string name="wizard_explain_carbs">Углеводов: %1$.2fгУ</string>
-    <string name="wizard_explain_cob">Акт Инс COB: %1$.0fг %2$.2fед</string>
-    <string name="wizard_explain_bg">ГК: %1$.2f</string>
-    <string name="wizard_explain_iob">IOB: %1$.2fед</string>
-    <string name="wizard_explain_superbolus">Суперболюс:%1$.2fед</string>
-    <string name="wizard_explain_trend">тренд 15\': %1$.2f</string>
-    <string name="wizard_explain_percent">В процентах: %1$.2fед x %2$d%% = %3$.2f</string>
     <string name="wizard_constraint_bolus_size">Нарушено ограничение по инсулину!\nНевозможно подать %1$.2fед</string>
-    <string name="wizard_explain_tt">ВремЦ: %1$s</string>
-    <string name="wizard_explain_tt_to">%1$s до %2$s</string>
     <string name="wizard_pump_not_available">Нет помпы!</string>
     <string name="quick_wizard_not_available">Выбранный мастер быстрого доступа больше недоступен, обновите плитку</string>
     <!--    Preferences-->
@@ -530,7 +520,6 @@
     <string name="unattended_settings_export">Автоматический экспорт настроек</string>
     <!-- Maintenance bottom sheet descriptions -->
     <!-- Cloud directory dialog (Compose) -->
-    <string name="format_hour_minute">%1$dч %2$dмин</string>
     <string name="clear_cloud_settings">Очистить настройки облака</string>
     <string name="clear_cloud_settings_message">Это переключит на локальное хранилище и очистит авторизацию. Продолжить?</string>
     <string name="cloud_connection_failed">Не удалось подключиться к облачному хранилищу</string>
@@ -547,7 +536,6 @@
     <string name="pump_paired" comment="26 characters max for translation">Помпа сопряжена</string>
     <!--    BlePreCheck-->
     <string name="ble_not_supported">Bluetooth с низким энергопотреблением не поддерживается.</string>
-    <string name="ble_not_supported_or_not_paired">Bluetooth Low Energy не поддерживается или устройство не сопряжено.</string>
     <string name="ble_not_enabled">Bluetooth не включен.</string>
     <!--    Preferences -->
     <string name="nav_plugin_preferences">Настройки расширений</string>
@@ -642,7 +630,22 @@
     <!--    BLE Scan Step (shared pump pairing) -->
     <!-- Graph configuration -->
     <!-- Graph series short names (used as graph labels, keep very short) -->
-    <!-- Treatment actions -->
+    <!-- Graph series full names (used in the graph settings, where there is room) -->
+    <string name="prefs_range_title">Диапазон для визуализации</string>
+    <string name="format_mins">%1$d мин</string>
+    <string name="units_label">единицы</string>
+    <string name="wizard_explain_calc">Кальк (IC:%1$.1f ISF: %2$.1f)</string>
+    <string name="wizard_explain_carbs">Углеводов: %1$.2fгУ</string>
+    <string name="wizard_explain_cob">Акт Инс COB: %1$.0fг %2$.2fед</string>
+    <string name="wizard_explain_bg">ГК: %1$.2f</string>
+    <string name="wizard_explain_iob">IOB: %1$.2fед</string>
+    <string name="wizard_explain_superbolus">Суперболюс:%1$.2fед</string>
+    <string name="wizard_explain_trend">тренд 15\': %1$.2f</string>
+    <string name="wizard_explain_percent">В процентах: %1$.2fед x %2$d%% = %3$.2f</string>
+    <string name="wizard_explain_tt">ВремЦ: %1$s</string>
+    <string name="wizard_explain_tt_to">%1$s до %2$s</string>
+    <string name="format_hour_minute">%1$dч %2$dмин</string>
+    <string name="ble_not_supported_or_not_paired">Bluetooth Low Energy не поддерживается или устройство не сопряжено.</string>
     <string name="cgm_sensor_insert">Установка сенсора</string>
     <string name="careportal_cgm_sensor_stop">Остановка сенсора</string>
     <string name="treatment_desc">Общее примечание</string>
@@ -660,7 +663,6 @@
     <string name="treatment_battery_change_desc">Смена батареи</string>
     <string name="treatment_cannula_change_desc">Смена катетера</string>
     <string name="treatment_fill_desc">Заправка</string>
-    <!-- Scene -->
     <string name="scene">Сцена</string>
     <string name="scenes">Сцены</string>
     <string name="scene_desc">Предустановки ситуаций — активируйте несколько действий сразу</string>
@@ -674,7 +676,6 @@
     <string name="scene_conflict_active_profile">Активное переключение профиля будет заменено</string>
     <string name="scene_conflict_active_running_mode">Активный режим работы будет заменён</string>
     <string name="scene_conflict_active_scene">Активная сцена \"%1$s\" будет завершена первой</string>
-    <!-- Scene actions -->
     <string name="scene_action_tt">Временная цель: %1$s</string>
     <string name="scene_action_profile">Профиль: %1$s %2$d%%</string>
     <string name="scene_action_smb_on">SMB ВКЛ</string>
@@ -683,7 +684,6 @@
     <string name="scene_action_careportal">Журнал: %1$s</string>
     <string name="scene_action_count">%1$d действий</string>
     <string name="scene_start_from_template">Начать с шаблона</string>
-    <!-- Scene editor -->
     <string name="scene_editor_reason">Причина</string>
     <string name="scene_editor_target">Цель</string>
     <string name="scene_editor_tt_preset">Предустановка ВЦ</string>
@@ -700,21 +700,18 @@
     <string name="scene_editor_disabled">Выключено</string>
     <string name="scene_summary">%1$d действий, %2$s</string>
     <string name="scene_duration_indefinite">Бессрочно (завершить вручную)</string>
-    <!-- Scene status -->
     <string name="scene_some_actions_failed">Некоторые действия не выполнены</string>
     <string name="scene_no_active">Нет активной сцены</string>
     <string name="scene_some_reverts_failed">Некоторые действия отмены не выполнены</string>
     <string name="scene_no_profile_store">Хранилище профилей недоступно</string>
     <string name="scene_no_actions">Сцена не содержит действий</string>
     <string name="scene_profile_not_found">Профиль \"%1$s\" не найден</string>
-    <!-- Scene revert actions -->
     <string name="scene_revert_tt">Отменить временную цель</string>
     <string name="scene_revert_profile">Отменить переключение профиля</string>
     <string name="scene_revert_smb_on">Включить SMB обратно</string>
     <string name="scene_revert_smb_off">Отключить SMB</string>
     <string name="scene_revert_loop_mode">Отменить изменение режима работы</string>
     <string name="scene_careportal_no_revert">Записи CarePortal не будут отменены</string>
-    <!-- Insulin Concentration -->
     <string name="ins_concentration_confirmed">Инсулин %1$s подтвержден</string>
     <string name="concentration_disable_blocked">Невозможно отключить поддержку концентрации пока существуют инсулины отличные от U100. Удалите все конфигурации инсулина отличного от U100 и переключитесь на профиль U100.</string>
     <string name="simple_mode_blocked_by_concentration">Невозможно включить простой режим при использовании инсулина отличного от U100. Сначала переключитесь на инсулин U100.</string>
@@ -741,8 +738,6 @@
     <string name="manage_site_rotation_desc">Отслеживание и ротация мест установки инфузионного набора</string>
     <string name="manage_quickwizard_desc">Управление предустановками быстрого ассистента</string>
     <string name="manage_food_desc">Управление записями базы данных продуктов</string>
-
-    <!-- Navigation items -->
     <string name="nav_configuration">Конфигуратор</string>
     <string name="nav_configuration_desc">Настройка конфигурации (CGM, помпа, ...) и включение функций</string>
     <string name="nav_setupwizard_desc">Пошаговая настройка AAPS</string>
@@ -1009,5 +1004,4 @@
     <string name="graph_number">График %1$d</string>
     <string name="graph_bg">График ГК</string>
     <string name="graph_height">Высота графика [dp]</string>
-    <string name="prefs_range_title">Диапазон для визуализации</string>
 </resources>

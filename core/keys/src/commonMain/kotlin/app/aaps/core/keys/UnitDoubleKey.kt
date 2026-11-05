@@ -54,7 +54,9 @@ enum class UnitDoubleKey(
         defaultedBySM = true
     ),
     NightModeBgOffset(
-        key = "night_mode_glucose_offset",
+        // "night_mode_glucose_offset" held display units before the KMP branch; the same name may
+        // never mean mg/dL, so the value is migrated to this name once, see PreferenceMigrations.
+        key = "night_mode_glucose_offset_mgdl",
         defaultValue = 0.0,
         minMgdl = 0,
         maxMgdl = 90,

@@ -1,5 +1,6 @@
 package app.aaps.implementation.maintenance.migration
 
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.RM
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
@@ -374,6 +375,78 @@ class PreferenceMigrationsTest {
         val presets = store.getString("temp_target_presets", "").toTTPresets()
         assertThat(presets.single().targetValue).isEqualTo(100.0)
         verify(profileUtil).convertToMgdlDetect(100.0)
+    }
+
+    // ----- Night mode's BG offset -----
+
+    /**
+     * The offset was a plain `DoubleKey` in display units before the KMP branch, and its stored name
+     * now belongs to a `UnitDoubleKey` in mg/dL. Keeping the name would silently reinterpret every
+     * user's value, so the migration moves it to the new name and converts it once.
+     */
+    @Test fun `a legacy mmol night offset is converted to mgdl and moved to the new key`() = runTest {
+        val store = storeOf("units" to "mmol", "night_mode_glucose_offset" to 1.0)
+        whenever(profileUtil.convertToMgdl(1.0, GlucoseUnit.MMOL)).thenReturn(18.01559)
+
+        sut().migrate(store)
+
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isWithin(0.01).of(18.01559)
+        assertThat(store.contains("night_mode_glucose_offset")).isFalse()
+    }
+
+    @Test fun `a legacy mgdl night offset is kept as it is`() = runTest {
+        val store = storeOf("units" to "mg/dl", "night_mode_glucose_offset" to 18.0)
+
+        sut().migrate(store)
+
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isEqualTo(18.0)
+        assertThat(store.contains("night_mode_glucose_offset")).isFalse()
+    }
+
+    @Test fun `an offset this build already stored in mgdl is not converted again`() = runTest {
+        val store = storeOf("units" to "mmol", "night_mode_glucose_offset" to 18.0)
+
+        sut().migrate(store)
+
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isEqualTo(18.0)
+        verify(profileUtil, never()).convertToMgdl(any(), any())
+    }
+
+    @Test fun `an offset this build stored from 0_5 mmol is not converted again`() = runTest {
+        val store = storeOf("units" to "mmol", "night_mode_glucose_offset" to 9.007795)
+
+        sut().migrate(store)
+
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isWithin(0.001).of(9.007795)
+        verify(profileUtil, never()).convertToMgdl(any(), any())
+    }
+
+    @Test fun `an offset written above the key's range is a converted one and is scaled back`() = runTest {
+        val store = storeOf("units" to "mg/dl", "night_mode_glucose_offset" to 324.0)
+
+        sut().migrate(store)
+
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isWithin(0.1).of(18.0)
+    }
+
+    @Test fun `an unreadable night offset is left in place rather than moved or guessed`() = runTest {
+        val store = storeOf("units" to "mmol", "night_mode_glucose_offset" to "not a number")
+
+        sut().migrate(store)
+
+        assertThat(store.contains("night_mode_glucose_offset")).isTrue()
+        assertThat(store.contains("night_mode_glucose_offset_mgdl")).isFalse()
+    }
+
+    @Test fun `an already migrated night offset is not converted a second time`() = runTest {
+        val store = storeOf("units" to "mmol", "night_mode_glucose_offset_mgdl" to 18.0)
+
+        sut().migrate(store)
+        val afterFirst = store.asTextMap()
+        sut().migrate(store)
+
+        assertThat(store.asTextMap()).isEqualTo(afterFirst)
+        assertThat(store.getDouble("night_mode_glucose_offset_mgdl", 0.0)).isEqualTo(18.0)
     }
 
 }
