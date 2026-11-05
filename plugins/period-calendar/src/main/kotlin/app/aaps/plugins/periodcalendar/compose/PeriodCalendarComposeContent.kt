@@ -2,6 +2,7 @@ package app.aaps.plugins.periodcalendar.compose
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -26,6 +28,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,10 +47,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.graphics.Paint
 import app.aaps.core.ui.compose.metroViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
@@ -55,7 +65,9 @@ import app.aaps.plugins.periodcalendar.R
 import app.aaps.core.ui.R as CoreUiR
 import app.aaps.plugins.periodcalendar.model.CycleInterval
 import app.aaps.plugins.periodcalendar.model.CyclePhase
+import app.aaps.plugins.periodcalendar.services.CycleDayStatsService
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
 
 class PeriodCalendarComposeContent : ComposablePluginContent {
@@ -91,6 +103,8 @@ class PeriodCalendarComposeContent : ComposablePluginContent {
             onDeletePhase = viewModel::deletePhase,
             onToggleNotifyCycleStart = viewModel::toggleNotifyCycleStart,
             onToggleNotifyPhaseChange = viewModel::toggleNotifyPhaseChange,
+            onLoadStats = viewModel::loadStats,
+            onStatsModeChange = viewModel::setStatsMode,
             onNavigateBack = onNavigateBack
         )
     }
@@ -106,6 +120,8 @@ fun PeriodCalendarScreen(
     onDeletePhase: (Int) -> Unit,
     onToggleNotifyCycleStart: (Boolean) -> Unit,
     onToggleNotifyPhaseChange: (Boolean) -> Unit,
+    onLoadStats: () -> Unit,
+    onStatsModeChange: (CycleDayStatsMode) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     var showSetDayDialog by remember { mutableStateOf(false) }
@@ -113,6 +129,8 @@ fun PeriodCalendarScreen(
     var editingPhaseIndex by remember { mutableIntStateOf(-1) }
     var showConfirmReset by remember { mutableStateOf(false) }
     var showConfirmClear by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { onLoadStats() }
 
     Scaffold(
         modifier = Modifier.fillMaxSize()
@@ -141,6 +159,10 @@ fun PeriodCalendarScreen(
                     intervals = state.cycleIntervals,
                     averageCycleLength = state.averageCycleLength
                 )
+            }
+
+            item {
+                CycleDayStatsSection(state = state, onModeChange = onStatsModeChange)
             }
 
             item {
@@ -596,4 +618,178 @@ fun PhaseConfigDialog(
             }
         }
     )
+}
+
+@Composable
+private fun CycleDayStatsSection(
+    state: PeriodCalendarUiState,
+    onModeChange: (CycleDayStatsMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.graph_tab),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = stringResource(R.string.graph_mode_selector),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CycleDayStatsMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = state.statsMode == mode,
+                    onClick = { onModeChange(mode) },
+                    label = { Text(stringResource(mode.labelRes())) }
+                )
+            }
+        }
+        val stats = state.stats
+        when {
+            state.statsLoading && stats == null ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+
+            stats == null || stats.statsByDay.isEmpty() ->
+                Text(
+                    text = stringResource(R.string.graph_no_data),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+            else -> {
+                val points = stats.statsByDay.mapNotNull { day ->
+                    day.valueFor(state.statsMode)?.takeIf { it > 0 }?.let { day.cycleDay to it }
+                }
+                if (points.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.graph_no_data),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    CycleDayStatsChart(
+                        points = points,
+                        maxCycleDay = stats.maxCycleDay,
+                        color = state.statsMode.color()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CycleDayStatsChart(
+    points: List<Pair<Int, Double>>,
+    maxCycleDay: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val numberFormat = remember {
+        NumberFormat.getInstance().apply { maximumFractionDigits = 1 }
+    }
+    val labelPaint = remember(labelColor) {
+        Paint().apply {
+            isAntiAlias = true
+            this.color = labelColor.toArgb()
+        }
+    }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(200.dp)
+    ) {
+        if (points.isEmpty()) return@Canvas
+        labelPaint.textSize = 10.dp.toPx()
+        val left = 40.dp.toPx()
+        val right = 8.dp.toPx()
+        val top = 8.dp.toPx()
+        val bottom = 20.dp.toPx()
+        val plotWidth = size.width - left - right
+        val plotHeight = size.height - top - bottom
+        if (plotWidth <= 0f || plotHeight <= 0f) return@Canvas
+        val maxY = (points.maxOf { it.second } * 1.1).coerceAtLeast(1.0)
+        val maxDay = maxCycleDay.coerceAtLeast(28)
+
+        fun x(day: Int) = left + day.toFloat() / maxDay * plotWidth
+        fun y(value: Double) = top + plotHeight - (value / maxY * plotHeight).toFloat()
+
+        for (i in 0..2) {
+            val gridY = top + plotHeight * (1f - i / 2f)
+            drawLine(
+                color = gridColor,
+                start = Offset(left, gridY),
+                end = Offset(left + plotWidth, gridY),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawContext.canvas.nativeCanvas.drawText(
+                numberFormat.format(maxY * i / 2.0),
+                2.dp.toPx(),
+                gridY + labelPaint.textSize / 3f,
+                labelPaint
+            )
+        }
+
+        val path = Path()
+        points.forEachIndexed { index, (day, value) ->
+            if (index == 0) path.moveTo(x(day), y(value)) else path.lineTo(x(day), y(value))
+        }
+        drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+        points.forEach { (day, value) ->
+            drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x(day), y(value)))
+        }
+
+        val labelStep = (maxDay / 6).coerceAtLeast(1)
+        var day = 1
+        while (day <= maxDay) {
+            val label = day.toString()
+            drawContext.canvas.nativeCanvas.drawText(
+                label,
+                x(day) - labelPaint.measureText(label) / 2f,
+                size.height - 4.dp.toPx(),
+                labelPaint
+            )
+            day += labelStep
+        }
+    }
+}
+
+private fun CycleDayStatsService.CycleDayStats.valueFor(mode: CycleDayStatsMode): Double? = when (mode) {
+    CycleDayStatsMode.TDD_TOTAL -> tddTotal
+    CycleDayStatsMode.TDD_BASAL -> tddBasal
+    CycleDayStatsMode.TDD_BOLUS -> tddBolus
+    CycleDayStatsMode.TDD_CARBS -> tddCarbs
+    CycleDayStatsMode.ISF -> isfMgdl
+    CycleDayStatsMode.IC -> ic
+}
+
+private fun CycleDayStatsMode.labelRes(): Int = when (this) {
+    CycleDayStatsMode.TDD_TOTAL -> R.string.graph_tdd_total
+    CycleDayStatsMode.TDD_BASAL -> R.string.graph_tdd_basal
+    CycleDayStatsMode.TDD_BOLUS -> R.string.graph_tdd_bolus
+    CycleDayStatsMode.TDD_CARBS -> R.string.graph_tdd_carbs
+    CycleDayStatsMode.ISF -> R.string.graph_isf
+    CycleDayStatsMode.IC -> R.string.graph_ic
+}
+
+private fun CycleDayStatsMode.color(): Color = when (this) {
+    CycleDayStatsMode.TDD_TOTAL -> Color(0xFF4CAF50)
+    CycleDayStatsMode.TDD_BASAL -> Color(0xFF2196F3)
+    CycleDayStatsMode.TDD_BOLUS -> Color(0xFFFF9800)
+    CycleDayStatsMode.TDD_CARBS -> Color(0xFF9C27B0)
+    CycleDayStatsMode.ISF -> Color(0xFFF44336)
+    CycleDayStatsMode.IC -> Color(0xFF00BCD4)
 }

@@ -35,7 +35,19 @@ class CycleDayStatsService
             val maxCycleDay: Int,
         )
 
-        suspend fun getAggregatedStats(daysOfHistory: Int = 90): AggregatedCycleStats {
+        companion object {
+            /** How far back the plugin's statistics look. More than the 99-day cycle cap by design. */
+            const val DEFAULT_HISTORY_DAYS = 180
+        }
+
+        /**
+         * Aggregates the per-cycle-day statistics over [daysOfHistory] days.
+         *
+         * The old 90-day window sat just under the 99-day cycle cap, so the graph could never show
+         * a full history. 180 covers the long tail of cycle lengths while keeping the first TDD
+         * calculation bounded; the days it needs are cached afterwards.
+         */
+        suspend fun getAggregatedStats(daysOfHistory: Int = DEFAULT_HISTORY_DAYS): AggregatedCycleStats {
             val historicalDays = cycleCounterService.getHistoricalCycleDays()
             if (historicalDays.isEmpty()) {
                 return AggregatedCycleStats(emptyList(), 0)

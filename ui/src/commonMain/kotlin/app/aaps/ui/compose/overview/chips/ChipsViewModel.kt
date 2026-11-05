@@ -10,6 +10,8 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.overview.SensitivityOverview
 import app.aaps.core.interfaces.overview.graph.OverviewDataCache
+import app.aaps.core.interfaces.periodcalendar.PeriodCalendar
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventShowDialog
@@ -40,7 +42,8 @@ class ChipsViewModel(
     private val sensitivityOverview: SensitivityOverview,
     private val rh: TextResolver,
     private val decimalFormatter: DecimalFormatter,
-    private val rxBus: RxBus
+    private val rxBus: RxBus,
+    private val activePlugin: ActivePlugin
 ) : ViewModel() {
 
     @AssistedFactory
@@ -105,6 +108,21 @@ class ChipsViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SensitivityUiState()
+    )
+
+    val cycleDayText: StateFlow<String> = flow {
+        while (true) {
+            val plugin = activePlugin.getSpecificPluginsListByInterface(PeriodCalendar::class).firstOrNull()
+            val text = if (plugin != null && plugin.isEnabled()) {
+                (plugin as? PeriodCalendar)?.getCycleDayText().orEmpty()
+            } else ""
+            emit(text)
+            delay(60_000L)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ""
     )
 
     private suspend fun buildSensitivityUiState(): SensitivityUiState {
