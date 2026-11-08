@@ -10,7 +10,6 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.sin
 import kotlin.time.measureTime
 
@@ -219,20 +218,46 @@ internal class UnscentedKalmanFilterPluginTest {
 
     // A source whose observation arrives every minute used to be silently un-filtered: the segment
     // gate rejected spacing below 2 minutes, so every point fell through to the raw-copy fallback and
-    // stacked a second, unfiltered stage on top of the source. The Sibionics profile accepts the
-    // spacing; the default profile must keep the old behaviour for everything else.
-    @Test fun `one minute spacing is filtered for a source with a profile and falls back otherwise`() {
+    // stacked a second, unfiltered stage on top of the source. The gate now follows the source's own
+    // cadence, so any one-minute stream is filtered, with or without a family profile.
+    @Test fun `one minute spacing is filtered whatever the source`() {
         fun oneMinute(source: SourceSensor) = (0 until 60).map { i ->
             val minute = 60L - i
             InMemoryGlucoseValue(timestamp = gridBase + minute * 60_000L, value = bgAtMinute(minute), sourceSensor = source)
         }.toMutableList()
 
-        val default = oneMinute(SourceSensor.UNKNOWN)
-        plugin().smooth(default)
-        default.forEach { assertThat(it.smoothed!!).isWithin(1e-9).of(max(it.value, 39.0)) }
+        listOf(SourceSensor.UNKNOWN, SourceSensor.SIBIONIC_GS1).forEach { source ->
+            val data = oneMinute(source)
+            plugin().smooth(data)
+            assertThat(data.any { abs(it.smoothed!! - it.value) > 1e-6 }).isTrue()
+        }
+    }
 
-        val sibionics = oneMinute(SourceSensor.SIBIONIC_GS1)
-        plugin().smooth(sibionics)
-        assertThat(sibionics.any { abs(it.smoothed!! - it.value) > 1e-6 }).isTrue()
+    @Test fun `cadence is the median of the newest intervals, ignoring gaps`() {
+        assertThat(medianSpacingMinutes(series(*DoubleArray(10) { 100.0 }, stepMin = 1))).isWithin(1e-9).of(1.0)
+        assertThat(medianSpacingMinutes(series(*DoubleArray(10) { 100.0 }, stepMin = 5))).isWithin(1e-9).of(5.0)
+        // one 40-minute gap in a one-minute stream does not move the median
+        val withGap = series(*DoubleArray(12) { 100.0 }, stepMin = 1).also { list ->
+            for (i in 6 until list.size) list[i] = InMemoryGlucoseValue(timestamp = list[i].timestamp - 40 * 60_000L, value = 100.0)
+        }
+        assertThat(medianSpacingMinutes(withGap)).isWithin(1e-9).of(1.0)
+        // too few intervals to judge
+        assertThat(medianSpacingMinutes(series(100.0, 100.0, 100.0, 100.0, stepMin = 1))).isNull()
+    }
+
+    @Test fun `dense cadence lowers only the spacing gate, five minutes keeps the profile`() {
+        val base = UkfProfile.DEFAULT
+        assertThat(base.forCadence(5.0)).isEqualTo(base)
+        assertThat(base.forCadence(null)).isEqualTo(base)
+        val dense = base.forCadence(1.0)
+        assertThat(dense.minSpacingMinutes).isLessThan(1.0)
+        // R and Q are out of scope here: the filter keeps its family preset on any cadence.
+        assertThat(dense.rMin).isEqualTo(base.rMin)
+        assertThat(dense.rInit).isEqualTo(base.rInit)
+        assertThat(dense.rMax).isEqualTo(base.rMax)
+        assertThat(dense.qGlucose).isEqualTo(base.qGlucose)
+        assertThat(dense.qRate).isEqualTo(base.qRate)
+        assertThat(dense.rateInitMinDt).isEqualTo(base.rateInitMinDt)
+        assertThat(base.forCadence(3.0).minSpacingMinutes).isLessThan(1.0)
     }
 }

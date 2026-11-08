@@ -649,7 +649,7 @@ class UnscentedKalmanFilterPlugin(
     private fun smoothInternal(data: MutableList<InMemoryGlucoseValue>, learn: Boolean): MutableList<InMemoryGlucoseValue> {
         // Per-source tuning. Default profile keeps the historical behaviour, so only a source that
         // has an entry below changes anything. profileOverride is the tooling hook (tests only).
-        profile = profileOverride ?: profileFor(data.firstOrNull()?.sourceSensor)
+        profile = profileOverride ?: profileFor(data.firstOrNull()?.sourceSensor).forCadence(medianSpacingMinutes(data))
         if (learn && shouldResetLearning(data[0].timestamp)) {
             resetLearning()
         }
@@ -1460,3 +1460,43 @@ private val AIDEX_PROFILE = UkfProfile(
     minSpacingMinutes = 0.5,
     rateInitMinDt = 0.5,
 )
+
+// Cadence adaptation of the spacing gate. The default profile assumes a 5-minute grid, where the
+// 2-minute lower bound is correct. A source that reports every minute is denser than that bound, so
+// every interval used to close the segment, no segment was ever formed and the plugin silently
+// returned the input. The gate now follows the source's own cadence; R, Q and the rate seeding keep
+// the family preset unchanged.
+
+/** A source whose median spacing is at most this (minutes) is treated as dense. */
+private const val DENSE_CADENCE_MAX_MINUTES = 3.5
+/** Newest intervals used to judge cadence; gaps beyond [CADENCE_MAX_INTERVAL_MINUTES] are ignored. */
+private const val CADENCE_SAMPLE_INTERVALS = 30
+private const val CADENCE_MIN_INTERVALS = 5
+private const val CADENCE_MAX_INTERVAL_MINUTES = 7.0
+private const val DENSE_MIN_SPACING_MINUTES = 0.5
+
+/**
+ * Median spacing in minutes of the newest readings (newest-first list), ignoring gaps and duplicate
+ * timestamps; null when there are too few usable intervals to judge.
+ */
+internal fun medianSpacingMinutes(data: List<InMemoryGlucoseValue>): Double? {
+    val intervals = data.asSequence()
+        .zipWithNext { newer, older -> (newer.timestamp - older.timestamp) / 60_000.0 }
+        .filter { it > 0.0 && it <= CADENCE_MAX_INTERVAL_MINUTES }
+        .take(CADENCE_SAMPLE_INTERVALS)
+        .sorted()
+        .toList()
+    if (intervals.size < CADENCE_MIN_INTERVALS) return null
+    val mid = intervals.size / 2
+    return if (intervals.size % 2 == 1) intervals[mid] else (intervals[mid - 1] + intervals[mid]) / 2.0
+}
+
+/**
+ * This profile adjusted for the source's cadence: on a dense stream the spacing gate accepts the
+ * readings instead of rejecting every one of them. Five-minute data and an unknown cadence keep the
+ * profile unchanged. R and Q are deliberately not touched here.
+ */
+internal fun UkfProfile.forCadence(medianSpacingMinutes: Double?): UkfProfile {
+    if (medianSpacingMinutes == null || medianSpacingMinutes > DENSE_CADENCE_MAX_MINUTES) return this
+    return copy(minSpacingMinutes = min(minSpacingMinutes, DENSE_MIN_SPACING_MINUTES))
+}
