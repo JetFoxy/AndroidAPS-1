@@ -245,19 +245,35 @@ internal class UnscentedKalmanFilterPluginTest {
         assertThat(medianSpacingMinutes(series(100.0, 100.0, 100.0, 100.0, stepMin = 1))).isNull()
     }
 
-    @Test fun `dense cadence lowers only the spacing gate, five minutes keeps the profile`() {
+    @Test fun `dense cadence opens the gate and the rate-seeding window, R and Q stay`() {
         val base = UkfProfile.DEFAULT
         assertThat(base.forCadence(5.0)).isEqualTo(base)
         assertThat(base.forCadence(null)).isEqualTo(base)
         val dense = base.forCadence(1.0)
         assertThat(dense.minSpacingMinutes).isLessThan(1.0)
+        assertThat(dense.rateInitMinDt).isAtMost(1.0)
         // R and Q are out of scope here: the filter keeps its family preset on any cadence.
         assertThat(dense.rMin).isEqualTo(base.rMin)
         assertThat(dense.rInit).isEqualTo(base.rInit)
         assertThat(dense.rMax).isEqualTo(base.rMax)
         assertThat(dense.qGlucose).isEqualTo(base.qGlucose)
         assertThat(dense.qRate).isEqualTo(base.qRate)
-        assertThat(dense.rateInitMinDt).isEqualTo(base.rateInitMinDt)
         assertThat(base.forCadence(3.0).minSpacingMinutes).isLessThan(1.0)
+        assertThat(base.forCadence(3.0).rateInitMinDt).isAtMost(1.0)
     }
+
+    // On a dense stream the oldest interval is one minute, so the 3-7 minute seeding window never
+    // matched and every segment started with a flat rate even when the trace was already moving.
+    @Test fun `dense cadence seeds the initial rate from the oldest interval`() {
+        fun ramp() = (0 until 20).map { i ->
+            val minute = 20L - i
+            InMemoryGlucoseValue(timestamp = gridBase + minute * 60_000L, value = 140.0 + minute)
+        }.toMutableList() // newest-first, +1 mg/dL/min
+
+        val seeded = plugin().smooth(ramp())
+        val unseeded = plugin().apply {
+            profileOverride = UkfProfile(minSpacingMinutes = 0.5, rateInitMinDt = 3.0)
+        }.smooth(ramp())
+
+        assertThat(abs(seeded[18].smoothed!! - unseeded[18].smoothed!!)).isGreaterThan(1e-9)    }
 }

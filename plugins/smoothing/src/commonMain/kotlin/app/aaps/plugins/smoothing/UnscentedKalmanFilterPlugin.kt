@@ -1461,11 +1461,12 @@ private val AIDEX_PROFILE = UkfProfile(
     rateInitMinDt = 0.5,
 )
 
-// Cadence adaptation of the spacing gate. The default profile assumes a 5-minute grid, where the
-// 2-minute lower bound is correct. A source that reports every minute is denser than that bound, so
-// every interval used to close the segment, no segment was ever formed and the plugin silently
-// returned the input. The gate now follows the source's own cadence; R, Q and the rate seeding keep
-// the family preset unchanged.
+// Cadence adaptation of the spacing gate and the rate-seeding window. The default profile assumes a
+// 5-minute grid: the 2-minute lower bound is the grid's spacing, and the oldest interval seeds the
+// initial rate only when it is 3-7 minutes long. A source that reports every minute is denser than
+// both bounds, so every interval used to close the segment (no segment was ever formed and the
+// plugin silently returned the input) and the rate was never seeded (the filter started flat). The
+// gate and the seeding window now follow the source's own cadence; R and Q keep the family preset.
 
 /** A source whose median spacing is at most this (minutes) is treated as dense. */
 private const val DENSE_CADENCE_MAX_MINUTES = 3.5
@@ -1493,10 +1494,14 @@ internal fun medianSpacingMinutes(data: List<InMemoryGlucoseValue>): Double? {
 
 /**
  * This profile adjusted for the source's cadence: on a dense stream the spacing gate accepts the
- * readings instead of rejecting every one of them. Five-minute data and an unknown cadence keep the
- * profile unchanged. R and Q are deliberately not touched here.
+ * readings instead of rejecting every one of them, and the oldest interval is allowed to seed the
+ * initial rate. Five-minute data and an unknown cadence keep the profile unchanged. R and Q are
+ * deliberately not touched here.
  */
 internal fun UkfProfile.forCadence(medianSpacingMinutes: Double?): UkfProfile {
     if (medianSpacingMinutes == null || medianSpacingMinutes > DENSE_CADENCE_MAX_MINUTES) return this
-    return copy(minSpacingMinutes = min(minSpacingMinutes, DENSE_MIN_SPACING_MINUTES))
+    return copy(
+        minSpacingMinutes = min(minSpacingMinutes, DENSE_MIN_SPACING_MINUTES),
+        rateInitMinDt = min(rateInitMinDt, DENSE_MIN_SPACING_MINUTES),
+    )
 }
