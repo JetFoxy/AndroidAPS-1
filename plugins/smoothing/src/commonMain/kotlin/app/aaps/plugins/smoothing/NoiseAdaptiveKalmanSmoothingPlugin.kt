@@ -116,7 +116,7 @@ internal class NoiseAdaptiveKalmanSmoothingPlugin(
      * locally quadratic signal (a smooth rise or fall) cancels, so the estimate follows the sensor's
      * noise rather than the glucose excursion.
      *
-     * The estimator only isolates noise when four consecutive points span a short time. On a
+     * The estimator only isolates noise when four consecutive points span a short time. Up to a 3-minute source they do; on a
      * 5-minute grid four points are 20 minutes and the curvature itself dominates, so coarse input
      * falls back to a fixed sensor sigma instead of being read as "very noisy".
      */
@@ -167,7 +167,7 @@ internal class NoiseAdaptiveKalmanSmoothingPlugin(
         const val INITIAL_RATE_VARIANCE = 4.0
         const val DEFAULT_SIGMA = 1.5
         const val COARSE_SIGMA = 4.0
-        const val DENSE_MAX_MINUTES = 2.0
+        const val DENSE_MAX_MINUTES = 3.5
         const val MIN_SIGMA = 0.3
         const val MAX_SIGMA = 12.0
         const val MIN_R = 0.09
