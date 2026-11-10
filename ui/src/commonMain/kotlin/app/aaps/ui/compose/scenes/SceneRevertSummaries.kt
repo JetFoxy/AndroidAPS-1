@@ -28,6 +28,7 @@ internal fun ActiveSceneState.revertSummaries(rh: TextResolver): List<String> {
             }
 
             is SceneAction.LoopModeChange  -> summaries.add(rh.gs(CoreUiStrings.scene_revert_loop_mode))
+            is SceneAction.AutoIsfSettings -> summaries.add(rh.gs(CoreUiStrings.scene_revert_autoisf))
             is SceneAction.CarePortalEvent -> hasCarePortal = true
         }
     }
