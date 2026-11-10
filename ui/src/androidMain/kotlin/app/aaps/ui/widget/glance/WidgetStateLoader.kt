@@ -243,7 +243,7 @@ class WidgetStateLoader(
         val reservoirLevel = if (config.AAPSCLIENT) {
             processedDeviceStatusData.pumpData?.reservoir ?: 0.0
         } else {
-            pump.reservoirLevel.value.iU(insulin.iCfg.concentration)
+            pump.reservoirLevel.value?.iU(insulin.iCfg.concentration) ?: 0.0
         }
         val maxReading = pumpDescription.maxReservoirReading
         val reservoirText = if (!pumpDescription.isPatchPump || reservoirLevel < maxReading)
