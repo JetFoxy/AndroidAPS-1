@@ -28,6 +28,8 @@ data class ActiveSceneState(
     val lifecycle: SceneLifecycle = SceneLifecycle.ACTIVE,
     /** SMB enabled state before activation (null if scene didn't change SMB) */
     val priorSmb: Boolean? = null,
+    /** AutoISF fork: the AutoISF settings as they were before the scene, so the end can restore them. */
+    val priorAutoIsf: AutoIsfPrior? = null,
     /** Records created by this scene at activation */
     val scopedRecords: ScopedRecords = ScopedRecords(),
     /**
@@ -62,4 +64,6 @@ data class ActiveSceneState(
         val rmId: Long? = null, val rmNsId: String? = null,
         val teId: Long? = null, val teNsId: String? = null
     )
+
+    data class AutoIsfPrior(val enabled: Boolean? = null, val acceWeight: Double? = null, val iobThPercent: Int? = null)
 }
