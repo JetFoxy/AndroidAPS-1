@@ -143,7 +143,7 @@ open class OpenAPSAutoISFPlugin(
     override var lastAPSResult: APSResult? = null
     private var consoleError = mutableListOf<String>()
     private var consoleLog = mutableListOf<String>()
-    val autoIsfVersion = "3.2.0"
+    val autoIsfVersion = "3.2.1"
     val autoIsfWeights; get() = preferences.get(BooleanKey.ApsUseAutoIsfWeights)
     private val autoISF_max; get() = preferences.get(DoubleKey.ApsAutoIsfMax)
     private val autoISF_min; get() = preferences.get(DoubleKey.ApsAutoIsfMin)
@@ -297,7 +297,7 @@ open class OpenAPSAutoISFPlugin(
         consoleLog = mutableListOf()
         val hourOfDay = Instant.fromEpochMilliseconds(dateUtil.now()).toLocalDateTime(TimeZone.currentSystemDefault()).hour
         val hour = max(1, hourOfDay)
-        val activityRatio = activityMonitor(isTempTarget, glucoseStatus.glucose, targetBg, hour)
+        var activityRatio = activityMonitor(isTempTarget, glucoseStatus.glucose, targetBg, hour)
         val activityLog = if (consoleLog.size == 0) "Activity Monitor skipped" else consoleLog[0]
         consoleLog.clear()
 
@@ -315,24 +315,32 @@ open class OpenAPSAutoISFPlugin(
             )
             aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
 
-            if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
+            if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0) {
                 targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
                 minBg = (minBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
                 maxBg = (maxBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             }
 
-            stepActivityDetected = activityClass == ActivityClass.AEROBIC
-            stepInactivityDetected = activityClass == ActivityClass.REST && activityRatio > 1
+            // Activity if the classifier or the step monitor sees it. When only the classifier sees it, use the
+            // same ratio as full step activity. The ratio is then capped by autosens (activitySensitivityRatio).
+            stepActivityDetected = activityClass == ActivityClass.AEROBIC || activityRatio < 1
+            stepInactivityDetected = !stepActivityDetected && activityClass == ActivityClass.REST && activityRatio > 1
+            if (activityClass == ActivityClass.AEROBIC && activityRatio >= 1) {
+                activityRatio = defaultActivityRatio(preferences.get(DoubleKey.ActivityScaleFactor))
+                preferences.put(DoubleKey.ActivityMonitorRatio, activityRatio)
+            }
             smbCapFactor = activityClass.smbCapFactor
         } else {
             stepActivityDetected = activityRatio < 1
             stepInactivityDetected = activityRatio > 1
             smbCapFactor = 1.0
         }
+        // Kept in the preferences only as the last known state; the calculation gets it directly below
         preferences.put(BooleanKey.ActivityMonitorStepsActive, stepActivityDetected)
         preferences.put(BooleanKey.ActivityMonitorStepsInactive, stepInactivityDetected)
+        val activity = ActivityState(ratio = activityRatio, activityDetected = stepActivityDetected, inactivityDetected = stepInactivityDetected)
         if (autoIsfMode) {
-            variableSensitivity = autoISF(profile)
+            variableSensitivity = autoISF(profile, autosensResult.ratio, activity)
         }
 
         val baseCR = profile.getIc()
@@ -660,7 +668,7 @@ open class OpenAPSAutoISFPlugin(
         val existSleepState = automationStateService.hasStateValues("Sleeping")
         val useSleepState = automationStateService.inState("Sleeping", "True")
         aapsLogger.debug(LTag.APS, "State json for Sleep mode: {\"Sleeping\":\"${automationStateService.getState("Sleeping")}\"}")
-        if (useSleepState && (recentSteps5Minutes + recentSteps10Minutes + recentSteps15Minutes < recentSteps30Minutes) && now >= inactivity_idle_end) {
+        if (useSleepState && (recentSteps5Minutes + recentSteps10Minutes + recentSteps15Minutes == recentSteps30Minutes)) {
             automationStateService.setState("query_got_up", "query_it")
         }
         aapsLogger.debug(LTag.APS, "State json for got up query: {\"query_got_up\":\"${automationStateService.getState("query_got_up")}\"}")
@@ -709,7 +717,13 @@ open class OpenAPSAutoISFPlugin(
         return activityRatio
     }
 
-    suspend fun autoISF(profile: Profile): Double {
+    /**
+     * AutoISF 3.2.1: one autosens value per run. invoke() hands over the ratio it already fetched,
+     * together with the activity result of the run, so nothing is read back from the preferences here.
+     * A null ratio (callers outside a run, like tests) falls back to the last autosens result.
+     */
+    suspend fun autoISF(profile: Profile, autosensRatio: Double? = null, activity: ActivityState = ActivityState()): Double {
+        val autosensRatioOfRun = autosensRatio ?: lastAutosensRatio()
         val sens = profile.getProfileIsfMgdl()
         val glucose_status = glucoseStatusCalculatorAutoIsf.getGlucoseStatusData(allowOldData = false)
 
@@ -720,59 +734,37 @@ open class OpenAPSAutoISFPlugin(
             isTempTarget = true
             target_bg = hardLimits.verifyHardLimits(tempTarget.target(), CoreUiStrings.temp_target_value, HardLimits.LIMIT_TEMP_TARGET_BG)
         }
-        val activityRatio = preferences.get(DoubleKey.ActivityMonitorRatio)
-        val stepActivityDetected = preferences.get(BooleanKey.ActivityMonitorStepsActive)
-        val stepInactivityDetected = preferences.get(BooleanKey.ActivityMonitorStepsInactive)
+        // Activity result of this run, handed over by invoke() (not read back from the preferences)
+        val activityRatio = activity.ratio
+        val stepActivityDetected = activity.activityDetected
+        val stepInactivityDetected = activity.inactivityDetected
         var sensitivityRatio = 1.0
         val exerciseModeActive = high_temptarget_raises_sensitivity && isTempTarget && Constants.isAboveNormalTarget(target_bg)
         val resistanceModeActive = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens) && isTempTarget && Constants.isBelowNormalTarget(target_bg)
-        if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
-            if (exerciseModeActive || resistanceModeActive) {
-                val resistanceMax = min(1.5, preferences.get(DoubleKey.AutosensMax))
-                val c = (getHalfBasalExerciseTargetMgdl() - normalTarget).toDouble()
-                if (c * (c + target_bg - normalTarget) <= 0.0) {
-                    sensitivityRatio = resistanceMax
-                } else {
-                    sensitivityRatio = c / (c + target_bg - normalTarget)
-                }
-                sensitivityRatio = min(sensitivityRatio, resistanceMax)
-                sensitivityRatio = round(sensitivityRatio, 2)
-            } else if (stepActivityDetected) {
-                sensitivityRatio = activityRatio
-            } else if (stepInactivityDetected) {
-                sensitivityRatio = activityRatio
+        if (exerciseModeActive || resistanceModeActive) {
+            val resistanceMax = min(1.5, preferences.get(DoubleKey.AutosensMax))
+            val c = (getHalfBasalExerciseTargetMgdl() - normalTarget).toDouble()
+            if (c * (c + target_bg - normalTarget) <= 0.0) {
+                sensitivityRatio = resistanceMax
+            } else {
+                sensitivityRatio = c / (c + target_bg - normalTarget)
             }
+            sensitivityRatio = min(sensitivityRatio, resistanceMax)
+            sensitivityRatio = round(sensitivityRatio, 2)
+        } else if (stepActivityDetected || stepInactivityDetected) {
+            sensitivityRatio = activitySensitivityRatio(autosensRatioOfRun, activityRatio, stepActivityDetected, preferences.get(DoubleKey.AutosensMax))
         } else {
-            var autosensResult = AutosensResult()
-            if (constraintsChecker.isAutosensModeEnabled().value()) {
-                iobCobCalculator.getLastAutosensDataWithWaitForCalculationFinish("OpenAPSAutoISFPlugin")?.also {
-                    autosensResult = it.autosensResult
-                }
-            } else autosensResult.sensResult = "autosens disabled"
-            sensitivityRatio = autosensResult.ratio
+            sensitivityRatio = autosensRatioOfRun
         }
-        var skipWeights = false
+        // One return for both cases; it also tells the compiler that glucose_status is not null below.
+        // (A second autosens lookup used to follow here. Its result was never used, so it is gone.)
         if (!usingDynamicIsf() || !autoIsfWeights || glucose_status == null) {
             consoleError.add("autoISF weights disabled in Preferences")
-            skipWeights = true
-        }
-        if (skipWeights) {
             consoleError.add("----------------------------------")
             consoleError.add("end AutoISF")
             consoleError.add("----------------------------------")
             return round(sens / sensitivityRatio, 1)
         }
-        if (glucose_status == null) return round(sens / sensitivityRatio, 1)
-        val autosensResult = AutosensResult()
-
-        if (constraintsChecker.isAutosensModeEnabled().value()) {
-            val autosensData = iobCobCalculator.getLastAutosensDataWithWaitForCalculationFinish("OpenAPSAutoISFPlugin")
-            if (autosensData == null) {
-                rxBus.send(EventResetOpenAPSGui(rh.gs(ApsStrings.openaps_no_as_data)))
-                return sens
-            }
-            autosensData.autosensResult
-        } else autosensResult.sensResult = "autosens disabled"
 
         val dura05: Double = glucose_status.duraISFminutes
         val avg05: Double = glucose_status.duraISFaverage
@@ -904,6 +896,12 @@ open class OpenAPSAutoISFPlugin(
         consoleError.add("end AutoISF")
         consoleError.add("----------------------------------")
         return round(sens / sensitivityRatio, 1)     // nothing changed
+    }
+
+    /** The autosens ratio a run outside invoke() would see. Callers inside a run hand the ratio over instead. */
+    private suspend fun lastAutosensRatio(): Double {
+        if (!constraintsChecker.isAutosensModeEnabled().value()) return 1.0
+        return iobCobCalculator.getLastAutosensDataWithWaitForCalculationFinish("OpenAPSAutoISFPlugin")?.autosensResult?.ratio ?: 1.0
     }
 
     fun interpolate(xdata: Double): Double {   // interpolate ISF behaviour based on polygons defining nonlinear functions defined by value pairs for ...

@@ -16,9 +16,14 @@ import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
@@ -34,14 +39,18 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
 
     @BeforeEach fun prepare() {
         whenever(insulin.iCfg).thenReturn(someICfg)
-        openAPSAutoISFPlugin = OpenAPSAutoISFPlugin(
+        openAPSAutoISFPlugin = createPlugin()
+    }
+
+    private fun createPlugin(
+        calculator: GlucoseStatusCalculatorAutoIsf = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences)
+    ): OpenAPSAutoISFPlugin =
+        OpenAPSAutoISFPlugin(
             aapsLogger, rxBus, constraintChecker, rh, profileFunction, profileUtil, config, activePlugin,
             iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider,
-            bgQualityCheck, notificationManager, determineBasalSMB,
-            GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences), { apsResultProvider() }, ch,
+            bgQualityCheck, notificationManager, determineBasalSMB, calculator, { apsResultProvider() }, ch,
             DynamicCarbRatioCalculator(), tddCalculator, insulin
         )
-    }
 
     @Test
     fun `no build forces AutoISF off, the fork keeps it selectable outside engineering dev builds`() {
@@ -276,5 +285,60 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         whenever(preferences.get(DoubleKey.ApsAutoIsfLowBgWeight)).thenReturn(2.0)
         assertThat(openAPSAutoISFPlugin.autoISF(profile)).isEqualTo(47.11 * 1.0)                       // bg_ISF strengthened by acce_ISF
 
+    }
+
+    // The next three tests are from JetFoxy (PR #1 on blaqone/AAPS-autoISF), adapted to this branch.
+    // autoISF() gets the autosens ratio of the run and must not read autosens a second time.
+
+    @Test
+    fun `autoISF with the run ratio does not read autosens again`() = runBlocking<Unit> {
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(true)
+        whenever(preferences.get(DoubleKey.ApsAutoIsfMin)).thenReturn(0.7)
+        whenever(preferences.get(DoubleKey.ApsAutoIsfMax)).thenReturn(1.5)
+        whenever(preferences.get(DoubleKey.ApsAutoIsfBgAccelWeight)).thenReturn(2.0)
+        whenever(preferences.get(DoubleKey.ApsAutoIsfBgBrakeWeight)).thenReturn(4.0)
+        val calculator = mock<GlucoseStatusCalculatorAutoIsf>()
+        whenever(calculator.getGlucoseStatusData(false)).thenReturn(
+            GlucoseStatusAutoIsf(
+                glucose = 90.0,
+                bgAcceleration = 6.0,
+                a0 = 90.3,
+                a1 = 2.0,
+                a2 = 3.0,
+                corrSqu = 0.95
+            )
+        )
+        val plugin = createPlugin(calculator)
+
+        val result = plugin.autoISF(effectiveProfile, autosensRatio = 0.8)
+
+        assertThat(result).isEqualTo(plugin.round(effectiveProfile.getProfileIsfMgdl() / 1.5, 1))
+        assertThat(result).isNotEqualTo(plugin.round(effectiveProfile.getProfileIsfMgdl() / 0.8, 1))
+        verify(iobCobCalculator, never()).getLastAutosensDataWithWaitForCalculationFinish(any())
+    }
+
+    @Test
+    fun `autoISF without glucose status keeps the early return without reading autosens`() = runBlocking<Unit> {
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(true)
+        val calculator = mock<GlucoseStatusCalculatorAutoIsf>()
+        whenever(calculator.getGlucoseStatusData(false)).thenReturn(null)
+        val plugin = createPlugin(calculator)
+
+        val result = plugin.autoISF(effectiveProfile, autosensRatio = 0.8)
+
+        assertThat(result).isEqualTo(plugin.round(effectiveProfile.getProfileIsfMgdl() / 0.8, 1))
+        verify(iobCobCalculator, never()).getLastAutosensDataWithWaitForCalculationFinish(any())
+    }
+
+    @Test
+    fun `autoISF with weights off keeps the supplied ratio without reading autosens`() = runBlocking<Unit> {
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(false)
+        val calculator = mock<GlucoseStatusCalculatorAutoIsf>()
+        whenever(calculator.getGlucoseStatusData(false)).thenReturn(GlucoseStatusAutoIsf(glucose = 90.0))
+
+        val result = createPlugin(calculator).autoISF(effectiveProfile, autosensRatio = 0.8)
+
+        assertThat(result).isWithin(0.05).of(effectiveProfile.getProfileIsfMgdl() / 0.8)
+        verify(iobCobCalculator, never()).getLastAutosensDataWithWaitForCalculationFinish(any())
     }
 }
