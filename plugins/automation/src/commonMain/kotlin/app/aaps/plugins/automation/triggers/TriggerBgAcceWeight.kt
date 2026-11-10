@@ -44,7 +44,10 @@ class TriggerBgAcceWeight(deps: TriggerDeps) : Trigger(deps) {
     override fun fromJSON(data: String): Trigger {
         val d = jsonOf(data)
         acceWeight.setValue(d.lenientDouble("acce_weight"))
-        comparator.setValue(Comparator.Compare.valueOf(d.lenientStringOrNull("comparator")!!))
+        // A broken comparator in an imported event keeps the default instead of crashing
+        d.lenientStringOrNull("comparator")?.let { name ->
+            Comparator.Compare.entries.firstOrNull { it.name == name }?.let { comparator.setValue(it) }
+        }
         return this
     }
 
