@@ -205,7 +205,7 @@ class ApexOverviewViewModel @Inject constructor(
                             value = if (age == null) {
                                 rh.gs(R.string.overview_fill_history_never, health.totalFailures)
                             } else {
-                                dateUtil.niceTimeScalar(age, rh) + " " + rh.gs(R.string.ago)
+                                dateUtil.minOrSecAgo(rh, System.currentTimeMillis() - age)
                             },
                             level = when {
                                 age == null -> StatusLevel.WARNING
