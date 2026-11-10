@@ -9,8 +9,6 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.keys.BooleanKey
-import app.aaps.core.keys.IntKey
-import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.aps.openAPS.DeltaCalculator
 import app.aaps.plugins.aps.openAPSAutoISF.extensions.asRounded
@@ -169,10 +167,7 @@ class GlucoseStatusCalculatorAutoIsf(
                 "BgBucketed value=$nowValue; recalc=$recalc; smooth=$smooth; filled=$filled; CGM=$cgm"
         )
 
-        val calibrationDuration = preferences.get(IntKey.FslCalibrationDuration)
-        val calibrationMinutes = calibrationDuration - (dateUtil.now() - preferences.get(LongNonKey.FslCalibrationStart)) / 60000
-        val calibrationStopsSMB = calibrationMinutes > 0 && !preferences.get(BooleanKey.FslCalibrationEnd)
-        if (sizeRecords > 3 && !calibrationStopsSMB) {
+        if (sizeRecords > 3) {
             var sy = 0.0 // y
             var sx = 0.0 // x
             var sx2 = 0.0 // x^2

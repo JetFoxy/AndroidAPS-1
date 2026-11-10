@@ -221,8 +221,6 @@ enum class BooleanKey(
     ActivityMonitorDetection("activity_detection", false, title = KeysStrings.pref_title_aps_activity_detection, defaultedBySM = true),
     ApsAutoIsfUseActivityClassifier("autoisf_use_activity_classifier", true, title = KeysStrings.pref_title_aps_autoisf_use_activity_classifier, summary = KeysStrings.pref_summary_aps_autoisf_use_activity_classifier, defaultedBySM = true, dependency = ActivityMonitorDetection),
     ApsAutoIsfUseActivityTargetOffset("autoisf_use_activity_target_offset", false, title = KeysStrings.pref_title_aps_autoisf_use_activity_target_offset, summary = KeysStrings.pref_summary_aps_autoisf_use_activity_target_offset, defaultedBySM = true, dependency = ApsAutoIsfUseActivityClassifier),
-    FslCalibrationTrigger("calibration_stops_SMB", false, title = KeysStrings.calibration_stops_smb_title, defaultedBySM = true),
-    FslCalibrationEnd("calibration_end", false, title = KeysStrings.calibration_enable_smb_title, defaultedBySM = true),
     ActivityMonitorOvernight("ignore_inactivity_overnight", true, title = KeysStrings.ignore_inactivity_overnight_title, summary = KeysStrings.ignore_inactivity_overnight_summary, defaultedBySM = true, dependency = ActivityMonitorDetection),
     ActivityMonitorStepsActive("steps_activity_detected", false, title = KeysStrings.steps_activity_detected_title, defaultedBySM = true),
     ActivityMonitorStepsInactive("steps_inactivity_detected", false, title = KeysStrings.steps_inactivity_detected_title, defaultedBySM = true),

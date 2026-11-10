@@ -149,13 +149,6 @@
     <string name="inactivity_idle_end_summary">Час окончания сна, после которого мониторинг неактивности включается снова\nПо умолчанию в 24-часовом формате: 6</string>
 
     <!-- FSL / Libre calibration -->
-    <string name="fslCal_Offset_title">Смещение калибровки Libre относительно капиллярной ГК (как в xDrip)</string>
-    <string name="fslCal_Offset_summary">Значение СМЕЩЕНИЯ в формуле калибровки\nLibre_откорректированный = СМЕЩЕНИЕ + наклон × Libre_сырой</string>
-    <string name="fslCal_Slope_title">Наклон калибровки Libre относительно капиллярной ГК (как в xDrip)</string>
-    <string name="fslCal_Slope_summary">Значение НАКЛОНА в формуле калибровки\nLibre_откорректированный = смещение + НАКЛОН × Libre_сырой</string>
-    <string name="fsl_exp1_factor_title">Коэффициент экспоненциального сглаживания Libre 1-го порядка</string>
-    <string name="fsl_exp1_factor_summary">Используется без 1-минутного сглаживания xDrip\n0.0 — максимальный эффект\n1.0 — минимальный эффект</string>
-    <string name="calibration_duration_title">Длительность окна калибровки (минуты)</string>
 
     <!-- From pump/apex -->
     <string name="action_driver_error">Ошибка драйвера: %1$s</string>

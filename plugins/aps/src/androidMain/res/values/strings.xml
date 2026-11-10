@@ -172,17 +172,6 @@
     <string name="inactivity_idle_end_summary">End hour of sleep when inactivity monitoring is re-enabled again\nDefault in 24h notation is 6</string>
 
     <!-- FSL/Libre calibration -->
-    <string name="calibration_stops_smb_title" translatable="false">Disable SMB and AutoISF weights for 20m after fresh calibration</string>
-    <string name="calibration_stops_smb_summary" translatable="false">Trigger this once before changing calibration settings</string>
-    <string name="calibration_enable_smb_title" translatable="false">Re-enable SMB and AutoISF weights earlier anyway</string>
-    <string name="calibration_enable_smb_summary" translatable="false">Activate this when suppressing is no longer required because calibration transition was smooth</string>
-    <string name="fslCal_Offset_title">Offset of Libre calibration versus finger like in xDrip</string>
-    <string name="fslCal_Offset_summary">OFFSET value as in calibration formula\nLibre_calibrated = OFFSET + slope * Libre_raw</string>
-    <string name="fslCal_Slope_title">Slope of Libre calibration versus finger like in xDrip</string>
-    <string name="fslCal_Slope_summary">SLOPE value as in calibration formula\nLibre_calibrated = offset + SLOPE * Libre_raw</string>
-    <string name="fsl_exp1_factor_title">Libre 1st order exponential smoothing factor</string>
-    <string name="fsl_exp1_factor_summary">Used without xDrip 1 minute smoothing in between\n0.0 : max. effect\n1.0 : min. effect</string>
-    <string name="calibration_duration_title">Calibration window duration (minutes)</string>
 
     <string name="activity_resting_hr_title">Пульс покоя (уд/мин)</string>
     <string name="activity_resting_hr_summary">Используется для определения силовых тренировок: пульс выше покоя × 1.25 при малом количестве шагов</string>

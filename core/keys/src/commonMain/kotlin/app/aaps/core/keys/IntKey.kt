@@ -446,7 +446,6 @@ enum class IntKey(
         defaultedBySM = true,
         dependency = BooleanKey.ApsUseDynamicCarbRatio
     ),
-    FslCalibrationDuration(key = "Calibration_Duration", defaultValue = 20, min = 20, max = 20, title = KeysStrings.calibration_duration_title, defaultedBySM = true),
     ActivityMonitorIdleStart(key = "inactivity_idle_start", defaultValue = 22, min = 0, max = 23, title = KeysStrings.inactivity_idle_start_title, summary = KeysStrings.inactivity_idle_start_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
     ActivityMonitorIdleEnd(key = "inactivity_idle_end", defaultValue = 6, min = 0, max = 23, title = KeysStrings.inactivity_idle_end_title, summary = KeysStrings.inactivity_idle_end_summary, defaultedBySM = true, dependency = BooleanKey.ActivityMonitorOvernight),
     NsClientAlarmStaleData(key = "ns_alarm_stale_data_value", defaultValue = 16, min = 15, max = 120, title = KeysStrings.pref_title_alarm_stale_data, unitType = UnitType.MIN),
