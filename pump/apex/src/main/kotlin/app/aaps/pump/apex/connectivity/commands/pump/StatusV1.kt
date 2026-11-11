@@ -51,8 +51,15 @@ class StatusV1(
     /** Is using preset basal pattern? */
     val isDefaultBasal get() = command.objectData[12].toBoolean()
 
-    /** Is pump locked? */
-    val isLocked get() = command.objectData[12].toBoolean()
+    /**
+     * Is pump locked?
+     *
+     * byte[13] = lockModeSwitch per the ZhiKai protocol RE; byte[12] is refBasalSwitch (the
+     * "preset basal pattern in use" flag above). Reading the lock from byte[12] made every
+     * closed-loop session - AAPS always drives basal via a preset pattern - report the pump as
+     * locked and echo that into UpdateSettingsV1's LockPump write bit (field log 2026-11-07).
+     */
+    val isLocked get() = command.objectData[13].toBoolean()
 
     /** Current basal pattern index */
     val currentBasalPattern get() = command.objectData[14].toUByte().toInt()

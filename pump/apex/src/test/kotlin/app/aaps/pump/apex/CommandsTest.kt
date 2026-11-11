@@ -17,6 +17,7 @@ import app.aaps.pump.apex.connectivity.commands.pump.StatusV1
 import app.aaps.pump.apex.connectivity.commands.pump.TDDEntry
 import app.aaps.pump.apex.connectivity.commands.pump.Version
 import app.aaps.pump.apex.interfaces.ApexDeviceInfo
+import app.aaps.pump.apex.utils.ApexCrypto
 import app.aaps.pump.apex.utils.keys.ApexStringKey
 import app.aaps.core.utils.toHex
 import app.aaps.shared.tests.TestBase
@@ -258,6 +259,36 @@ class CommandsTest : TestBase() {
     fun statusV1_otherAlarmsAreNotRemappedBelowThreshold() {
         assert(statusV1With(alarm = 0x101).alarms == listOf(Alarm.LowBattery))
         assert(statusV1With(alarm = 0x10d).alarms == listOf(Alarm.NoDosage))
+    }
+
+    // The pump_statusV1 fixture frame with byte edits applied before the CRC16 is recomputed -
+    // lets the lock-flag tests flip single objectData bytes without hand-maintaining checksums.
+    private fun statusV1FrameWith(vararg edits: Pair<Int, Byte>): ByteArray {
+        val frame = ubyteArrayOf(0xaau, 0x60u, 0x01u, 0xa3u, 0x00u, 0xaau, 0x04u, 0x01u, 0x00u, 0x00u, 0x06u, 0x01u, 0x00u, 0x01u, 0x14u, 0x04u, 0x00u, 0x00u, 0x00u, 0x00u, 0x2cu, 0x01u, 0xb7u, 0x05u, 0x00u, 0x00u, 0x96u, 0x00u, 0x00u, 0x00u, 0xa0u, 0x00u, 0x0cu, 0x03u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x19u, 0x01u, 0x1cu, 0x15u, 0x0eu, 0x00u, 0x00u, 0x00u, 0x15u, 0x35u, 0x01u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x24u, 0x00u, 0x0du, 0x0eu, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0xc5u, 0xb3u).toByteArray()
+        for ((index, value) in edits) frame[index] = value
+        val crc = ApexCrypto.crc16(frame, frame[1].toInt() - 2)
+        frame[frame[1].toInt() - 2] = crc[0]
+        frame[frame[1].toInt() - 1] = crc[1]
+        return frame
+    }
+
+    @Test
+    fun pump_statusV1_refBasalFlagIsNotTheLockFlag() {
+        // Field frame 2026-11-07: byte[12]=1 (refBasalSwitch - AAPS always drives basal through a
+        // preset pattern) while byte[13]=0 (lockModeSwitch - pump NOT locked). isLocked used to
+        // read byte[12] as well, so every closed-loop session posted PUMP_IS_LOCKED each cycle.
+        val command = deserialiseHead(PumpObject.StatusV1, statusV1FrameWith(16 to 0x01))
+        val data = StatusV1(command, info)
+        assert(data.isDefaultBasal)
+        assert(!data.isLocked)
+    }
+
+    @Test
+    fun pump_statusV1_lockFlagIsByte13() {
+        val command = deserialiseHead(PumpObject.StatusV1, statusV1FrameWith(17 to 0x01))
+        val data = StatusV1(command, info)
+        assert(data.isLocked)
+        assert(!data.isDefaultBasal)
     }
 
     @Test
