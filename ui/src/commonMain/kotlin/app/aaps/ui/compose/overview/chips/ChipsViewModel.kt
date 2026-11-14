@@ -3,6 +3,7 @@ package app.aaps.ui.compose.overview.chips
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aaps.core.data.model.BS
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
@@ -15,10 +16,12 @@ import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventShowDialog
+import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.extensions.displayText
+import app.aaps.core.ui.extensions.toStringShort
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -43,7 +46,8 @@ class ChipsViewModel(
     private val rh: TextResolver,
     private val decimalFormatter: DecimalFormatter,
     private val rxBus: RxBus,
-    private val activePlugin: ActivePlugin
+    private val activePlugin: ActivePlugin,
+    private val dateUtil: DateUtil
 ) : ViewModel() {
 
     @AssistedFactory
@@ -139,6 +143,47 @@ class ChipsViewModel(
             hasData = data.hasData
         )
     }
+
+    private val secondTicker = flow {
+        while (true) {
+            emit(dateUtil.now())
+            delay(1_000L)
+        }
+    }
+
+    private val loopStatusDataTicker = flow {
+        while (true) {
+            emit(Unit)
+            delay(10_000L)
+        }
+    }
+
+    /**
+     * Last loop run, last SMB and the running temporary basal, for the status line under the BG.
+     * The database is read every 10 s and on every new IOB graph (that is after each calculation);
+     * only the clock for the "ago" texts moves every second.
+     */
+    private val loopStatusData = combine(loopStatusDataTicker, cache.iobGraphFlow) { _, _ ->
+        val now = dateUtil.now()
+        val smb = persistenceLayer.getNewestBolusOfType(BS.Type.SMB)
+        val tbr = persistenceLayer.getTemporaryBasalActiveAt(now)
+        LoopStatusUiState(
+            visible = config.APS,
+            lastRun = loop.lastRun?.lastAPSRun,
+            smbAmount = smb?.amount,
+            smbTime = smb?.timestamp,
+            tbrText = tbr?.toStringShort(rh),
+            tbrStart = tbr?.timestamp
+        )
+    }
+
+    val loopStatusUiState: StateFlow<LoopStatusUiState> = combine(loopStatusData, secondTicker) { data, now ->
+        data.copy(now = now)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = LoopStatusUiState()
+    )
 
     fun showIobInfo() {
         viewModelScope.launch {
