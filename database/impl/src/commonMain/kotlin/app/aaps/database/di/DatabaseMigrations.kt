@@ -31,7 +31,7 @@ import app.aaps.database.entities.TABLE_USER_ENTRY
  * failing loudly.
  *
  * This fork's history has diverged from upstream's own migration numbers — this fork's database was
- * already at version 40 (several fork-only migrations: autoIsfValues, a beta-3.4.2.2-apex index
+ * already at version 40 (several fork-only migrations: autoIsfValues — created at 34to35 and dropped again at 41to42, a beta-3.4.2.2-apex index
  * cleanup, a carbInsulin-column fix, a duplicate-TherapyEvent cleanup, a carbsAbsorptionSpeed
  * cleanup, calibration entries ported from upstream) by the time upstream introduced its own
  * SourceSensor rename at its version 35->36. That migration is re-based here as this fork's
@@ -465,6 +465,19 @@ internal val migration32to33 = object : Migration(32, 33) {
         }
     }
 
+    /**
+     * The fork's `autoIsfValues` table is gone: the AutoISF factors live in the APSResult
+     * (`resultJson.autoIsf`, read with `json_extract` like `variable_sens`), so the schema no
+     * longer carries a fork-only table. Dropping it keeps old installs on the upgrade path; the
+     * indexes die with the table.
+     */
+    internal val migration41to42 = object : Migration(41, 42) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("DROP TABLE IF EXISTS `autoIsfValues`")
+            dropCustomIndexes(connection)
+        }
+    }
+
 internal val databaseMigrations: Array<Migration> = arrayOf(
     migration22to23,
     migration23to24,
@@ -485,4 +498,5 @@ internal val databaseMigrations: Array<Migration> = arrayOf(
     migration38to39,
     migration39to40,
     migration40to41,
+    migration41to42,
 )

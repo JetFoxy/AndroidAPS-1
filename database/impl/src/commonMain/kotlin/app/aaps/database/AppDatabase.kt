@@ -6,7 +6,6 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
 import app.aaps.database.daos.APSResultDao
-import app.aaps.database.daos.AutoIsfValuesDao
 import app.aaps.database.daos.BolusCalculatorResultDao
 import app.aaps.database.daos.BolusDao
 import app.aaps.database.daos.CalibrationEntryDao
@@ -27,7 +26,6 @@ import app.aaps.database.daos.TherapyEventDao
 import app.aaps.database.daos.TotalDailyDoseDao
 import app.aaps.database.daos.UserEntryDao
 import app.aaps.database.daos.VersionChangeDao
-import app.aaps.database.entities.AutoIsfValues
 import app.aaps.database.entities.Bolus
 import app.aaps.database.entities.BolusCalculatorResult
 import app.aaps.database.entities.CalibrationEntry
@@ -51,11 +49,11 @@ import app.aaps.database.entities.VersionChange
 
 // Upstream landed the SourceSensor refactor as version 36; this fork's database is already at 40,
 // so the same data migration is re-based as 40 -> 41 (see DatabaseMigrations.migration40to41).
-const val DATABASE_VERSION = 41
+const val DATABASE_VERSION = 42
 
 @Database(
     version = DATABASE_VERSION,
-    entities = [app.aaps.database.entities.APSResult::class, AutoIsfValues::class, Bolus::class, BolusCalculatorResult::class, Carbs::class,
+    entities = [app.aaps.database.entities.APSResult::class, Bolus::class, BolusCalculatorResult::class, Carbs::class,
         EffectiveProfileSwitch::class, ExtendedBolus::class, GlucoseValue::class, ProfileSwitch::class,
         TemporaryBasal::class, TemporaryTarget::class, TherapyEvent::class, TotalDailyDose::class,
         PreferenceChange::class, VersionChange::class, UserEntry::class,
@@ -92,8 +90,6 @@ internal abstract class AppDatabase : RoomDatabase(), AppDatabaseDaos {
     abstract override val profileSwitchDao: ProfileSwitchDao
 
     abstract override val apsResultDao: APSResultDao
-
-    abstract override val autoIsfValuesDao: AutoIsfValuesDao
 
     abstract override val versionChangeDao: VersionChangeDao
 
