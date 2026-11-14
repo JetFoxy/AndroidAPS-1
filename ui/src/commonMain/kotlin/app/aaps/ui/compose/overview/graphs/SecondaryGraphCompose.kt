@@ -959,7 +959,8 @@ fun rememberSeriesColors(): SeriesColors {
             ppIsf = Color(0xFFFF69B4),
             duraIsf = Color(0xFF00FA9A),
             finalIsf = Color(0xFFFFD700),
-            iobThEffective = Color(0xFF00BFFF)
+            // AutoISF fork: light violet. The sky blue it had was too close to the IOB blue it is drawn next to.
+            iobThEffective = Color(0xFFB388FF)
         )
     }
 }

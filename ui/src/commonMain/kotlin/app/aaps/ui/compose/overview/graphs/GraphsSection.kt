@@ -1,5 +1,9 @@
 package app.aaps.ui.compose.overview.graphs
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -212,9 +216,12 @@ private val PREDICTION_SPOKEN_ORDER = listOf(
 /** Series types available as BG graph overlays */
 private val BG_OVERLAY_SERIES = listOf(SeriesType.ACTIVITY, SeriesType.PREDICTIONS)
 
-/** Series types available for user-configurable secondary graphs (IOB + UI-only overlays excluded) */
+/**
+ * Series types available for user-configurable secondary graphs (IOB + UI-only overlays excluded).
+ * AutoISF fork: iobTH is only offered in the IOB graph. It is an IOB value and means nothing without IOB.
+ */
 internal val CONFIGURABLE_SERIES = SeriesType.entries.filter {
-    it != SeriesType.IOB && it != SeriesType.PREDICTIONS
+    it != SeriesType.IOB && it != SeriesType.PREDICTIONS && it != SeriesType.IOB_TH_EFFECTIVE
 }
 
 @OptIn(FlowPreview::class)
@@ -238,6 +245,9 @@ fun GraphsSection(
     val savedGraphConfig by graphViewModel.graphConfigFlow.collectAsStateWithLifecycle()
     // In simple mode: fixed layout (BG, IOB+BAS, COB — no overlays, no editing)
     val graphConfig = if (isSimpleMode) SIMPLE_MODE_CONFIG else savedGraphConfig
+    // AutoISF fork: AutoISF series are only drawn and offered while AutoISF is the active algorithm
+    val autoIsfActive by graphViewModel.autoIsfActive.collectAsStateWithLifecycle()
+    val configurableSeries = if (autoIsfActive) CONFIGURABLE_SERIES else CONFIGURABLE_SERIES.filter { it !in GraphConfig.AUTOISF_ONLY_TYPES }
 
     // Zoom.x(...) allocates a fresh (non-equal, unmemoized) lambda instance on every call.
     // rememberVicoZoomState's underlying rememberSaveable is keyed on initialZoom/minZoom/maxZoom
@@ -658,9 +668,12 @@ fun GraphsSection(
                     .graphInspectTouch(inspect)
                     .scrollsBgGraph(bgScrollForwarder, inspect, graphViewModel::onGraphInteraction)
             ) {
+                // AutoISF fork: iobTH next to IOB, on the same axis, while AutoISF is active
+                val iobSeries = if (autoIsfActive && SeriesType.IOB_TH_EFFECTIVE in graphConfig.iobOverlays)
+                    listOf(SeriesType.IOB, SeriesType.IOB_TH_EFFECTIVE) else listOf(SeriesType.IOB)
                 SecondaryGraphCompose(
                     viewModel = graphViewModel,
-                    seriesTypes = listOf(SeriesType.IOB),
+                    seriesTypes = iobSeries,
                     scrollState = iobScrollState,
                     zoomState = iobZoomState,
                     derivedTimeRange = derivedTimeRange,
@@ -672,21 +685,29 @@ fun GraphsSection(
                         .fillMaxWidth()
                         .height(graphConfig.iobHeight.dp - REMOVED_TIME_LABELS_HEIGHT)
                 )
-                GraphNameRow(
-                    name = stringResource(InterfacesStrings.values_with_slash, stringResource(CoreUiStrings.iob), stringResource(CoreUiStrings.basal_shortname)),
-                    editName = stringResource(CoreUiStrings.iob),
-                    onEdit = if (isSimpleMode) null else ({ editingIobOverlays = true }),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = GRAPH_NAME_BOTTOM_PADDING)
-                )
-            }
+                                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                ) {
+    GraphNameRow(
+                        name = stringResource(InterfacesStrings.values_with_slash, stringResource(CoreUiStrings.iob), stringResource(CoreUiStrings.basal_shortname)),
+                        editName = stringResource(CoreUiStrings.iob),
+                        onEdit = if (isSimpleMode) null else ({ editingIobOverlays = true }),
+                        modifier = Modifier.padding(end = 4.dp, bottom = GRAPH_NAME_BOTTOM_PADDING)
+                    )                    // AutoISF fork: IOB and iobTH share one axis and differ only by color, so name them
+                    if (iobSeries.size > 1) {
+                        SeriesLegend(
+                            seriesTypes = iobSeries,
+                            modifier = Modifier.padding(start = 40.dp, top = 2.dp, bottom = 6.dp)
+                        )
+                    }
+                }            }
         }
         if (editingIobOverlays) {
             GraphSeriesBottomSheet(
                 title = stringResource(InterfacesStrings.values_with_slash, stringResource(CoreUiStrings.iob), stringResource(CoreUiStrings.basal_shortname)),
                 selectedSeries = graphConfig.iobOverlays,
-                availableSeries = listOf(SeriesType.ACTIVITY),
+                availableSeries = if (autoIsfActive) listOf(SeriesType.ACTIVITY, SeriesType.IOB_TH_EFFECTIVE) else listOf(SeriesType.ACTIVITY),
                 height = graphConfig.iobHeight,
                 onHeightChange = { h ->
                     graphViewModel.updateGraphConfig(graphConfig.copy(iobHeight = h))
@@ -703,7 +724,13 @@ fun GraphsSection(
         // Secondary graphs — config-driven (labels start at "Graph 2")
         var editingGraphIndex by remember { mutableIntStateOf(-1) }
         for (i in 0 until activeCount) {
-            val secondary = graphConfig.secondaryGraphs[i]
+            val saved = graphConfig.secondaryGraphs[i]
+            // AutoISF fork: without AutoISF its series are left out, and a graph of only those is not shown.
+            // iobTH is only drawn in the IOB graph; an older setting may still have it in a secondary graph.
+            val secondary = saved.copy(series = saved.series.filter {
+                it != SeriesType.IOB_TH_EFFECTIVE && (autoIsfActive || it !in GraphConfig.AUTOISF_ONLY_TYPES)
+            })
+            if (secondary.series.isEmpty()) continue
             val isIsfCompanionGraph = secondary.series.size > 1 && secondary.series.all { it in GraphConfig.ISF_COMPANION_TYPES }
             Column {
                 LeftToRight {
@@ -754,7 +781,7 @@ fun GraphsSection(
             GraphSeriesBottomSheet(
                 title = stringResource(CoreUiStrings.graph_number, index + 2),
                 selectedSeries = editing.series,
-                availableSeries = CONFIGURABLE_SERIES,
+                availableSeries = configurableSeries,
                 height = editing.height,
                 onHeightChange = { h ->
                     // The current config, not the captured one: after "Remove graph" the captured
@@ -812,7 +839,7 @@ fun GraphsSection(
             GraphSeriesBottomSheet(
                 title = stringResource(CoreUiStrings.graph_new),
                 selectedSeries = newGraphSeries,
-                availableSeries = CONFIGURABLE_SERIES,
+                availableSeries = configurableSeries,
                 height = newGraphHeight,
                 onHeightChange = { newGraphHeight = it },
                 onToggle = { type ->
@@ -895,10 +922,22 @@ private fun SeriesLegend(seriesTypes: List<SeriesType>, modifier: Modifier = Mod
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
+                val color = colors.colorFor(type)
+                // AutoISF fork: a dashed series gets a dashed swatch, so the legend looks like the line it names
+                if (type == SeriesType.IOB_TH_EFFECTIVE) Canvas(modifier = Modifier.size(width = 14.dp, height = 3.dp)) {
+                    drawLine(
+                        color = color,
+                        start = Offset(0f, size.height / 2),
+                        end = Offset(size.width, size.height / 2),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))
+                    )
+                }
+                else Box(
                     modifier = Modifier
                         .size(width = 14.dp, height = 3.dp)
-                        .background(colors.colorFor(type), RoundedCornerShape(50))
+                        .background(color, RoundedCornerShape(50))
                 )
                 Text(
                     text = stringResource(seriesShortNameId(type)),
