@@ -25,6 +25,13 @@ interface AutosensDataStore {
      * trigger need that newest reading, so they read this list instead. Autosens and the graph do not.
      */
     var statusData: MutableList<InMemoryGlucoseValue>?
+
+    /**
+     * The readings of a fast source (1 minute) after UKF smoothing, newest first, or null when the
+     * source is not fed to the smoother reading by reading. AutoISF fork: for the minute BG dots and
+     * the parabola fit comparison. Not used for dosing.
+     */
+    var smoothedReadings: List<InMemoryGlucoseValue>?
     var lastUsed5minCalculation: Boolean?
 
     /**
