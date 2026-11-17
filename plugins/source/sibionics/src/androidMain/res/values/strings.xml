@@ -6,4 +6,12 @@
     <string name="sibionics_sensor_expired">Sibionics sensor expired</string>
     <string name="sibionics_signal_lost">Sibionics signal lost</string>
     <string name="sibionics_duplicate_source">Sibionics is streaming while an Si App source is also enabled. This can insert the same reading twice. Disable one of the two sources.</string>
+    <string name="sibionics_qr_payload">Sensor QR code or serial</string>
+    <string name="sibionics_ble_address">Transmitter BLE address</string>
+    <string name="sibionics_variant">Sensor type</string>
+    <string name="sibionics_variant_eu">Sibionics GS1 EU</string>
+    <string name="sibionics_variant_hematonix">Hematonix</string>
+    <string name="sibionics_variant_chinese">Sibionics GS1 CN</string>
+    <string name="sibionics_variant_sibionics2">Sibionics 2</string>
+    <string name="sibionics_variant_gs3">Sibionics GS3</string>
 </resources>

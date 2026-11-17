@@ -1,35 +1,11 @@
 package app.aaps.plugins.source.sibionics
 
-import app.aaps.core.keys.interfaces.NonPreferenceKey
-import app.aaps.core.keys.interfaces.Preferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mockito.Mockito.mock
 import java.io.File
 
-    private class FakePreferences {
-        val store = mutableMapOf<String, String>()
-
-        val prefs: Preferences = mock(Preferences::class.java) { inv ->
-            val key = inv.arguments.firstOrNull() as? NonPreferenceKey
-            when (inv.method.name) {
-                "get" -> {
-                    val fallback = key?.javaClass?.methods
-                        ?.firstOrNull { it.name == "getDefaultValue" }
-                        ?.invoke(key)
-                    store[key?.key] ?: fallback?.toString().orEmpty()
-                }
-                "put" -> {
-                    if (key != null) store[key.key] = inv.arguments[1].toString()
-                    null
-                }
-                else -> null
-            }
-        }
-    }
 class SibionicsBleManagerProtocolTest {
-
     private class FakeOps : SibionicsGattClient.Ops {
         val events = mutableListOf<String>()
         override fun connect(): Boolean { events += "connect"; return true }
