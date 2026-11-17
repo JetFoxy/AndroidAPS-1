@@ -127,6 +127,8 @@ autoisf_parabola_smoothed|BooleanKey|true
 autoisf_use_activity_classifier|BooleanKey|true
 autoisf_use_activity_target_offset|BooleanKey|true
 autoisf_use_dynamic_cr_in_calculations|BooleanKey|true
+automation_state_service|StringNonKey|true
+automation_state_values|StringNonKey|true
 autosens_adjust_targets|BooleanKey|true
 autosens_max|DoubleKey|true
 autosens_min|DoubleKey|true

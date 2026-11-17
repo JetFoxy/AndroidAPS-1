@@ -114,8 +114,6 @@ class RawPreferenceStoreScanTest {
         "pump/combov2/src/main/kotlin/info/nightscout/pump/combov2/Delegates.kt" to "ComboV2, same migration",
         "pump/insight/src/main/kotlin/app/aaps/pump/insight/utils/PairingDataStorage.kt" to
             "Insight pump pairing. Open question 6.2: moving it into registered keys would make 'restore pump configuration' work after a reinstall, but it would also put a pump secret in the export file. Needs an answer before it moves.",
-        "plugins/automation-state/src/main/kotlin/app/aaps/plugins/automationstate/services/AutomationStateService.kt" to
-            "Fork-local automation state (saved/loaded automation values), kept as JSON blobs under unregistered raw keys. Needs registered keys before it can move.",
         "plugins/period-calendar/src/main/kotlin/app/aaps/plugins/periodcalendar/services/CycleCounterService.kt" to
             "Fork-local Period Calendar cycle history and phase data, kept as JSON blobs under unregistered raw keys. Needs registered keys before it can move.",
         "plugins/period-calendar/src/main/kotlin/app/aaps/plugins/periodcalendar/services/CycleNotificationService.kt" to
