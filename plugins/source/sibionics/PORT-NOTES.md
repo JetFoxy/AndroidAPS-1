@@ -9,3 +9,18 @@ Exclusion log — every JugglucoNG file NOT ported in P1 gets a line here with i
 - SibionicsSessionRestartPersistenceTest.kt — deferred to P2 (android.content.Context/SharedPreferences registry persistence).
 - SibionicsDeviceBindingTest.kt — deferred to P2 (exercises SibionicsRegistry/SensorBluetooth binding, 33 body references).
 - SibionicsProbeSensitivityTest.kt — deferred to P2 (SibionicsRegistry.buildIdentity).
+
+Main-corpus files not ported in P1 (by design):
+- SibionicsBleManager.kt — P2 (BLE/connection manager over AAPS plumbing).
+- SibionicsRegistry.kt — P2 (AAPS Preferences registry).
+- SibionicsAdvertisementRecovery.kt — P2 (Android BLE scan, androidMain).
+- SibionicsResetReminder.kt — P3 (MainActivity/R/UiRefreshBus UI wiring).
+- SibionicsLegacyMigration.kt — dropped entirely (spec: pure Kotlin, no legacy native migration).
+
+Test files not ported:
+- SibionicsLegacyMigrationTest.kt / SibionicsLegacyMigrationExtraTests.kt — dropped with the migration subsystem.
+- SibionicsManagedSensorIdentityAdapterTests.kt — dropped with the managed-sensor framework (JugglucoNG app concept, not ported).
+- SibionicsDeviceBindingTest.kt — P2 (SibionicsRegistry/SensorBluetooth binding).
+- SibionicsProbeSensitivityTest.kt — P2 (SibionicsRegistry.buildIdentity).
+- SibionicsProbePersistenceTest.kt — P2 (registry persistence).
+- SibionicsSessionRestartPersistenceTest.kt — P2 (android.content.Context/SharedPreferences).
