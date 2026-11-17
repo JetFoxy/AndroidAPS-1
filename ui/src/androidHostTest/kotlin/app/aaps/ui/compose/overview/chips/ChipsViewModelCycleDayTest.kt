@@ -2,7 +2,6 @@ package app.aaps.ui.compose.overview.chips
 
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
-import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.overview.SensitivityOverview
@@ -13,6 +12,7 @@ import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.keys.interfaces.Preferences
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,7 +52,7 @@ class ChipsViewModelCycleDayTest {
         decimalFormatter = mock<DecimalFormatter>(),
         rxBus = mock<RxBus>(),
         activePlugin = activePlugin,
-        dateUtil = mock<DateUtil>()
+        preferences = mock<Preferences>()
     )
 
     @Test
