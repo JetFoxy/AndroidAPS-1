@@ -526,6 +526,10 @@ show_insulin_button|BooleanKey|true
 show_notes_entry_dialogs|BooleanKey|true
 show_treatment_button|BooleanKey|true
 show_wizard_button|BooleanKey|true
+sibionics_ble_address|SibionicsPluginKey|true
+sibionics_qr_payload|SibionicsPluginKey|true
+sibionics_registry_state_v1|SibionicsRegistryKey|true
+sibionics_variant|SibionicsPluginKey|true
 simple_mode|BooleanKey|true
 site_rotation_manage_cgm|BooleanKey|true
 site_rotation_manage_pump|BooleanKey|true
@@ -564,10 +568,6 @@ statuslights_sbat_warning|IntKey|true
 steps_activity_detected|BooleanKey|true
 steps_graph_from_smartphone|BooleanKey|true
 steps_inactivity_detected|BooleanKey|true
-sibionics_registry_state_v1|SibionicsRegistryKey|true
-sibionics_ble_address|SibionicsPluginKey|true
-sibionics_qr_payload|SibionicsPluginKey|true
-sibionics_variant|SibionicsPluginKey|true
 sw_version|MedtrumStringNonKey|true
 synced_pref_modified_%s|LongComposedKey|false
 synced_sequence_number|MedtrumIntNonKey|true
