@@ -28,7 +28,7 @@ import java.util.UUID
 internal class SibionicsGattClient(
     private val serial: String,
     private val ops: Ops,
-    private val listener: Listener,
+    @Volatile var listener: Listener,
     private val scheduler: (Long, () -> Unit) -> Unit = { delay, block -> Handler(Looper.getMainLooper()).postDelayed(block, delay) },
 ) {
 

@@ -1,0 +1,287 @@
+package app.aaps.plugins.source.sibionics
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+
+/**
+ * Sibionics protocol driver.
+ *
+ * Ported from JugglucoNG's `SibionicsBleManager`: phases, auth key rotation, activation, time sync,
+ * data requests, packet parsing and the exact-core algorithm pipeline are the same. The Android
+ * GATT plumbing lives in [SibionicsGattClient]; Juggluco-specific storage (`Natives`, HistorySync,
+ * UiRefreshBus, managed-sensor framework) is replaced by [Listener] callbacks. Values are emitted
+ * in mg/dL already — the single mmol/L→mg/dL conversion stays inside the P1 algorithm layer.
+ */
+internal class SibionicsBleManager(
+    private val record: SibionicsRegistry.SensorRecord,
+    private val registry: SibionicsRegistry,
+    private val transport: SibionicsGattClient,
+    private val listener: Listener,
+    private val filesDir: File,
+    post: ((Runnable) -> Unit)? = null,
+) {
+
+    interface Listener {
+        fun onReadings(readings: List<EmittedReading>)
+        fun onStatus(status: String)
+        fun onBattery(percent: Int?)
+        fun onError(message: String)
+        fun onDisconnected()
+    }
+
+    data class EmittedReading(
+        val sampleMs: Long,
+        val glucoseMgdl: Float,
+        val rawMgdl: Float,
+        val temperatureC: Float,
+        val impedance: Float,
+        val index: Int,
+        val live: Boolean,
+        val uncertainty: GlucoseUncertainty? = null,
+    )
+
+    private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, STREAMING }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
+    private val algorithm = SibionicsAlgorithmContext(record.sensorId)
+    private val journal = SibionicsSampleJournal(
+        File(filesDir, "sibionics-managed/${record.sensorId.hashCode()}/source-samples-v1.bin"),
+    )
+
+    private var phase = Phase.IDLE
+    private var protocolMode = record.variant.let { registry.loadProtocolMode(record.sensorId) }
+        .let { SibionicsConstants.initialProtocolMode(record.variant, it) }
+    private var keyGroupIndex = 0
+    private var lastIndex = registry.loadLastIndex(record.sensorId)
+    private var startTimeMs = registry.loadStartTimeMs(record.sensorId)
+    private var stopped = false
+
+    private val gattListener = object : SibionicsGattClient.Listener {
+        override fun onConnected() {
+            dispatcher.beginSession()
+            listener.onStatus("Connected")
+        }
+
+        override fun onServicesReady() {
+            beginHandshake()
+        }
+
+        override fun onPacket(bytes: ByteArray) {
+            dispatcher.dispatch(bytes)
+        }
+
+        override fun onWriteResult(ok: Boolean) {
+            if (!ok) listener.onError("Sibionics write failed")
+        }
+
+        override fun onBattery(percent: Int?) {
+            listener.onBattery(percent)
+        }
+
+        override fun onDisconnected(status: Int) {
+            dispatcher.invalidateSession()
+            listener.onDisconnected()
+            if (!stopped) handler.postDelayed({ if (!stopped) transport.connect(0) }, RECONNECT_DELAY_MS)
+        }
+    }
+
+    init {
+        transport.listener = gattListener
+        restoreState()
+    }
+
+    private fun restoreState() {
+        val sensitivity = registry.loadAlgorithmSensitivityOverride(record.sensorId)
+            ?: SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant, registry.loadProbeCode(record.sensorId))
+        algorithm.configure(
+            shortCode = record.shortCode,
+            sensitivity = sensitivity,
+            variant = record.variant,
+            selection = registry.loadAlgorithmSelection(record.sensorId),
+        )
+        if (lastIndex > 0) {
+            algorithm.restore(registry.loadAlgorithmState(record.sensorId))
+        }
+    }
+
+    fun start() {
+        stopped = false
+        transport.connect(0)
+    }
+
+    fun stop() {
+        stopped = true
+        handler.removeCallbacksAndMessages(null)
+        transport.close()
+        phase = Phase.IDLE
+    }
+
+    private fun write(bytes: ByteArray, what: String) {
+        if (!transport.write(bytes)) listener.onError("Sibionics $what write rejected")
+    }
+
+    private fun beginHandshake() {
+        if (protocolMode == SibionicsConstants.ProtocolMode.V120) {
+            phase = Phase.AUTHENTICATING
+            listener.onStatus("Authenticating")
+            sendAuthPacket()
+        } else {
+            phase = Phase.HANDSHAKE
+            listener.onStatus("Probing")
+            write(
+                SibionicsProtocol.buildChineseDataRequest(lastIndex.coerceAtLeast(1), macBytes()),
+                "probe",
+            )
+        }
+    }
+
+    private fun sendAuthPacket() {
+        val order = SibionicsVariantLock.keyOrder(record.variant)
+        val variant = order[keyGroupIndex.coerceIn(0, order.lastIndex)]
+        val key = SibionicsProtocol.deriveSessionKey(variant)
+        if (key == null) {
+            if (++keyGroupIndex < order.size) sendAuthPacket()
+            else listener.onError("No usable Sibionics key")
+            return
+        }
+        write(SibionicsProtocol.buildAuthPacket(macBytes(), key), "auth")
+    }
+
+    private fun macBytes(): ByteArray? = SibionicsConstants.macBytes(record.address)
+
+    private fun handlePacket(bytes: ByteArray) {
+        val parsed = if (protocolMode == SibionicsConstants.ProtocolMode.V120 ||
+            record.variant == SibionicsConstants.Variant.SIBIONICS2
+        ) {
+            SibionicsProtocol.parseV120(bytes)
+        } else {
+            SibionicsProtocol.parseChinese(bytes)
+        }
+        when (parsed) {
+            is SibionicsProtocol.ParseResult.V120AuthRequired -> sendAuthPacket()
+            is SibionicsProtocol.ParseResult.Handshake -> handleHandshake(parsed.response)
+            is SibionicsProtocol.ParseResult.V120Data -> {
+                if (protocolMode != SibionicsConstants.ProtocolMode.V120) {
+                    registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
+                    protocolMode = SibionicsConstants.ProtocolMode.V120
+                }
+                emitEntries(parsed.entries.map {
+                    Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
+                })
+            }
+
+            is SibionicsProtocol.ParseResult.ChineseData -> emitEntries(parsed.entries.map {
+                Sample(it.index, it.eventTimeMs(nowMs = System.currentTimeMillis()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
+            })
+
+            is SibionicsProtocol.ParseResult.ChineseEcho -> Unit
+            is SibionicsProtocol.ParseResult.ChecksumError -> listener.onStatus("Checksum error")
+            is SibionicsProtocol.ParseResult.Unknown -> Unit
+        }
+    }
+
+    private fun handleHandshake(response: SibionicsProtocol.ResponseType) {
+        when (response) {
+            SibionicsProtocol.ResponseType.AUTH_ACCEPTED -> {
+                phase = Phase.ACTIVATING
+                write(SibionicsProtocol.buildActivationPacket(), "activation")
+            }
+
+            SibionicsProtocol.ResponseType.TIME_SYNC_NEEDED -> {
+                write(SibionicsProtocol.buildTimeSyncPacket(), "time-sync")
+            }
+
+            SibionicsProtocol.ResponseType.DATA_REQUESTED,
+            SibionicsProtocol.ResponseType.STREAMING_READY,
+            -> {
+                phase = Phase.STREAMING
+                listener.onStatus("Streaming")
+                write(SibionicsProtocol.buildDataRequestPacket(lastIndex + 1), "data-request")
+            }
+        }
+    }
+
+    private data class Sample(
+        val index: Int,
+        val eventMs: Long,
+        val rawMmol: Float,
+        val temperatureC: Float,
+        val impedance: Float,
+        val live: Boolean,
+    )
+
+    private fun emitEntries(samples: List<Sample>) {
+        val readings = ArrayList<EmittedReading>(samples.size)
+        samples.forEach { sample ->
+            if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
+            if (sample.index <= lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            if (startTimeMs <= 0L) {
+                startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
+                registry.saveStartTimeMs(record.sensorId, startTimeMs)
+            }
+            val stockMmol = if (sample.index <= 1) {
+                algorithm.reset()
+                algorithm.processStock(sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE)
+            } else {
+                algorithm.processStock(sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE)
+            }
+            val displayMmol = algorithm.processPreparedMeasurement(
+                stockMmol = stockMmol,
+                measurementMmol = stockMmol,
+                rawMmol = sample.rawMmol,
+                temperatureC = sample.temperatureC,
+                index = sample.index,
+                impedance = sample.impedance,
+                eventTimeMs = sample.eventMs,
+            )
+            val glucoseMgdl = displayMmol * SibionicsConstants.MGDL_PER_MMOLL
+            if (!SibionicsConstants.isValidAlgorithmGlucoseMgdl(glucoseMgdl)) { listener.onStatus("drop-glucose-$glucoseMgdl"); return@forEach }
+            journal.append(
+                SibionicsSourceSample(
+                    index = sample.index,
+                    timestampMs = sample.eventMs,
+                    rawMmol = sample.rawMmol,
+                    temperatureC = sample.temperatureC,
+                    impedance = sample.impedance,
+                    variantId = record.variant.ordinal,
+                ),
+            )
+            lastIndex = sample.index
+            readings += EmittedReading(
+                sampleMs = sample.eventMs,
+                glucoseMgdl = glucoseMgdl,
+                rawMgdl = sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL,
+                temperatureC = sample.temperatureC,
+                impedance = sample.impedance,
+                index = sample.index,
+                live = sample.live,
+                uncertainty = algorithm.latestUncertaintyMmol()?.scaled(SibionicsConstants.MGDL_PER_MMOLL),
+            )
+        }
+        if (readings.isNotEmpty()) {
+            registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex + 1, algorithm.snapshot())
+            listener.onReadings(readings)
+        }
+    }
+
+    companion object {
+        const val RECONNECT_DELAY_MS = 8_000L
+
+        fun create(context: Context, record: SibionicsRegistry.SensorRecord, registry: SibionicsRegistry, listener: Listener): SibionicsBleManager {
+            lateinit var manager: SibionicsBleManager
+            val transport = SibionicsGattClient.create(context.applicationContext, record.sensorId, record.address, object : SibionicsGattClient.Listener {
+                override fun onConnected() = Unit
+                override fun onServicesReady() = Unit
+                override fun onPacket(bytes: ByteArray) = Unit
+                override fun onWriteResult(ok: Boolean) = Unit
+                override fun onBattery(percent: Int?) = Unit
+                override fun onDisconnected(status: Int) = Unit
+            })
+            manager = SibionicsBleManager(record, registry, transport, listener, context.filesDir)
+            return manager
+        }
+    }
+}
