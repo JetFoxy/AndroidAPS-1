@@ -172,7 +172,7 @@ class GlucoseStatusCalculatorAutoIsf(
         var a2 = 0.0
         //var b = 0.0
         aapsLogger.debug(
-            LTag.GLUCOSE, "BgReadings stamp=$fslDate; raw=$fslRaw; value=$fslValue; useRawFit=$useRawFit; smoothedFit=${smoothedForFit != null}; fitMinutes=$fslMinDur; fslSmooth=$fslSmooth; " +
+            LTag.GLUCOSE, "BgReadings stamp=$fslDate; raw=$fslRaw; value=$fslValue; FitUsesRaw=$useRawFit; smoothedFit=${smoothedForFit != null}; fitMinutes=$fslMinDur; fslSmooth=$fslSmooth; " +
                 "BgBucketed value=$nowValue; recalc=$recalc; smooth=$smooth; filled=$filled; CGM=$cgm"
         )
 

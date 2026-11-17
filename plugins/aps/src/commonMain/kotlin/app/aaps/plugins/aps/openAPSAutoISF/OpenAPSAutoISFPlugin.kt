@@ -48,6 +48,7 @@ import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.KeysStrings
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -1137,6 +1138,16 @@ open class OpenAPSAutoISFPlugin(
                     DoubleKey.ApsAutoIsfPpWeight,
                     DoubleKey.ApsAutoIsfDuraWeight,
                     IntKey.ApsAutoIsfIobThPercent
+                )
+            ),
+            // AutoISF fork: the same CGM correction settings as in the xDrip source, shown here too so
+            // everything is in one place. They always apply, whatever APS algorithm is active.
+            PreferenceSubScreenDef(
+                key = "autoisf_cgm_correction",
+                title = KeysStrings.pref_title_bg_correction,
+                items = listOf(
+                    DoubleKey.BgSourceCorrectionSlope,
+                    DoubleKey.BgSourceCorrectionOffset
                 )
             ),
             PreferenceSubScreenDef(
