@@ -30,6 +30,11 @@ kotlin {
         jvmTest {
             dependencies {
                 implementation(kotlin("test"))
+                // The ported JugglucoNG tests are JUnit4 (org.junit.Assert/Test) verbatim, so the
+                // vintage engine bridges them onto the JUnit Platform this convention configures.
+                implementation(libs.junit.junit)
+                runtimeOnly(libs.org.junit.vintage.engine)
+                runtimeOnly(libs.org.junit.platform.launcher)
             }
         }
     }
