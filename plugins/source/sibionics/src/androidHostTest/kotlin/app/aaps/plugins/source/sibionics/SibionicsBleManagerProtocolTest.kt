@@ -60,6 +60,30 @@ class SibionicsBleManagerProtocolTest {
     }
 
     @Test
+    fun v120MarkerSwitchesChineseStartToV120() {
+        val prefs = FakePreferences()
+        val registry = SibionicsRegistry(prefs.prefs)
+        val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        val ops = FakeOps()
+        val transport = SibionicsGattClient("SIBI:test", ops, object : SibionicsGattClient.Listener {
+            override fun onConnected() = Unit
+            override fun onServicesReady() = Unit
+            override fun onPacket(bytes: ByteArray) = Unit
+            override fun onWriteResult(ok: Boolean) = Unit
+            override fun onBattery(percent: Int?) = Unit
+            override fun onDisconnected(status: Int) = Unit
+        })
+        val dir = File(System.getProperty("java.io.tmpdir"), "sibionics-test-" + System.nanoTime()).apply { mkdirs() }
+        val manager = SibionicsBleManager(record, registry, transport, RecordingListener(), dir, post = { it.run() })
+        manager.start()
+        transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 2))
+        // The EU variant starts with the Chinese probe; a V120 marker must flip the parser.
+        transport.onEvent(SibionicsGattClient.Event.Packet(transport.generation, byteArrayOf(0x23, 0xF7.toByte(), 0x6F, 0xD9.toByte(), 0xF4.toByte())))
+        assertEquals(SibionicsConstants.ProtocolMode.V120, registry.loadProtocolMode(record.sensorId))
+        manager.stop()
+    }
+
+    @Test
     fun v120DataFrameProducesAnMgdlReading() {
         val f = Fixture()
         f.manager.start()

@@ -153,6 +153,18 @@ internal class SibionicsBleManager(
     private fun macBytes(): ByteArray? = SibionicsConstants.macBytes(record.address)
 
     private fun handlePacket(bytes: ByteArray) {
+        // The V120 auth marker is unmistakable even when the sensor was first seen as Chinese
+        // hardware. Switching here keeps the following handshake on the V120 parser, otherwise
+        // the EU/Hematonix variants would authenticate and then parse the ACK with the wrong
+        // decoder and never stream.
+        if (SibionicsProtocol.parseV120(bytes) is SibionicsProtocol.ParseResult.V120AuthRequired) {
+            if (protocolMode != SibionicsConstants.ProtocolMode.V120) {
+                protocolMode = SibionicsConstants.ProtocolMode.V120
+                registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
+            }
+            sendAuthPacket()
+            return
+        }
         val parsed = if (protocolMode == SibionicsConstants.ProtocolMode.V120 ||
             record.variant == SibionicsConstants.Variant.SIBIONICS2
         ) {
