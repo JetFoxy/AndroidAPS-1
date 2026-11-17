@@ -269,15 +269,11 @@ open class OpenAPSSMBPlugin(
         dynIsfResult.tddLast4H = tddCalculator.calculateDaily(-4, 0)?.totalAmount
         dynIsfResult.tddLast8to4H = tddCalculator.calculateDaily(-8, -4)?.totalAmount
 
-        // Peak comes from the profile this calculation is about, which owns the authoritative (non-null)
-        // iCfg. The result is cached per timestamp for ISF replay, so a global "currently active
-        // insulin" would be the wrong source even when one is available.
-        val peak = profile.iCfg.peak
-        dynIsfResult.insulinDivisor = when {
-            peak > 65 -> 55 // rapid peak: 75
-            peak > 50 -> 65 // ultra rapid peak: 55
-            else      -> 75 // lyumjev peak: 45
-        }
+        // 3.x: (120 - activeInsulin.peak), at least 1 - rapid (75) -> 45, Fiasp (55) -> 65,
+        // Lyumjev (45) -> 75. Peak comes from the profile this calculation is about, which owns the
+        // authoritative (non-null) iCfg. The result is cached per timestamp for ISF replay, so a
+        // global "currently active insulin" would be the wrong source even when one is available.
+        dynIsfResult.insulinDivisor = (120 - profile.iCfg.peak).coerceAtLeast(1)
 
         val normalTarget = 100.0
         var baseSensitivity = profileFunction.getProfile()?.getProfileIsfMgdl() ?: 0.0
@@ -379,18 +375,6 @@ open class OpenAPSSMBPlugin(
 
         // End of check, start gathering data
 
-        val dynIsfMode =
-            preferences.get(BooleanKey.ApsUseDynamicSensitivity) && hardLimits.checkHardLimits(
-                preferences.get(IntKey.ApsDynIsfAdjustmentFactor).toDouble(),
-                ApsStrings.dyn_isf_adjust_title,
-                IntKey.ApsDynIsfAdjustmentFactor.min.toDouble(),
-                IntKey.ApsDynIsfAdjustmentFactor.max.toDouble()
-            ) && hardLimits.checkHardLimits(
-                preferences.get(IntKey.ApsDynIsfVelocity).toDouble(),
-                ApsStrings.dyn_isf_velocity_title,
-                IntKey.ApsDynIsfVelocity.min.toDouble(),
-                IntKey.ApsDynIsfVelocity.max.toDouble()
-            )
         val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
         val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
 
@@ -443,6 +427,25 @@ open class OpenAPSSMBPlugin(
             minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
         }
+
+        // The gate runs after the ISF is computed, so the value the range check sees is the value
+        // that becomes variable_sens: a bad adjustment, velocity or out-of-range ISF falls back to
+        // plain SMB instead of dosing from it.
+        val dynIsfMode =
+            preferences.get(BooleanKey.ApsUseDynamicSensitivity) &&
+                hardLimits.checkHardLimits(
+                    preferences.get(IntKey.ApsDynIsfAdjustmentFactor).toDouble(),
+                    ApsStrings.dyn_isf_adjust_title,
+                    IntKey.ApsDynIsfAdjustmentFactor.min.toDouble(),
+                    IntKey.ApsDynIsfAdjustmentFactor.max.toDouble()
+                ) &&
+                hardLimits.checkHardLimits(
+                    preferences.get(IntKey.ApsDynIsfVelocity).toDouble(),
+                    IntKey.ApsDynIsfVelocity.title,
+                    IntKey.ApsDynIsfVelocity.min.toDouble(),
+                    IntKey.ApsDynIsfVelocity.max.toDouble()
+                ) &&
+                hardLimits.checkHardLimits(dynIsfResult.variableSensitivity ?: 0.0, ApsStrings.dynisf_settings_title, HardLimits.LIMIT_ISF)
 
         if (dynIsfMode && !dynIsfResult.tddPartsCalculated()) {
             notificationManager.post(

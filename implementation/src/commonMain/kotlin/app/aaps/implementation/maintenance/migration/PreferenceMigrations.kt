@@ -119,6 +119,7 @@ class PreferenceMigrations(
         apsMode(sp)
         tempTargetPresets(sp)
         activityMonitorRetired(sp)
+        dynIsfVelocity(sp)
         nightModeBgOffset(sp)
         smsCommunicatorType(sp)
     }
@@ -294,6 +295,22 @@ class PreferenceMigrations(
         val value = LegacyPreferenceValue.asDouble(stored)
             ?: return skip(name, "expected a number, found ${LegacyPreferenceValue.describeType(stored)}")
         if (value != 0.0) sp.putInt(name, value.toInt())
+    }
+
+    /**
+     * The velocity slider was stored as `DynISFVelocity` in 3.x and is `dynisf_velocity` now, with
+     * the same meaning and the same 1..200 range. The 4.0 builds in between read the new name but
+     * never wrote it, so an upgraded phone still carries only the old row while the new name shows
+     * the default. Move the old value over; a client build has no DynISF of its own to seed.
+     */
+    private fun dynIsfVelocity(sp: KeyValueStore) {
+        if (config.AAPSCLIENT) return
+        val legacyName = "DynISFVelocity"
+        val stored = sp.getAll()[legacyName] ?: return
+        val value = LegacyPreferenceValue.asLong(stored)
+            ?: return skip(legacyName, "expected a number, found ${LegacyPreferenceValue.describeType(stored)}")
+        sp.putInt(IntKey.ApsDynIsfVelocity.key, value.toInt())
+        sp.remove(legacyName)
     }
 
     /** A master password change once wrote the whole password here. Anything that long is not an OTP. */
