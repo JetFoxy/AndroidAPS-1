@@ -122,6 +122,8 @@ aps_link_to_docs|ApsIntentKey|false
 autoISF_max|DoubleKey|true
 autoISF_min|DoubleKey|true
 auto_cr|BooleanKey|true
+autoisf_parabola_min_minutes|IntKey|true
+autoisf_parabola_smoothed|BooleanKey|true
 autoisf_use_activity_classifier|BooleanKey|true
 autoisf_use_activity_target_offset|BooleanKey|true
 autoisf_use_dynamic_cr_in_calculations|BooleanKey|true

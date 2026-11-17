@@ -35,6 +35,7 @@ import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.ui.compose.main.TempTargetChipState
 import app.aaps.ui.compose.manageSheet.ManageViewModel
 import app.aaps.ui.compose.overview.aapsClient.AapsClientStatusCard
+import app.aaps.ui.compose.overview.chips.AutoIsfFactorsLine
 import app.aaps.ui.compose.overview.chips.ChipsViewModel
 import app.aaps.ui.compose.overview.chips.LoopStatusLine
 import app.aaps.ui.compose.overview.graphs.GraphViewModel
@@ -96,6 +97,7 @@ fun OverviewScreenTablet(
     val iobUiState by chipsViewModel.iobUiState.collectAsStateWithLifecycle()
     val cobUiState by chipsViewModel.cobUiState.collectAsStateWithLifecycle()
     val loopStatusUiState by chipsViewModel.loopStatusUiState.collectAsStateWithLifecycle()
+    val autoIsfFactorsUiState by chipsViewModel.autoIsfFactorsUiState.collectAsStateWithLifecycle()
     val cycleDayText by chipsViewModel.cycleDayText.collectAsStateWithLifecycle()
     val statusState by statusViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -185,6 +187,7 @@ fun OverviewScreenTablet(
                 }
 
                 LoopStatusLine(state = loopStatusUiState)
+                AutoIsfFactorsLine(state = autoIsfFactorsUiState)
 
                 OverviewStatusSection(
                     sensorStatus = statusState.sensorStatus,

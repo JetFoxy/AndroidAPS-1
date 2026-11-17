@@ -8,6 +8,8 @@ import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.aps.AutosensDataStore
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.concurrent.AapsLock
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.IntKey
 import app.aaps.plugins.aps.openAPS.DeltaCalculator
 import app.aaps.plugins.aps.openAPSAutoISF.GlucoseStatusCalculatorAutoIsf
 import app.aaps.plugins.aps.openAPSAutoISF.extensions.asRounded
@@ -33,6 +35,9 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         // getGlucoseStatusData() reads statusData and bgReadings under dataLock, a real reentrant lock
         // on the production object; an unstubbed mock getter returns null and NPEs on .withLock.
         whenever(autosensDataStore.dataLock).thenReturn(AapsLock())
+        // AutoISF fork settings at their defaults: the original AutoISF
+        whenever(preferences.get(IntKey.ApsAutoIsfParabolaMinMinutes)).thenReturn(10)
+        whenever(preferences.get(BooleanKey.ApsAutoIsfParabolaSmoothed)).thenReturn(false)
     }
 
     @Test fun toStringShouldBeOverloaded() {
@@ -202,6 +207,41 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
             )
         }
         return list
+    }
+
+    // AutoISF fork: with "parabola on smoothed values" on, the raw path fits the UKF-smoothed
+    // readings instead of the raw ones, and the shortest parabola follows the setting.
+    @Test fun theSettingsSwitchTheParabolaToTheSmoothedReadings() {
+        val stream = generateOneMinuteRawStream()
+        val smoothed = stream.mapIndexed { i, gv ->
+            InMemoryGlucoseValue(timestamp = gv.timestamp, value = gv.value, smoothed = 180.0 - 2.0 * i + 0.03 * i * i, sourceSensor = SourceSensor.DEXCOM_G6)
+        }
+        whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateFullyGapFlaggedBgData())
+        whenever(autosensDataStore.getBgReadingsDataTableCopy()).thenReturn(stream)
+        whenever(autosensDataStore.smoothedReadings).thenReturn(smoothed)
+        whenever(preferences.get(BooleanKey.ApsAutoIsfParabolaSmoothed)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfParabolaMinMinutes)).thenReturn(15)
+
+        val smoothedFit = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+        assertThat(smoothedFit.bgAcceleration).isNotEqualTo(0.0)
+        // The shortest parabola follows the setting: 15 minutes for a 1 minute source instead of 10
+        assertThat(smoothedFit.parabolaMinutes).isAtLeast(15.0)
+        // ...and the fit really is on the smoothed values: without the switch the same input differs
+        whenever(preferences.get(BooleanKey.ApsAutoIsfParabolaSmoothed)).thenReturn(false)
+        whenever(preferences.get(IntKey.ApsAutoIsfParabolaMinMinutes)).thenReturn(10)
+        val rawFit = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+        assertThat(smoothedFit.bgAcceleration).isNotEqualTo(rawFit.bgAcceleration)
+    }
+
+    /** 40 one minute readings on a trusted sensor, curving so the fit has real acceleration to find. */
+    private fun generateOneMinuteRawStream(): List<GV> {
+        val newest = 1514766900000L
+        return (0 until 40).map { k ->
+            GV(
+                id = 0, timestamp = newest - T.mins(k.toLong()).msecs(),
+                raw = 0.0, value = 200.0 + 0.4 * k * k, trendArrow = TrendArrow.FLAT, noise = 0.0, sourceSensor = SourceSensor.DEXCOM_G6
+            )
+        }
     }
 
     /** 20 readings 3 minutes apart, not Libre, curving so the fit has real acceleration to find. */

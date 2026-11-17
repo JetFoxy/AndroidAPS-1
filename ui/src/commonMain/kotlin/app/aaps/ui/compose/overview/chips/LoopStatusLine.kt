@@ -89,3 +89,41 @@ private fun ageText(timestamp: Long, now: Long): String {
     return if (ageMs < SECONDS_LIMIT_MS) stringResource(InterfacesStrings.secago, (ageMs / 1000L).toInt())
     else stringResource(InterfacesStrings.minago, (ageMs / 60_000L).toInt())
 }
+
+/** The AutoISF factors of the last loop run as text, "-" where the run has none. Display only. */
+@Immutable
+data class AutoIsfFactorsUiState(
+    val acce: String? = null,
+    val bg: String = "-",
+    val pp: String = "-",
+    val dura: String = "-",
+    val final: String = "-",
+    val iobTh: String = "-"
+)
+
+/**
+ * AutoISF fork: one line with the factors of the last loop run (acce, bg, pp, dura, final ISF and the
+ * effective iobTH). Shown above the status lights while AutoISF is active. Display only.
+ */
+@Composable
+fun AutoIsfFactorsLine(state: AutoIsfFactorsUiState, modifier: Modifier = Modifier) {
+    val acce = state.acce ?: return
+    val style = MaterialTheme.typography.bodySmall
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AapsSpacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
+    ) {
+        Text(
+            text = stringResource(UiStrings.overview_autoisf_factors, acce, state.bg, state.pp, state.dura, state.final),
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = stringResource(UiStrings.overview_autoisf_iobth, state.iobTh),
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

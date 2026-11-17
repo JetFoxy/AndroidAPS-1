@@ -64,7 +64,7 @@ import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.plugins.aps.ApsStrings
 import app.aaps.plugins.aps.openAPSSMB.PhoneMovementDetector
 import app.aaps.plugins.aps.openAPSSMB.ActivityClass
-import app.aaps.plugins.aps.openAPSSMB.ActivityClassifier
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassificationProvider
 import app.aaps.plugins.aps.openAPSSMB.StepService
 import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
@@ -114,7 +114,8 @@ open class OpenAPSAutoISFPlugin(
     private val ch: ConcentrationHelper,
     private val dynamicCarbRatioCalculator: DynamicCarbRatioCalculator,
     private val tddCalculator: TddCalculator,
-    private val insulin: Insulin
+    private val insulin: Insulin,
+    private val activityClassificationProvider: ActivityClassificationProvider
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -163,8 +164,6 @@ open class OpenAPSAutoISFPlugin(
     val iobThresholdPercent; get() = preferences.get(IntKey.ApsAutoIsfIobThPercent)
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
-    private val useActivityClassifier; get() = preferences.get(BooleanKey.ActivityMonitorDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
-    private val useActivityTargetOffset; get() = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
     private val useDynamicCrInAutoIsfCalculations; get() = preferences.get(BooleanKey.ApsAutoIsfUseDynamicCrInCalculations)
     private val recentSteps5Minutes ; get() = StepService.getRecentStepCount5Min()
     private val recentSteps10Minutes; get() = StepService.getRecentStepCount10Min()
@@ -287,37 +286,25 @@ open class OpenAPSAutoISFPlugin(
         val stepActivityDetected: Boolean
         val stepInactivityDetected: Boolean
         val smbCapFactor: Double
-        if (useActivityClassifier) {
-            // ActivityClassifier fuses phone activity + steps + HR for richer classification.
-            val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
-                .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
-            val activityClass = ActivityClassifier.classify(
-                steps15m = recentSteps15Minutes,
-                avgHrLast15m = avgHrForActivity,
-                restingHr = preferences.get(IntKey.ActivityRestingHr)
-            )
-            aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=$recentSteps15Minutes hr=$avgHrForActivity")
 
-            if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0) {
-                targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
-                minBg = (minBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
-                maxBg = (maxBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
-            }
+        // Activity classification is supplied by ActivityClassificationProvider; REST when disabled.
+        val activityClass = activityClassificationProvider.currentClass()
 
-            // Activity if the classifier or the step monitor sees it. When only the classifier sees it, use the
-            // same ratio as full step activity. The ratio is then capped by autosens (activitySensitivityRatio).
-            stepActivityDetected = activityClass == ActivityClass.AEROBIC || activityRatio < 1
-            stepInactivityDetected = !stepActivityDetected && activityClass == ActivityClass.REST && activityRatio > 1
-            if (activityClass == ActivityClass.AEROBIC && activityRatio >= 1) {
-                activityRatio = defaultActivityRatio(preferences.get(DoubleKey.ActivityScaleFactor))
-                preferences.put(DoubleKey.ActivityMonitorRatio, activityRatio)
-            }
-            smbCapFactor = activityClass.smbCapFactor
-        } else {
-            stepActivityDetected = activityRatio < 1
-            stepInactivityDetected = activityRatio > 1
-            smbCapFactor = 1.0
+        if (activityClassificationProvider.isTargetOffsetEnabled() && activityClass.targetBgOffsetMgdl > 0.0) {
+            targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            minBg = (minBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
+            maxBg = (maxBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
         }
+
+        // Activity if the classifier or the step monitor sees it. When only the classifier sees it, use the
+        // same ratio as full step activity. The ratio is then capped by autosens (activitySensitivityRatio).
+        stepActivityDetected = activityClass == ActivityClass.AEROBIC || activityRatio < 1
+        stepInactivityDetected = !stepActivityDetected && activityClass == ActivityClass.REST && activityRatio > 1
+        if (activityClass == ActivityClass.AEROBIC && activityRatio >= 1) {
+            activityRatio = defaultActivityRatio(preferences.get(DoubleKey.ActivityScaleFactor))
+            preferences.put(DoubleKey.ActivityMonitorRatio, activityRatio)
+        }
+        smbCapFactor = activityClass.smbCapFactor
         // Kept in the preferences only as the last known state; the calculation gets it directly below
         preferences.put(BooleanKey.ActivityMonitorStepsActive, stepActivityDetected)
         preferences.put(BooleanKey.ActivityMonitorStepsInactive, stepInactivityDetected)
@@ -1143,6 +1130,8 @@ open class OpenAPSAutoISFPlugin(
                     DoubleKey.ApsAutoIsfMax,
                     DoubleKey.ApsAutoIsfBgAccelWeight,
                     DoubleKey.ApsAutoIsfBgBrakeWeight,
+                    BooleanKey.ApsAutoIsfParabolaSmoothed,
+                    IntKey.ApsAutoIsfParabolaMinMinutes,
                     DoubleKey.ApsAutoIsfLowBgWeight,
                     DoubleKey.ApsAutoIsfHighBgWeight,
                     DoubleKey.ApsAutoIsfPpWeight,

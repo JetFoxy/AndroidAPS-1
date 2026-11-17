@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.aaps.core.data.model.BS
 import app.aaps.core.interfaces.InterfacesStrings
+import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.Loop
+import app.aaps.core.interfaces.aps.RT
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
@@ -184,6 +186,30 @@ class ChipsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = LoopStatusUiState()
     )
+
+    private fun isAutoIsfActive() = config.APS && activePlugin.activeAPS?.algorithm == APSResult.Algorithm.AUTO_ISF
+
+    val autoIsfFactorsUiState: StateFlow<AutoIsfFactorsUiState> = combine(loopStatusDataTicker, cache.iobGraphFlow) { _, _ ->
+        buildAutoIsfFactorsUiState()
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = AutoIsfFactorsUiState()
+    )
+
+    private fun buildAutoIsfFactorsUiState(): AutoIsfFactorsUiState {
+        if (!isAutoIsfActive()) return AutoIsfFactorsUiState()
+        val factors = (loop.lastRun?.request?.rawData() as? RT)?.autoIsf ?: return AutoIsfFactorsUiState()
+        fun f(value: Double?) = value?.let { decimalFormatter.to2Decimal(it) } ?: "-"
+        return AutoIsfFactorsUiState(
+            acce = f(factors.acceIsf),
+            bg = f(factors.bgIsf),
+            pp = f(factors.ppIsf),
+            dura = f(factors.duraIsf),
+            final = f(factors.finalIsf),
+            iobTh = factors.iobThEffective?.let { rh.gs(InterfacesStrings.format_insulin_units, it) } ?: "-"
+        )
+    }
 
     fun showIobInfo() {
         viewModelScope.launch {
