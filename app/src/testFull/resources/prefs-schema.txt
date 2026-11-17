@@ -77,6 +77,7 @@ active_pump_serial_number|StringNonKey|false
 active_pump_type|StringNonKey|false
 active_scene|StringNonKey|false
 activity_detection|BooleanKey|true
+activity_monitor_step_source|IntKey|true
 activity_ratio|DoubleKey|true
 activity_resting_hr|IntKey|true
 activity_scale_factor|DoubleKey|true
