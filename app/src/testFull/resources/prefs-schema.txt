@@ -257,6 +257,8 @@ fill_button3|DoubleKey|true
 fsl_last_time_raw|LongNonKey|true
 g8_bolusspeed|DiaconnIntKey|true
 garmin_aaps_key|GarminStringKey|true
+garmin_http_last_steps_time|GarminLongNonKey|false
+garmin_http_last_steps|GarminIntNonKey|false
 google_drive_folder_id|StringNonKey|true
 google_drive_refresh_token|StringNonKey|true
 google_drive_storage_type|StringNonKey|true
