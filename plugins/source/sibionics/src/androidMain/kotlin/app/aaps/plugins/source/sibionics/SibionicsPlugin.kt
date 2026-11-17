@@ -31,7 +31,7 @@ import kotlinx.coroutines.runBlocking
 
 /** Native Sibionics BG source: owns the driver lifecycle and inserts values into AAPS. */
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
-@IntKey(410)
+@IntKey(550)
 @SingleIn(AppScope::class)
 @Inject
 class SibionicsPlugin(
