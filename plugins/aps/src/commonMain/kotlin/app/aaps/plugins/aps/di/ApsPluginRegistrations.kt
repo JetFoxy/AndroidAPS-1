@@ -1,8 +1,10 @@
 package app.aaps.plugins.aps.di
 
 import app.aaps.core.interfaces.plugin.PluginBase
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassificationProvider
 import app.aaps.plugins.aps.openAPSAMA.OpenAPSAMAPlugin
 import app.aaps.plugins.aps.openAPSAutoISF.OpenAPSAutoISFPlugin
+import app.aaps.plugins.aps.openAPSSMB.BoostActivityClassificationProvider
 import app.aaps.plugins.aps.openAPSSMB.OpenAPSSMBPlugin
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
@@ -51,4 +53,7 @@ object ApsPluginRegistrations {
     @IntoMap
     @IntKey(230)
     fun openApsAutoIsfEntry(plugin: OpenAPSAutoISFPlugin): PluginBase = plugin
+
+    @Provides
+    fun activityClassificationProvider(impl: BoostActivityClassificationProvider): ActivityClassificationProvider = impl
 }
