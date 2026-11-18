@@ -75,7 +75,12 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
     var scanning by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status = if (granted) context.getString(R.string.sibionics_scan_started) else context.getString(R.string.sibionics_scan_permission_denied)
+        if (granted) {
+            status = context.getString(R.string.sibionics_scan_started)
+            scanning = true
+        } else {
+            status = context.getString(R.string.sibionics_scan_permission_denied)
+        }
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -101,11 +106,13 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
             }
         }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SibionicsConstants.SERVICE_FF30)).build()
-        @SuppressLint("MissingPermission")
-        scanner.startScan(listOf(filter), ScanSettings.Builder().build(), callback)
+        runCatching { scanner.startScan(listOf(filter), ScanSettings.Builder().build(), callback) }
+            .onFailure {
+                scanning = false
+                status = context.getString(R.string.sibionics_scan_permission_denied)
+            }
         onDispose {
-            @SuppressLint("MissingPermission")
-            scanner.stopScan(callback)
+            runCatching { scanner.stopScan(callback) }
         }
     }
 
@@ -121,8 +128,10 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
             onClick = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     permissionLauncher.launch(Manifest.permission.BLUETOOTH_SCAN)
+                } else {
+                    status = context.getString(R.string.sibionics_scan_started)
+                    scanning = true
                 }
-                scanning = true
             },
         ) { Text(stringResource(R.string.sibionics_scan)) }
         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
