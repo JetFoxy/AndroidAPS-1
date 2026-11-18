@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import app.aaps.core.interfaces.sharedPreferences.KeyValueStore
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.utils.SafeParse
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * The preferences file of the watch, and the phone's old settings file.
@@ -93,16 +95,20 @@ class SPImpl(
         sharedPreferences.edit().remove(key).apply()
 
     override fun getString(resourceID: Int, defaultValue: String): String =
-        sharedPreferences.getString(context.getString(resourceID), defaultValue) ?: defaultValue
+        getString(context.getString(resourceID), defaultValue)
 
     override fun getString(key: String, defaultValue: String): String =
-        sharedPreferences.getString(key, defaultValue) ?: defaultValue
+        getStringOrNull(key, defaultValue) ?: defaultValue
 
     override fun getStringOrNull(resourceID: Int, defaultValue: String?): String? =
-        sharedPreferences.getString(context.getString(resourceID), defaultValue) ?: defaultValue
+        getStringOrNull(context.getString(resourceID), defaultValue)
 
     override fun getStringOrNull(key: String, defaultValue: String?): String? =
-        sharedPreferences.getString(key, defaultValue)
+        try {
+            sharedPreferences.getString(key, defaultValue)
+        } catch (_: Exception) {
+            storedValue(key)?.toString() ?: defaultValue
+        }
 
     override fun getBoolean(resourceID: Int, defaultValue: Boolean): Boolean =
         sharedPreferences.getBoolean(context.getString(resourceID), defaultValue)
@@ -114,46 +120,6 @@ class SPImpl(
             defaultValue
         }
 
-    /**
-     * Reads a numeric slot whose stored type does not match the getter that was called.
-     *
-     * This happens when a preference key gets repurposed to another Kotlin type under the *same*
-     * SharedPreferences name (`half_basal_exercise_target` was an `IntKey` and became a
-     * `UnitDoubleKey`, so the slot holds an Int on installs that ran the older build), and when a
-     * value comes back from a preferences export, where every number is persisted as a String.
-     *
-     * Every native getter throws on a type mismatch, so each candidate type needs its own guard.
-     * Returning the key's default here instead would silently discard the user's setting - the slot
-     * heals itself on the next write, but until then the stored value has to stay readable.
-     *
-     * This is only safe because such retypings kept the value's *meaning* (`half_basal_exercise_target`
-     * is mg/dl in both declarations). A key whose meaning changes must get a new name instead.
-     *
-     * @return the stored number, or null when the slot is absent or holds no parseable number.
-     */
-    private fun retypedNumber(key: String): Number? {
-        if (!sharedPreferences.contains(key)) return null
-        try {
-            return sharedPreferences.getFloat(key, 0f)
-        } catch (_: Exception) { // not a Float
-        }
-        try {
-            return sharedPreferences.getInt(key, 0)
-        } catch (_: Exception) { // not an Int
-        }
-        try {
-            return sharedPreferences.getLong(key, 0L)
-        } catch (_: Exception) { // not a Long
-        }
-        val string = try {
-            sharedPreferences.getString(key, null)
-        } catch (_: Exception) { // not a String either - Boolean or a Set
-            null
-        }
-        // NaN marks "not parseable" so a genuinely stored 0 is not mistaken for a parse failure.
-        return SafeParse.stringToDouble(string, Double.NaN).takeUnless { it.isNaN() }
-    }
-
     override fun getDouble(resourceID: Int, defaultValue: Double): Double =
         getDouble(context.getString(resourceID), defaultValue)
 
@@ -161,7 +127,7 @@ class SPImpl(
         try {
             sharedPreferences.getFloat(key, defaultValue.toFloat()).toDouble()
         } catch (_: Exception) {
-            retypedNumber(key)?.toDouble() ?: defaultValue
+            doubleOf(storedValue(key), defaultValue)
         }
 
     override fun getInt(resourceID: Int, defaultValue: Int): Int =
@@ -171,7 +137,7 @@ class SPImpl(
         try {
             sharedPreferences.getInt(key, defaultValue)
         } catch (_: Exception) {
-            retypedNumber(key)?.toInt() ?: defaultValue
+            intOf(storedValue(key), defaultValue)
         }
 
     override fun getLong(resourceID: Int, defaultValue: Long): Long =
@@ -181,8 +147,50 @@ class SPImpl(
         try {
             sharedPreferences.getLong(key, defaultValue)
         } catch (_: Exception) {
-            retypedNumber(key)?.toLong() ?: defaultValue
+            longOf(storedValue(key), defaultValue)
         }
+
+    /**
+     * The value as it is stored, for a key whose type is not the one the getter asked for.
+     *
+     * Older builds wrote the same setting as text, as an Int or as a Float, so a getter cannot assume
+     * that "not my type" means text. Reading it as text threw a second ClassCastException, this time
+     * inside the catch, where nothing caught it: opening the settings killed the app for anyone whose
+     * file still held an Int under a decimal setting.
+     *
+     * Only the fallback reads the whole map, which SharedPreferences copies on every call, so the
+     * normal path stays as cheap as it was. The same conversion is in `EncryptedKeyValueStore`, which
+     * holds the phone's settings now.
+     */
+    private fun storedValue(key: String): Any? =
+        try {
+            sharedPreferences.all[key]
+        } catch (_: Exception) {
+            null
+        }
+
+    private fun doubleOf(value: Any?, defaultValue: Double): Double = when (value) {
+        is Number -> value.toDouble()
+        is String -> SafeParse.stringToDouble(value, defaultValue)
+        else      -> defaultValue
+    }
+
+    // A decimal is rounded, not cut, and the same way as in `EncryptedKeyValueStore`: the two stores
+    // must read the same file content as the same setting.
+    private fun intOf(value: Any?, defaultValue: Int): Int = when (value) {
+        is Long   -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else defaultValue
+        is Number -> value.toDouble().let { if (it.isFinite() && it >= Int.MIN_VALUE.toDouble() && it <= Int.MAX_VALUE.toDouble()) it.roundToInt() else defaultValue }
+        is String -> SafeParse.stringToInt(value, defaultValue)
+        else      -> defaultValue
+    }
+
+    private fun longOf(value: Any?, defaultValue: Long): Long = when (value) {
+        is Long   -> value
+        is Int    -> value.toLong()
+        is Number -> value.toDouble().let { if (it.isFinite()) it.roundToLong() else defaultValue }
+        is String -> SafeParse.stringToLong(value, defaultValue)
+        else      -> defaultValue
+    }
 
     override fun incLong(key: String) {
         val value = getLong(key, 0) + 1L
