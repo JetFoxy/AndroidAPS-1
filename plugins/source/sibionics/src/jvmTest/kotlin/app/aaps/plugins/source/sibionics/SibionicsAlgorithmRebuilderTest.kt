@@ -66,6 +66,41 @@ class SibionicsAlgorithmRebuilderTest {
     }
 
     @Test
+    fun aCalibratedRebuildCapturesTheBaselineAtItsAnchors() {
+        val samples = (1..4).map(::sample)
+        val anchor = SibionicsCalibrationAnchor(
+            sensorMmol = 8f,
+            referenceMmol = 10f,
+            timestampMs = samples[1].timestampMs,
+        )
+        val calibrated = SibionicsAlgorithmRebuilder.rebuild(
+            sensorId = "test",
+            sourceSamples = samples,
+            selection = SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            variant = SibionicsConstants.Variant.CHINESE,
+            shortCode = "46HU804EBJ4",
+            sensitivity = 1.4f,
+            unitIsMmol = false,
+            referenceAnchors = listOf(anchor),
+        ) { values, _ -> values }
+
+        val baseline = requireNotNull(calibrated.calibrationBaseline)
+        assertEquals(1, baseline.values.size)
+        assertEquals(samples[1].timestampMs, baseline.timestamps[0])
+
+        val stock = SibionicsAlgorithmRebuilder.rebuild(
+            sensorId = "stock",
+            sourceSamples = samples,
+            selection = SibionicsAlgorithmSelection.STOCK,
+            variant = SibionicsConstants.Variant.CHINESE,
+            shortCode = "46HU804EBJ4",
+            sensitivity = 1.4f,
+            unitIsMmol = false,
+        ) { _, _ -> error("STOCK must not calibrate") }
+        assertEquals(null, stock.calibrationBaseline)
+    }
+
+    @Test
     fun requiresCompleteSequenceFromIndexZeroOrOne() {
         assertTrue(SibionicsAlgorithmRebuilder.isContiguousFromSensorStart((1..4).map(::sample)))
         assertFalse(SibionicsAlgorithmRebuilder.isContiguousFromSensorStart(listOf(sample(2), sample(3))))

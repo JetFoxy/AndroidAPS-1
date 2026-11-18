@@ -15,6 +15,8 @@ internal data class SibionicsReplayResult(
     val context: SibionicsAlgorithmContext,
     val readings: List<SibionicsRebuiltReading>,
     val sourceSamples: List<SibionicsSourceSample>,
+    /** Stock series at the anchors, cached for the next rebuild when a calibrated mode is on. */
+    val calibrationBaseline: SibionicsIntegratedCalibrationBaseline? = null,
 )
 
 internal data class SibionicsIntegratedCalibrationBaseline(
@@ -74,11 +76,20 @@ internal object SibionicsAlgorithmRebuilder {
         val displayStock = FloatArray(stockMmol.size) { index ->
             if (unitIsMmol) stockMmol[index] else stockMmol[index] * SibionicsConstants.MGDL_PER_MMOLL
         }
+        val timestamps = LongArray(validSources.size) { validSources[it].timestampMs }
+        val calibrationBaseline = if (selection.calibrationEnabled && referenceAnchors.isNotEmpty()) {
+            calibrationBaselineAtAnchors(
+                displayStock = displayStock,
+                timestamps = timestamps,
+                packedAnchors = referenceAnchors.flatMap {
+                    listOf(it.sensorMmol.toDouble(), it.referenceMmol.toDouble(), it.timestampMs.toDouble())
+                }.toDoubleArray(),
+            )
+        } else {
+            null
+        }
         val calibratedDisplay = if (selection.calibrationEnabled) {
-            calibrateDisplaySeries(
-                displayStock,
-                LongArray(validSources.size) { validSources[it].timestampMs },
-            ).takeIf { it.size == displayStock.size } ?: displayStock
+            calibrateDisplaySeries(displayStock, timestamps).takeIf { it.size == displayStock.size } ?: displayStock
         } else {
             displayStock
         }
@@ -130,7 +141,7 @@ internal object SibionicsAlgorithmRebuilder {
             }
         }
         blendReferenceShiftsBackward(readings, referenceShifts)
-        return SibionicsReplayResult(rebuiltContext, readings, sourceSamples)
+        return SibionicsReplayResult(rebuiltContext, readings, sourceSamples, calibrationBaseline)
     }
 
     /**

@@ -225,9 +225,14 @@ class SibionicsRegistry(private val preferences: Preferences) {
                 val input = DataInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded)))
                 val unit = input.readInt()
                 val count = input.readInt()
-                require(count in 0..MAX_BASELINE_POINTS)
-                val values = FloatArray(count) { input.readFloat() }
-                val timestamps = LongArray(count) { input.readLong() }
+                require(count in 1..MAX_BASELINE_POINTS)
+                val values = FloatArray(count)
+                val timestamps = LongArray(count)
+                repeat(count) { index ->
+                    timestamps[index] = input.readLong()
+                    values[index] = input.readFloat()
+                    require(timestamps[index] > 0L && values[index].isFinite() && values[index] > 0f)
+                }
                 require(input.available() == 0)
                 IntegratedCalibrationBaseline(unit, values, timestamps)
             }.getOrNull()
@@ -239,12 +244,18 @@ class SibionicsRegistry(private val preferences: Preferences) {
             return
         }
         require(baseline.values.size == baseline.timestamps.size) { "baseline values/timestamps mismatch" }
+        require(baseline.values.isNotEmpty() && baseline.values.size <= MAX_BASELINE_POINTS) { "baseline size out of range" }
+        require(baseline.values.indices.all {
+            baseline.values[it].isFinite() && baseline.values[it] > 0f && baseline.timestamps[it] > 0L
+        }) { "baseline holds an invalid point" }
         val bytes = ByteArrayOutputStream().also { out ->
             DataOutputStream(out).use {
                 it.writeInt(baseline.unit)
                 it.writeInt(baseline.values.size)
-                baseline.values.forEach(it::writeFloat)
-                baseline.timestamps.forEach(it::writeLong)
+                baseline.values.indices.forEach { index ->
+                    it.writeLong(baseline.timestamps[index])
+                    it.writeFloat(baseline.values[index])
+                }
             }
         }.toByteArray()
         setField(sensorId, "calibration_baseline", Base64.getEncoder().encodeToString(bytes))
@@ -325,6 +336,6 @@ class SibionicsRegistry(private val preferences: Preferences) {
         setField(sensorId, "custom_algorithm_enabled", if (enabled) "1" else "0")
 
     private companion object {
-        const val MAX_BASELINE_POINTS = 10_000
+        const val MAX_BASELINE_POINTS = 128
     }
 }

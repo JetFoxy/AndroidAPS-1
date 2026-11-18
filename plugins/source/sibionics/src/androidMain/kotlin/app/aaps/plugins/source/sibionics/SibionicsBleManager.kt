@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import app.aaps.core.data.model.GlucoseUnit
 import java.io.File
 
 /**
@@ -49,7 +50,7 @@ internal class SibionicsBleManager(
     private val worker: HandlerThread? = if (post == null) HandlerThread("sibionics-ble").apply { start() } else null
     private val handler = Handler(worker?.looper ?: Looper.getMainLooper())
     private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
-    private val algorithm = SibionicsAlgorithmContext(record.sensorId)
+    private var algorithm = SibionicsAlgorithmContext(record.sensorId)
     private val journal = SibionicsSampleJournal(
         File(filesDir, "sibionics-managed/${SibionicsJournalPath.directoryFor(record.sensorId)}/source-samples-v1.bin"),
     )
@@ -112,17 +113,80 @@ internal class SibionicsBleManager(
     }
 
     private fun restoreState() {
-        val sensitivity = registry.loadAlgorithmSensitivityOverride(record.sensorId)
+        val sensitivity = sensitivity()
+        val selection = registry.loadAlgorithmSelection(record.sensorId)
+        algorithm = SibionicsAlgorithmContext(record.sensorId).also {
+            it.configure(
+                shortCode = record.shortCode,
+                sensitivity = sensitivity,
+                variant = record.variant,
+                selection = selection,
+            )
+        }
+        if (lastIndex <= 0) return
+        if (algorithm.restore(registry.loadAlgorithmState(record.sensorId))) return
+        rebuildFromJournal(selection, sensitivity)
+    }
+
+    private fun sensitivity(): Float =
+        registry.loadAlgorithmSensitivityOverride(record.sensorId)
             ?: SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant, registry.loadProbeCode(record.sensorId))
-        algorithm.configure(
+
+    /**
+     * A snapshot that no longer matches the journal (selection change, corrupt or older checkpoint)
+     * is rebuilt from the journalled source samples instead of silently restarting the model cold.
+     * A journal that does not represent this cursor belongs to another session and is never mixed.
+     */
+    private fun rebuildFromJournal(selection: SibionicsAlgorithmSelection, sensitivity: Float) {
+        val sources = SibionicsStartupRecovery.sourcesForCheckpoint(journal.snapshot(), lastIndex, record.variant)
+        if (sources == null) {
+            listener.onStatus("restore-failed-reset")
+            algorithm.reset()
+            lastIndex = 0
+            registry.clearAlgorithmState(record.sensorId)
+            return
+        }
+        listener.onStatus("restore-failed-rebuilding-${sources.size}")
+        val anchors = if (selection.calibrationEnabled) anchorSource.anchors(startTimeMs) else emptyList()
+        val calibration = SibionicsAlgorithmContext(record.sensorId).also {
+            it.configure(record.shortCode, sensitivity, record.variant, selection)
+        }
+        val rebuilt = SibionicsAlgorithmRebuilder.rebuild(
+            sensorId = record.sensorId,
+            sourceSamples = sources,
+            selection = selection,
+            variant = record.variant,
             shortCode = record.shortCode,
             sensitivity = sensitivity,
-            variant = record.variant,
-            selection = registry.loadAlgorithmSelection(record.sensorId),
+            unitIsMmol = false,
+            referenceAnchors = anchors,
+            calibrateDisplaySeries = { display, timestamps ->
+                if (!selection.calibrationEnabled) {
+                    display
+                } else {
+                    FloatArray(display.size) { index ->
+                        calibration.applyIntegratedCalibration(
+                            stockMmol = display[index] / SibionicsConstants.MGDL_PER_MMOLL,
+                            eventTimeMs = timestamps[index],
+                            anchors = anchors,
+                        ) * SibionicsConstants.MGDL_PER_MMOLL
+                    }
+                }
+            },
         )
-        if (lastIndex > 0) {
-            algorithm.restore(registry.loadAlgorithmState(record.sensorId))
+        algorithm = rebuilt.context
+        registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
+        rebuilt.calibrationBaseline?.let { baseline ->
+            registry.saveIntegratedCalibrationBaseline(
+                record.sensorId,
+                SibionicsRegistry.IntegratedCalibrationBaseline(
+                    unit = GlucoseUnit.MGDL.ordinal,
+                    values = baseline.values,
+                    timestamps = baseline.timestamps,
+                ),
+            )
         }
+        listener.onStatus("rebuilt-${rebuilt.readings.size}")
     }
 
     fun start() {

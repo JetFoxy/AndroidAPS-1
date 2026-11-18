@@ -38,9 +38,9 @@
 
 **Files:** `SibionicsBleManager.kt`, wire `SibionicsAlgorithmRebuilder` + `SibionicsStartupRecovery`, test.
 
-- [ ] RED: checkpoint whose snapshot no longer matches the journal (selection change / corrupt state) rebuilds from journal samples and emits the same values as a clean replay; a different-session journal is not mixed.
-- [ ] GREEN: replace cold `algorithm.reset()` on restore failure with the rebuilder path; report progress through `onStatus`.
-- [ ] Commit.
+- [x] RED: checkpoint whose snapshot no longer matches the journal (selection change / corrupt state) rebuilds from journal samples and emits the same values as a clean replay; a different-session journal is not mixed (`SibionicsRestoreRebuildTest`).
+- [x] GREEN: replace cold `algorithm.reset()` on restore failure with the rebuilder path; report progress through `onStatus`; a journal that does not represent the persisted cursor still resets the cursor cold so generations never mix. The rebuilt exact state is written back as a fresh checkpoint and the calibrated baseline (when a calibrated mode is on) is persisted.
+- [x] Commit.
 
 ### Task 2: battery reads
 
