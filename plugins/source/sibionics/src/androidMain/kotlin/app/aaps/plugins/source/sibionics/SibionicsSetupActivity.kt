@@ -84,7 +84,14 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bitmap = runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+        val sampleSize = SibionicsQrDecoder.sampleSizeFor(bounds.outWidth, bounds.outHeight)
+        val bitmap = runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+            }
+        }.getOrNull()
         val pixels = if (bitmap != null) IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) } else null
         val decoded = if (pixels != null && bitmap != null) SibionicsQrDecoder.decode(pixels, bitmap.width, bitmap.height) else null
         if (decoded != null) qrPayload = decoded else status = context.getString(R.string.sibionics_qr_failed)

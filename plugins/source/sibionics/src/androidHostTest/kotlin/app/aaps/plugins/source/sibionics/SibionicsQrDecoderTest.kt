@@ -22,6 +22,13 @@ class SibionicsQrDecoderTest {
     }
 
     @Test
+    fun largePhotosAreDownsampledToTheDecodeLimit() {
+        assertEquals(2, SibionicsQrDecoder.sampleSizeFor(4000, 3000, maxSide = 2048))
+        assertEquals(4, SibionicsQrDecoder.sampleSizeFor(8000, 4000, maxSide = 2048))
+        assertEquals(1, SibionicsQrDecoder.sampleSizeFor(1000, 800, maxSide = 2048))
+    }
+
+    @Test
     fun blankBitmapIsRejected() {
         assertNull(SibionicsQrDecoder.decode(IntArray(64 * 64), 64, 64))
     }

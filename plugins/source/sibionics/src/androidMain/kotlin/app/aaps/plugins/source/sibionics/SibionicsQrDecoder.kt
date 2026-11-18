@@ -18,6 +18,14 @@ internal object SibionicsQrDecoder {
         return decode(pixels, width, height)
     }
 
+    /** Power-of-two [android.graphics.BitmapFactory.Options.inSampleSize] that fits [maxSide]. */
+    fun sampleSizeFor(width: Int, height: Int, maxSide: Int = 2048): Int {
+        if (width <= 0 || height <= 0 || maxSide <= 0) return 1
+        var sample = 1
+        while (width / sample > maxSide || height / sample > maxSide) sample *= 2
+        return sample
+    }
+
     fun decode(pixels: IntArray, width: Int, height: Int): String? = runCatching {
         if (width <= 0 || height <= 0 || pixels.size < width * height) return null
         val source = BitmapLuminance(pixels, width, height)
