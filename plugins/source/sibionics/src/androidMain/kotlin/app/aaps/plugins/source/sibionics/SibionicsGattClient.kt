@@ -60,7 +60,7 @@ internal class SibionicsGattClient(
         data class NotificationsEnabled(val status: Int) : Event()
         data class Packet(val generation: Long, val bytes: ByteArray) : Event()
         data class WriteResult(val status: Int) : Event()
-        data class Battery(val generation: Long, val percent: Int) : Event()
+        data class Battery(val generation: Long, val percent: Int?) : Event()
     }
 
     @Volatile
@@ -233,7 +233,12 @@ internal class SibionicsGattClient(
             }
 
             override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-                val percent = characteristic.value?.firstOrNull()?.toInt()?.and(0xFF) ?: 0
+                if (characteristic.uuid != SibionicsBattery.LEVEL_CHARACTERISTIC) return
+                val percent = if (status == BluetoothGatt.GATT_SUCCESS) {
+                    SibionicsBattery.parsePercent(characteristic.bytesValue())
+                } else {
+                    null
+                }
                 onEvent(Event.Battery(generation(), percent))
             }
         }

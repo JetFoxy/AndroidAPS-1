@@ -75,6 +75,16 @@ internal class SibionicsBleManager(
     @Volatile
     private var restartDownloadPending = false
 
+    private enum class BatteryReadPurpose { STABILIZATION, PERIODIC }
+
+    private var batteryPurpose: BatteryReadPurpose? = null
+    private var batteryRequestedAtMs = 0L
+    private var batteryAttempts = 0
+    private val batterySamples = ArrayList<Int>(SibionicsBattery.MAX_STABILIZATION_ATTEMPTS)
+    private var batteryStabilizationComplete = false
+    private var batteryLevelPercent: Int? = null
+    private var batteryLevelAtMs = 0L
+
     private val gattListener = object : SibionicsGattClient.Listener {
         override fun onConnected() {
             restartDownloadPending = false
@@ -95,11 +105,18 @@ internal class SibionicsBleManager(
         }
 
         override fun onBattery(percent: Int?) {
-            listener.onBattery(percent)
+            val purpose = batteryPurpose
+            if (purpose == null) {
+                percent?.let(::publishBattery)
+                return
+            }
+            batteryPurpose = null
+            finishBatteryRead(purpose, percent)
         }
 
         override fun onDisconnected(status: Int) {
             dispatcher.invalidateSession()
+            resetBatterySession()
             listener.onDisconnected()
             if (!stopped) handler.postDelayed({ if (!stopped) transport.connect(0) }, RECONNECT_DELAY_MS)
         }
@@ -197,6 +214,7 @@ internal class SibionicsBleManager(
     fun stop() {
         stopped = true
         handler.removeCallbacksAndMessages(null)
+        resetBatterySession()
         transport.close()
         phase = Phase.IDLE
         worker?.quitSafely()
@@ -204,6 +222,64 @@ internal class SibionicsBleManager(
 
     private fun write(bytes: ByteArray, what: String) {
         if (!transport.write(bytes)) listener.onError("Sibionics $what write rejected")
+    }
+
+    /**
+     * Reads the SIG battery level on the sensor's own one-minute cadence: three stabilization
+     * samples inside a two-percent band, then a periodic refresh. A GATT connection carries one
+     * operation at a time, so a pending read is abandoned after [BATTERY_READ_TIMEOUT_MS] instead
+     * of queuing another one behind the notification stream.
+     */
+    private fun refreshBatteryIfDue(nowMs: Long = System.currentTimeMillis()) {
+        if (stopped || lastSeenMs <= 0L) return
+        val pending = batteryPurpose
+        if (pending != null) {
+            if (nowMs - batteryRequestedAtMs < BATTERY_READ_TIMEOUT_MS) return
+            batteryPurpose = null
+            finishBatteryRead(pending, null)
+        }
+        when {
+            !batteryStabilizationComplete -> requestBatteryRead(BatteryReadPurpose.STABILIZATION, nowMs)
+            batteryLevelPercent != null && nowMs - batteryLevelAtMs >= BATTERY_PERIODIC_INTERVAL_MS ->
+                requestBatteryRead(BatteryReadPurpose.PERIODIC, nowMs)
+        }
+    }
+
+    private fun requestBatteryRead(purpose: BatteryReadPurpose, nowMs: Long) {
+        batteryPurpose = purpose
+        batteryRequestedAtMs = nowMs
+        if (!transport.readBattery()) {
+            batteryPurpose = null
+            finishBatteryRead(purpose, null)
+        }
+    }
+
+    private fun finishBatteryRead(purpose: BatteryReadPurpose, percent: Int?) {
+        if (purpose == BatteryReadPurpose.STABILIZATION) {
+            batteryAttempts++
+            if (percent != null) batterySamples += percent
+            when (SibionicsBattery.stabilizationDecision(batteryAttempts, batterySamples)) {
+                SibionicsBattery.StabilizationDecision.CONTINUE -> Unit
+                SibionicsBattery.StabilizationDecision.STABLE,
+                SibionicsBattery.StabilizationDecision.EXHAUSTED,
+                -> batteryStabilizationComplete = true
+            }
+        }
+        percent?.let(::publishBattery)
+    }
+
+    private fun publishBattery(percent: Int) {
+        batteryLevelPercent = percent
+        batteryLevelAtMs = System.currentTimeMillis()
+        listener.onBattery(percent)
+    }
+
+    private fun resetBatterySession() {
+        batteryPurpose = null
+        batteryRequestedAtMs = 0L
+        batteryAttempts = 0
+        batterySamples.clear()
+        batteryStabilizationComplete = false
     }
 
     private fun beginHandshake() {
@@ -365,6 +441,7 @@ internal class SibionicsBleManager(
             registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
             listener.onReadings(readings)
         }
+        if (samples.any { it.live }) refreshBatteryIfDue()
     }
 
     /**
@@ -384,6 +461,7 @@ internal class SibionicsBleManager(
             nowMs = System.currentTimeMillis(),
         ) ?: return true
         listener.onStatus("session-restart-$restartedAtMs")
+        resetBatterySession()
         algorithm.reset()
         journal.clear()
         lastIndex = 0
@@ -408,6 +486,8 @@ internal class SibionicsBleManager(
     companion object {
         const val RECONNECT_DELAY_MS = 8_000L
         const val BACKLOG_RECONNECT_DELAY_MS = 1_500L
+        const val BATTERY_READ_TIMEOUT_MS = 3_000L
+        const val BATTERY_PERIODIC_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
         fun create(
             context: Context,

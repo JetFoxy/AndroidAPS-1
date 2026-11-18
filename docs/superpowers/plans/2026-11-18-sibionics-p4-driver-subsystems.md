@@ -46,9 +46,9 @@
 
 **Files:** `SibionicsBleManager.kt`, `SibionicsGattClient.kt` (call site), `SibionicsPlugin.kt`, test.
 
-- [ ] RED: battery read on services-ready reaches `listener.onBattery`; `SibionicsBattery` stabilization used where the raw value is noisy.
-- [ ] GREEN: call `transport.readBattery()` after streaming starts (and on a slow cadence), map to `sensorBatteryLevel`.
-- [ ] Commit.
+- [x] RED: a live reading requests `readBattery()` and a `null` parse keeps the last known level instead of reporting 0 (`SibionicsBatteryFlowTest`).
+- [x] GREEN: the SIG battery level is read on the sensor's own one-minute cadence — three samples inside a two-percent band (`SibionicsBattery.stabilizationDecision`) then a six-hour periodic refresh; a pending read is abandoned after 3 s, and the session resets on disconnect/restart/stop. The GATT callback now validates the battery characteristic, the read status and the 0..100 range.
+- [x] Commit.
 
 ### Task 3: reset policy, expiry and reminder
 
