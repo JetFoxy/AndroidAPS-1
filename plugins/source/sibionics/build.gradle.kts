@@ -1,5 +1,7 @@
 plugins {
     id("kmp-android-library")
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.metro)
 }
 
@@ -34,6 +36,9 @@ kotlin {
                 implementation(project(":core:objects"))
                 implementation(project(":core:ui"))
                 implementation(project(":core:utils"))
+                implementation(libs.jetbrains.compose.runtime)
+                implementation(libs.jetbrains.compose.material3)
+                implementation(libs.jetbrains.compose.foundation)
             }
         }
 
@@ -56,6 +61,13 @@ kotlin {
 
         // Hand written, as in :plugins:source: test-module-dependencies applies com.android.library
         // and cannot be used by a multiplatform module.
+        androidMain {
+            dependencies {
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.com.google.zxing.core)
+            }
+        }
+
         getByName("androidHostTest") {
             dependencies {
                 implementation(project(":shared:tests"))

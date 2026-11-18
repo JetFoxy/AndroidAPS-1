@@ -1,0 +1,20 @@
+package app.aaps.plugins.source.sibionics
+
+/**
+ * Process-local handoff from the setup activity to the plugin.
+ *
+ * The activity is started from the plugin in the same process. Injecting the full Metro graph into
+ * an activity would add a new entry point to the app graph for one screen, so the activity writes
+ * the pairing result here and the plugin consumes it on its next onStart(). Nothing survives a
+ * process restart — the durable state stays in Preferences/the registry as before.
+ */
+object SibionicsPairingRequest {
+    @Volatile
+    var pending: Pairing? = null
+
+    data class Pairing(
+        val qrPayload: String,
+        val bleAddress: String,
+        val variantId: String,
+    )
+}

@@ -14,4 +14,12 @@
     <string name="sibionics_variant_chinese">Sibionics GS1 CN</string>
     <string name="sibionics_variant_sibionics2">Sibionics 2</string>
     <string name="sibionics_variant_gs3">Sibionics GS3</string>
+    <string name="sibionics_setup_title">Pair a Sibionics transmitter</string>
+    <string name="sibionics_scan">Scan for transmitters</string>
+    <string name="sibionics_scan_started">Scanning for Sibionics transmitters</string>
+    <string name="sibionics_scan_permission_denied">Bluetooth scan permission denied</string>
+    <string name="sibionics_qr_failed">Could not read a QR code from that image</string>
+    <string name="sibionics_bluetooth_unavailable">Bluetooth is unavailable</string>
+    <string name="sibionics_qr_from_gallery">Read QR from gallery</string>
+    <string name="sibionics_pair">Pair and start</string>
 </resources>
