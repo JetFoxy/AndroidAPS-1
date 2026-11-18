@@ -35,11 +35,15 @@ class OpenAPSSMBPluginTest : TestBaseWithProfile() {
     @Mock lateinit var profiler: Profiler
     private lateinit var openAPSSMBPlugin: OpenAPSSMBPlugin
     private val text = generatedTextResolver("aps" to ApsStringsValues::textOf)
+    private val activityClassificationProvider = object : ActivityClassificationProvider {
+        override suspend fun currentClass() = ActivityClass.REST
+        override fun isTargetOffsetEnabled() = false
+    }
 
     @BeforeEach fun prepare() {
         openAPSSMBPlugin = OpenAPSSMBPlugin(
             aapsLogger, rxBus, constraintChecker, text, profileFunction, profileUtil, config, activePlugin,
-            iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider,
+            iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, activityClassificationProvider, glucoseStatusProvider,
             tddCalculator, bgQualityCheck, notificationManager, DynamicCarbRatioCalculator(), determineBasalSMB, profiler, GlucoseStatusCalculatorSMB(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator), { apsResultProvider() }, ch,
             fabricPrivacy
         )

@@ -71,7 +71,7 @@ import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.openAPSSMB.ActivityClass
-import app.aaps.plugins.aps.openAPSSMB.ActivityClassifier
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassificationProvider
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPS.TddStatus
 import dev.zacsweers.metro.AppScope
@@ -101,6 +101,7 @@ open class OpenAPSSMBPlugin(
     protected val dateUtil: DateUtil,
     private val processedTbrEbData: ProcessedTbrEbData,
     private val persistenceLayer: PersistenceLayer,
+    private val activityClassificationProvider: ActivityClassificationProvider,
     private val glucoseStatusProvider: GlucoseStatusProvider,
     private val tddCalculator: TddCalculator,
     private val bgQualityCheck: BgQualityCheck,
@@ -403,26 +404,14 @@ open class OpenAPSSMBPlugin(
         val epsProfile = profile as ProfileSealed.EPS
         val dynIsfResult = calculateRawDynIsf(epsProfile, epsProfile.value.originalPercentage / 100.0)
 
-        // Activity-aware ISF adjustment — opt-in, gated the same way as OpenAPSAutoISFPlugin
-        val useActivityClassifier = preferences.get(BooleanKey.ActivityMonitorDetection) && preferences.get(BooleanKey.ApsAutoIsfUseActivityClassifier)
-        val useActivityTargetOffset = useActivityClassifier && preferences.get(BooleanKey.ApsAutoIsfUseActivityTargetOffset)
-        var activityClass = ActivityClass.REST
-        if (useActivityClassifier) {
-            val avgHrForActivity = persistenceLayer.getHeartRatesFromTime(dateUtil.now() - T.mins(15).msecs())
-                .map { it.beatsPerMinute }.average().takeIf { !it.isNaN() } ?: 0.0
-            activityClass = ActivityClassifier.classify(
-                steps15m     = StepService.getRecentStepCount15Min(),
-                avgHrLast15m = avgHrForActivity,
-                restingHr    = preferences.get(IntKey.ActivityRestingHr)
-            )
-            aapsLogger.debug(LTag.APS, "ActivityClass: $activityClass steps15m=${StepService.getRecentStepCount15Min()} hr=$avgHrForActivity")
-            if (activityClass != ActivityClass.REST) {
-                dynIsfResult.variableSensitivity = dynIsfResult.variableSensitivity?.times(activityClass.isfMultiplier)
-            }
+        // Activity-aware ISF adjustment — classification lives behind ActivityClassificationProvider
+        val activityClass = activityClassificationProvider.currentClass()
+        if (activityClass != ActivityClass.REST) {
+            dynIsfResult.variableSensitivity = dynIsfResult.variableSensitivity?.times(activityClass.isfMultiplier)
         }
 
         // Apply activity target BG offset only when no active TempTarget (TempTarget has priority)
-        if (useActivityTargetOffset && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
+        if (activityClassificationProvider.isTargetOffsetEnabled() && activityClass.targetBgOffsetMgdl > 0.0 && !isTempTarget) {
             targetBg = (targetBg + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             minBg    = (minBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)
             maxBg    = (maxBg    + activityClass.targetBgOffsetMgdl).coerceAtMost(180.0)

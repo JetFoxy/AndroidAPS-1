@@ -10,6 +10,8 @@ import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.plugins.aps.dynamiccr.DynamicCarbRatioCalculator
+import app.aaps.plugins.aps.openAPSSMB.ActivityClass
+import app.aaps.plugins.aps.openAPSSMB.ActivityClassificationProvider
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
@@ -37,6 +39,11 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     @Mock lateinit var insulin: Insulin
     private lateinit var openAPSAutoISFPlugin: OpenAPSAutoISFPlugin
 
+    private val activityClassificationProvider = object : ActivityClassificationProvider {
+        override suspend fun currentClass() = ActivityClass.REST
+        override fun isTargetOffsetEnabled() = false
+    }
+
     @BeforeEach fun prepare() {
         whenever(insulin.iCfg).thenReturn(someICfg)
         openAPSAutoISFPlugin = createPlugin()
@@ -49,7 +56,7 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
             aapsLogger, rxBus, constraintChecker, rh, profileFunction, profileUtil, config, activePlugin,
             iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider,
             bgQualityCheck, notificationManager, determineBasalSMB, calculator, { apsResultProvider() }, ch,
-            DynamicCarbRatioCalculator(), tddCalculator, insulin
+            DynamicCarbRatioCalculator(), tddCalculator, insulin, activityClassificationProvider
         )
 
     @Test
