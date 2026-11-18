@@ -94,4 +94,25 @@
     <!--    Smoothing-->
     <!--    Map Picker (OpenStreetMap)-->
     <!-- Permission rationales -->
+    <!-- AutoISF fork: own German translations (Crowdin does not have these strings; keys remapped to this fork) -->
+    <string name="set_state">Automation-State setzen</string>
+    <string name="set_state_description">Automation-State setzen %1$s=%2$s</string>
+    <string name="check_state_name">Automation-State prüfen</string>
+    <string name="check_state_description">Automation-State prüfen %1$s=%2$s</string>
+    <string name="state_name_label">Name des States</string>
+    <string name="state_value_label">Wert des States</string>
+    <string name="enableautoisf">AutoISF einschalten</string>
+    <string name="disableautoisf">AutoISF ausschalten</string>
+    <string name="autoisf_enabled">AutoISF an</string>
+    <string name="autoisf_alreadyenabled">AutoISF war schon an</string>
+    <string name="autoisf_disabled">AutoISF aus</string>
+    <string name="autoisf_alreadydisabled">AutoISF war schon aus</string>
+    <string name="autoisf_acce_weight">acce weight</string>
+    <string name="automate_set_acce_weight">acce weight auf %1$.2f setzen</string>
+    <string name="acceweightcompared">acce weight %1$s %2$s</string>
+    <string name="autoisf_iobTH_percent">iobTH</string>
+    <string name="automate_set_iobTH_percent">iobTH auf %1$d %% setzen</string>
+    <string name="iobTHpercentcompared">iobTH %1$s %2$s</string>
+    <string name="weight_new">neuer Wert</string>
+    <string name="weight_old">wie bisher</string>
 </resources>

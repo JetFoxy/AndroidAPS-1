@@ -1219,4 +1219,25 @@
     <string name="wizard_explain_tt">TempT: %1$s</string>
     <string name="wizard_explain_tt_to">%1$s zu %2$s</string>
     <string name="ble_not_supported_or_not_paired">Bluetooth Low Energy nicht unterstützt oder Gerät nicht verbunden.</string>
+    <string name="smb_blocked_shortname">SMB pausiert</string>
+    <!-- AutoISF fork: own German translations (Crowdin does not have these strings) -->
+    <string name="bgParabola_shortname">PARAB</string>
+    <string name="acceIsf_shortname">acISF</string>
+    <string name="bgIsf_shortname">bgISF</string>
+    <string name="ppIsf_shortname">ppISF</string>
+    <string name="duraIsf_shortname">duISF</string>
+    <string name="finalIsf_shortname">fISF</string>
+    <string name="iobThEffective_shortname">IOBth</string>
+    <string name="graph_series_bg_parabola">BZ-Parabel (AutoISF)</string>
+    <string name="scene_wizard_autoisf_info">AutoISF-Einstellungen ändern, solange die Szene läuft. Am Ende gehen sie auf die Werte vor der Szene zurück. Wirkt nur mit OpenAPS AutoISF.</string>
+    <string name="scene_editor_change_autoisf">AutoISF ein- oder ausschalten</string>
+    <string name="scene_editor_change_acce_weight">acce weight ändern</string>
+    <string name="scene_editor_change_iobth">iobTH ändern</string>
+    <string name="scene_editor_acce_weight">acce weight</string>
+    <string name="scene_editor_iobth">iobTH</string>
+    <string name="scene_action_autoisf_on">AutoISF an</string>
+    <string name="scene_action_autoisf_off">AutoISF aus</string>
+    <string name="scene_action_acce_weight">acce weight %1$.2f</string>
+    <string name="scene_action_iobth">iobTH %1$d %%</string>
+    <string name="scene_revert_autoisf">AutoISF-Einstellungen gehen auf die Werte vor der Szene zurück</string>
 </resources>
