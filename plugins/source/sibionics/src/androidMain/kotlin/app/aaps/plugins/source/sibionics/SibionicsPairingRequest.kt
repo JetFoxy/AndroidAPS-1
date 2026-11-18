@@ -12,6 +12,15 @@ object SibionicsPairingRequest {
     @Volatile
     var pending: Pairing? = null
 
+    /** Registered by the plugin while it runs, so a pairing takes effect without a source toggle. */
+    @Volatile
+    var onSubmitted: (() -> Unit)? = null
+
+    fun submit(pairing: Pairing) {
+        pending = pairing
+        onSubmitted?.invoke()
+    }
+
     data class Pairing(
         val qrPayload: String,
         val bleAddress: String,

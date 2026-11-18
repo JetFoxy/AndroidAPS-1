@@ -54,6 +54,8 @@
 
 **Files:** `SibionicsBleManager.kt`, `SibionicsPlugin.kt`, `SibionicsPluginListener.kt`, `SibionicsResetReminder.kt` (port), `keys/SibionicsAdvancedKey.kt` (auto-reset days), strings, test.
 
+Already landed with the review closeout: sensor-error dismissal on recovery, distinct `SIBIONICS_DUPLICATE_SOURCE` id, failed-connect reporting.
+
 - [ ] RED: `SibionicsResetPolicy` decision drives a notification; expiry posts `SIBIONICS_SENSOR_EXPIRED` once; auto-reset days honoured; postpone/mark-shown remembered.
 - [ ] GREEN: wire policy at sample time; port the reminder UI entry point the spec allows (or a notification action if UI wiring is out of scope).
 - [ ] Commit.
@@ -66,12 +68,14 @@
 - [ ] GREEN: alternate journal-gap and live-cursor requests; clear the gap when `firstMissingIndex` returns null.
 - [ ] Commit.
 
-### Task 5: log sink + journal path digest
+### Task 5: log sink
 
-**Files:** `SibionicsPlugin.kt` (install `SibionicsLog` sink), `SibionicsBleManager.kt` (journal dir key), `SibionicsSourceJournalBackup.isJournalPath` compatibility, tests.
+**Files:** `SibionicsPlugin.kt` (install `SibionicsLog` sink), tests.
 
-- [ ] RED: facade log lines reach `AAPSLogger`; journal path uses a stable 24-hex digest (no negative decimal hash).
-- [ ] GREEN: install the sink at plugin start/stop; switch the path key before any release (persisted-layout change).
+Journal path digest already landed with the review closeout (`SibionicsJournalPath`, tested against `isJournalPath`).
+
+- [ ] RED: facade log lines reach `AAPSLogger`.
+- [ ] GREEN: install the sink at plugin start/stop.
 - [ ] Commit.
 
 ### Final verification

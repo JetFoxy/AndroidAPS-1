@@ -54,7 +54,7 @@ class SibionicsSetupActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 SetupScreen(onPair = { pairing ->
-                    SibionicsPairingRequest.pending = pairing
+                    SibionicsPairingRequest.submit(pairing)
                     finish()
                 })
             }

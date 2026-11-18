@@ -36,3 +36,5 @@ Still deferred to P4 (review H3) — see `docs/superpowers/plans/2026-11-18-sibi
 - `SibionicsResetPolicy`, reset reminder, auto-reset, `SIBIONICS_SENSOR_EXPIRED`.
 - Journal backfill (`firstMissingIndex` + data-request turn alternation).
 - `SibionicsLog` sink installation at plugin start.
+
+Landed with the review closeout: sensor-error dismissal on recovery, distinct duplicate-source warning id, failed-connect reporting, pairing-while-running restart (no toggle), stable journal path digest.

@@ -84,3 +84,11 @@ Files: `SibionicsQrDecoder.kt` (pure `sampleSizeFor`), `SibionicsSetupActivity.k
 - [x] Update `PORT-NOTES.md` deferred list (H1/H2/M1–M3 done; H3 → P4).
 - [x] Write `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md` covering H3.
 - [x] Self-review diff; report branch state; physical verification still pending (unchanged).
+
+## Closeout after re-review (2026-11-18)
+
+- [x] Dismiss `SIBIONICS_SENSOR_ERROR` as well as `SIBIONICS_SIGNAL_LOST` when readings resume; separate `SIBIONICS_DUPLICATE_SOURCE` id so the source-conflict warning cannot overwrite a real error (predicate extracted to `SibionicsSourceConflict`, tested).
+- [x] Report failed connects: `SibionicsGattClient.Listener.onError` default method, `connectGatt == null` → plugin error notification (tested).
+- [x] M4: pairing while running — `SibionicsPairingRequest.submit` invokes the plugin's registered callback, so the driver restarts without a source toggle; pending pairing still survives an inactive plugin (tested).
+- [x] M5: duplicate-source-warning test and plugin-registration test (Metro `@IntKey(560)` + `@ContributesIntoMap`, runtime-visible).
+- [x] LOW: journal directory key switched to a stable 24-hex SHA-256 digest, accepted by `SibionicsSourceJournalBackup.isJournalPath` (tested); `isEnabled()` duplication removed by the predicate extraction.

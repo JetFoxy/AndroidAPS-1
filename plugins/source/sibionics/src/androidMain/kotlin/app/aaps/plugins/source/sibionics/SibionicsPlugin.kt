@@ -86,7 +86,20 @@ class SibionicsPlugin(
         super.onStart()
         if (!isEnabled()) return
         consumePairingRequest()
+        SibionicsPairingRequest.onSubmitted = { onPairingSubmitted() }
+        startDriver()
+    }
+
+    /** Runs on the main thread when the setup screen hands a new pairing over. */
+    private fun onPairingSubmitted() {
+        consumePairingRequest()
+        startDriver()
+    }
+
+    private fun startDriver() {
         val record = registry.activeRecord() ?: pairFromPreferences() ?: return
+        manager?.stop()
+        manager = null
         applyAdvancedSettings(record.sensorId)
         warnAboutDuplicateSiAppSource()
         val listener = SibionicsPluginListener(
@@ -103,6 +116,7 @@ class SibionicsPlugin(
     }
 
     override suspend fun onStop() {
+        SibionicsPairingRequest.onSubmitted = null
         manager?.stop()
         manager = null
         driverListener = null
@@ -156,14 +170,11 @@ class SibionicsPlugin(
     }
 
     private fun warnAboutDuplicateSiAppSource() {
-        val duplicate = runCatching {
-            activePlugin.getPluginsList().any {
-                it.isEnabled() && it::class.simpleName?.contains("SiApp", ignoreCase = true) == true ||
-                    it.isEnabled() && it::class.simpleName?.contains("Sino", ignoreCase = true) == true
-            }
-        }.getOrDefault(false)
-        if (duplicate) {
-            aapsNotifications.post(NotificationId.SIBIONICS_SENSOR_ERROR, context.getString(R.string.sibionics_duplicate_source))
+        val enabledNames = runCatching {
+            activePlugin.getPluginsList().filter { it.isEnabled() }.mapNotNull { it::class.simpleName }
+        }.getOrDefault(emptyList())
+        if (SibionicsSourceConflict.hasDuplicateSource(enabledNames)) {
+            aapsNotifications.post(NotificationId.SIBIONICS_DUPLICATE_SOURCE, context.getString(R.string.sibionics_duplicate_source))
         }
     }
 
