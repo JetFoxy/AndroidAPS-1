@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.pump.equil.database.EquilBasalValuesRecord
 import app.aaps.pump.equil.database.EquilHistoryRecord
 import app.aaps.pump.equil.driver.definition.BasalSchedule
 import app.aaps.pump.equil.manager.EquilManager
@@ -43,4 +44,8 @@ class CmdBasalSet(
     }
 
     override fun getEventType(): EquilHistoryRecord.EventType = EquilHistoryRecord.EventType.SET_BASAL_PROFILE
+
+    override fun fillHistoryRecord(record: EquilHistoryRecord) {
+        record.basalValuesRecord = EquilBasalValuesRecord(listOf(*profile.getBasalValues()))
+    }
 }

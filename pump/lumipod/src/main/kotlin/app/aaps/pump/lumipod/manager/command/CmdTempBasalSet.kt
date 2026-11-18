@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.equil.database.EquilHistoryRecord
+import app.aaps.pump.equil.database.EquilTempBasalRecord
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import java.nio.ByteBuffer
@@ -43,6 +44,10 @@ class CmdTempBasalSet(
 
     override fun getEventType(): EquilHistoryRecord.EventType =
         if (cancel) EquilHistoryRecord.EventType.CANCEL_TEMPORARY_BASAL else EquilHistoryRecord.EventType.SET_TEMPORARY_BASAL
+
+    override fun fillHistoryRecord(record: EquilHistoryRecord) {
+        if (!cancel) record.tempBasalRecord = EquilTempBasalRecord(duration * 60 * 1000, insulin, System.currentTimeMillis())
+    }
 
     companion object {
         fun computeStep(rateUnitsPerHour: Double, durationSeconds: Int): Int {

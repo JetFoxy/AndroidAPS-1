@@ -668,6 +668,9 @@ class EquilManager(
                 equilHistoryRecord.bolusRecord = equilBolusRecord
             }
         }
+        // Commands of drivers built on this transport (pump:lumipod) cannot be named here without
+        // inverting the module dependency, so they fill their own parts, see BaseCmd.fillHistoryRecord.
+        command.fillHistoryRecord(equilHistoryRecord)
 
         if (equilHistoryRecord.type != null) {
             val id = equilHistoryRecordDao.insert(equilHistoryRecord)

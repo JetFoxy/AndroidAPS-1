@@ -51,6 +51,14 @@ abstract class BaseCmd(
     // by overriding this property.
     open val pairAddress: String? = null
 
+    /**
+     * The parts of the history record that only the command knows: the TBR rate and duration, the bolus amount, the
+     * basal profile. Equil's own commands are handled by [app.aaps.pump.equil.manager.EquilManager.addHistory]'s
+     * `is CmdX` checks; drivers built on this transport (pump:lumipod, which cannot import the command classes
+     * without inverting the module dependency) take part by overriding this, the same way as [pairAddress].
+     */
+    open fun fillHistoryRecord(record: EquilHistoryRecord) = Unit
+
     abstract fun getEquilResponse(): EquilResponse?
     abstract fun getNextEquilResponse(): EquilResponse?
     abstract fun decodeEquilPacket(data: ByteArray): EquilResponse?

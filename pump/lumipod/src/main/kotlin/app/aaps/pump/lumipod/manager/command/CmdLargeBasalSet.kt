@@ -3,6 +3,8 @@ package app.aaps.pump.lumipod.manager.command
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.pump.equil.database.BolusType
+import app.aaps.pump.equil.database.EquilBolusRecord
 import app.aaps.pump.equil.database.EquilHistoryRecord
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
@@ -42,6 +44,10 @@ class CmdLargeBasalSet(
 
     override fun getEventType(): EquilHistoryRecord.EventType =
         if (insulin == 0.0) EquilHistoryRecord.EventType.CANCEL_BOLUS else EquilHistoryRecord.EventType.SET_BOLUS
+
+    override fun fillHistoryRecord(record: EquilHistoryRecord) {
+        if (insulin != 0.0) record.bolusRecord = EquilBolusRecord(insulin, BolusType.SMB, System.currentTimeMillis())
+    }
 
     companion object {
         /**
