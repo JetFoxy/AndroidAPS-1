@@ -164,6 +164,11 @@ class SibionicsBleManagerProtocolTest {
         assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
         assertEquals(0, f.registry.loadLastIndex(f.record.sensorId))
         assertTrue(f.listener.statuses.any { it.startsWith("session-restart-") })
+
+        // The rest of the old link keeps arriving until the reconnect; none of it may leak into the new session.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(61, baseSeconds + 6_060L)))
+        assertEquals(1, f.listener.readings.size)
+        assertTrue(f.listener.statuses.any { it == "drop-restart-download-pending" })
         f.manager.stop()
     }
 

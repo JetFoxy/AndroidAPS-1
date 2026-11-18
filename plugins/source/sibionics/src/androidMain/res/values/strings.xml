@@ -4,6 +4,7 @@
     <string name="description_source_sibionics">Direct BLE connection to Sibionics transmitters. Linear Calibration in AAPS is the recommended user calibration path; the stock sensor algorithm is used by default. Do not enable a calibrated sensor algorithm at the same time as linear calibration - the corrections would stack.</string>
     <string name="sibionics_sensor_error">Sibionics sensor error</string>
     <string name="sibionics_sensor_expired">Sibionics sensor expired</string>
+    <string name="sibionics_signal_lost">Sibionics signal lost</string>
     <string name="sibionics_duplicate_source">Sibionics is streaming while an Si App source is also enabled. This can insert the same reading twice. Disable one of the two sources.</string>
     <string name="sibionics_qr_payload">Sensor QR code or serial</string>
     <string name="sibionics_ble_address">Transmitter BLE address</string>
@@ -23,5 +24,4 @@
     <string name="sibionics_pair">Pair and start</string>
     <string name="sibionics_algorithm_selection">Sensor algorithm (advanced)</string>
     <string name="sibionics_sensitivity_override">Sensitivity override (advanced)</string>
-    <string name="sibionics_signal_lost">Sibionics signal lost</string>
 </resources>

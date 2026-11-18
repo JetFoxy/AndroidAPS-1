@@ -236,6 +236,7 @@ internal class SibionicsGattClient(
         }
 
         override fun connect(): Boolean {
+            gatt?.close()
             gatt = device?.connectGatt(appContext, false, callback)
             return gatt != null
         }

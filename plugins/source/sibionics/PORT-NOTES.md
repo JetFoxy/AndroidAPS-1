@@ -24,3 +24,15 @@ Test files not ported:
 - SibionicsProbeSensitivityTest.kt — P2 (SibionicsRegistry.buildIdentity).
 - SibionicsProbePersistenceTest.kt — P2 (registry persistence).
 - SibionicsSessionRestartPersistenceTest.kt — P2 (android.content.Context/SharedPreferences).
+
+## Post-review status (2026-11-18)
+
+Wired in P2/P3 and the review fixes: next-expected cursor semantics (H1), sensor-reset detection (H2), scan permission ordering (H4), background packet dispatcher (M1), signal-lost dismissal (M2), QR photo downsampling (M3).
+
+Still deferred to P4 (review H3) — see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md`:
+- CAL-anchor bridge for `*_CALIBRATED` selections (currently `measurementMmol = stockMmol`, so those selections are no-ops).
+- `SibionicsAlgorithmRebuilder`/`SibionicsStartupRecovery` on snapshot-restore failure (today: cold reset).
+- Battery service reads (`SibionicsGattClient.readBattery()` has no caller; `sensorBatteryLevel` stays 0).
+- `SibionicsResetPolicy`, reset reminder, auto-reset, `SIBIONICS_SENSOR_EXPIRED`.
+- Journal backfill (`firstMissingIndex` + data-request turn alternation).
+- `SibionicsLog` sink installation at plugin start.

@@ -69,8 +69,13 @@ internal class SibionicsBleManager(
     @Volatile
     private var stopped = false
 
+    /** A restarted session's page was set aside; drop the rest of the old link until reconnect. */
+    @Volatile
+    private var restartDownloadPending = false
+
     private val gattListener = object : SibionicsGattClient.Listener {
         override fun onConnected() {
+            restartDownloadPending = false
             dispatcher.beginSession()
             listener.onStatus("Connected")
         }
@@ -237,6 +242,7 @@ internal class SibionicsBleManager(
     )
 
     private fun emitEntries(samples: List<Sample>) {
+        if (restartDownloadPending) { listener.onStatus("drop-restart-download-pending"); return }
         if (!handleSessionRestart(samples)) return
         val readings = ArrayList<EmittedReading>(samples.size)
         samples.forEach { sample ->
@@ -317,7 +323,16 @@ internal class SibionicsBleManager(
         registry.saveStartTimeMs(record.sensorId, 0L)
         registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
         if (!SibionicsSessionPolicy.shouldDownloadRestartedSessionFromStart(sessionSamples)) return true
-        handler.postDelayed({ if (!stopped) transport.connect(0) }, BACKLOG_RECONNECT_DELAY_MS)
+        restartDownloadPending = true
+        handler.postDelayed(
+            {
+                if (!stopped) {
+                    transport.close()
+                    transport.connect(0)
+                }
+            },
+            BACKLOG_RECONNECT_DELAY_MS,
+        )
         return false
     }
 

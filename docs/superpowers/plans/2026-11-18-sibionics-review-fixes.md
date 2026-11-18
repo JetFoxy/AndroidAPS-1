@@ -21,10 +21,10 @@ Reference semantics (JugglucoNG): `lastIndex` is **next expected**; request = ex
 
 Files: `SibionicsBleManager.kt`, `SibionicsBleManagerProtocolTest.kt`.
 
-- [ ] RED: test `reconnectRequestsAndEmitsTheReadingAtTheSavedCursor` — session A emits idx 5 (checkpoint 6); new manager on same registry: STREAMING_READY writes `buildDataRequestPacket(6)`; delivering idx 6 emits once; duplicate idx 6 is dropped.
-- [ ] GREEN: `buildDataRequestPacket(lastIndex)`; gate `sample.index < lastIndex`; advance `lastIndex = sample.index + 1`; save checkpoint `lastIndex` (drop `+1`).
-- [ ] `mark `lastIndex` / `lastSeenMs` @Volatile` if accessed cross-thread.
-- [ ] Run both test tasks; commit.
+- [x] RED: test `reconnectRequestsAndEmitsTheReadingAtTheSavedCursor` — session A emits idx 5 (checkpoint 6); new manager on same registry: STREAMING_READY writes `buildDataRequestPacket(6)`; delivering idx 6 emits once; duplicate idx 6 is dropped.
+- [x] GREEN: `buildDataRequestPacket(lastIndex)`; gate `sample.index < lastIndex`; advance `lastIndex = sample.index + 1`; save checkpoint `lastIndex` (drop `+1`).
+- [x] `mark `lastIndex` / `lastSeenMs` @Volatile` if accessed cross-thread.
+- [x] Run both test tasks; commit.
 
 ## Task 1 — H2: wire sensor-reset detection
 
@@ -34,10 +34,10 @@ Reference: `checkSessionRestart` → `restartedSessionStartMs(...)`; on restart 
 
 Files: `SibionicsBleManager.kt`, `SibionicsBleManagerProtocolTest.kt`.
 
-- [ ] RED: test `confirmedIndexRestartStartsANewSession` — checkpoint at 50 (via emitted idx 49), then deliver live idx 1; expect the idx-1 reading emitted, `registry.loadLastIndex == 2`, `loadStartTimeMs` rebased, next data request from a fresh cursor.
-- [ ] GREEN: per-batch `checkSessionRestart` before emission; on restart reset algorithm/journal/cursor/start time, persist checkpoint 0, and if the page starts mid-session schedule reconnect (1.5 s) instead of emitting.
-- [ ] Track `lastSeenMs` from emitted samples for the policy.
-- [ ] Run both test tasks; commit.
+- [x] RED: test `confirmedIndexRestartStartsANewSession` — checkpoint at 50 (via emitted idx 49), then deliver live idx 1; expect the idx-1 reading emitted, `registry.loadLastIndex == 2`, `loadStartTimeMs` rebased, next data request from a fresh cursor.
+- [x] GREEN: per-batch `checkSessionRestart` before emission; on restart reset algorithm/journal/cursor/start time, persist checkpoint 0, and if the page starts mid-session schedule reconnect (1.5 s) instead of emitting.
+- [x] Track `lastSeenMs` from emitted samples for the policy.
+- [x] Run both test tasks; commit.
 
 ## Task 2 — H4: permission before scan
 
@@ -45,8 +45,8 @@ Finding: `scanning = true` runs before the `BLUETOOTH_SCAN` grant → `startScan
 
 Files: `SibionicsSetupActivity.kt`.
 
-- [ ] GREEN: on S+ always launch the permission contract and set `scanning = true` only in the granted callback; pre-S set it directly. Denied → status text, no scan. Re-tapping still works after denial.
-- [ ] Compile app graph (`:app:compileFullDebugKotlin`); commit.
+- [x] GREEN: on S+ always launch the permission contract and set `scanning = true` only in the granted callback; pre-S set it directly. Denied → status text, no scan. Re-tapping still works after denial.
+- [x] Compile app graph (`:app:compileFullDebugKotlin`); commit.
 
 ## Task 3 — M1: background dispatcher
 
@@ -54,9 +54,9 @@ Finding: default `post` is the main looper; `emitEntries` does `fd.sync()`, a la
 
 Files: `SibionicsBleManager.kt`.
 
-- [ ] GREEN: `HandlerThread("sibionics-ble")` created only when no `post` is injected; handler/dispatcher/reconnect delays run on it; `stop()` quits the thread. Keep `post` param for tests.
-- [ ] Cross-thread fields (`lastIndex`, `phase`, `lastSeenMs`, `stopped`) `@Volatile`.
-- [ ] Run both test tasks; commit.
+- [x] GREEN: `HandlerThread("sibionics-ble")` created only when no `post` is injected; handler/dispatcher/reconnect delays run on it; `stop()` quits the thread. Keep `post` param for tests.
+- [x] Cross-thread fields (`lastIndex`, `phase`, `lastSeenMs`, `stopped`) `@Volatile`.
+- [x] Run both test tasks; commit.
 
 ## Task 4 — M2: notification lifecycle
 
@@ -64,9 +64,9 @@ Finding: `SIBIONICS_SIGNAL_LOST` never dismissed; connect failure silent.
 
 Files: `SibionicsPlugin.kt` (extract an internal listener), test.
 
-- [ ] RED: listener test — `onReadings` calls `dismiss(SIBIONICS_SIGNAL_LOST)`; `onDisconnected` posts it; `onError` posts `SIBIONICS_SENSOR_ERROR`.
-- [ ] GREEN: extract `SibionicsPluginListener` (internal, injected NotificationManager) used by `onStart`; dismiss signal-lost + clear `sensorError` on readings.
-- [ ] Run tests; commit.
+- [x] RED: listener test — `onReadings` calls `dismiss(SIBIONICS_SIGNAL_LOST)`; `onDisconnected` posts it; `onError` posts `SIBIONICS_SENSOR_ERROR`.
+- [x] GREEN: extract `SibionicsPluginListener` (internal, injected NotificationManager) used by `onStart`; dismiss signal-lost + clear `sensorError` on readings.
+- [x] Run tests; commit.
 
 ## Task 5 — M3: QR gallery downsampling
 
@@ -74,13 +74,13 @@ Finding: full-size photo decode → OOM risk.
 
 Files: `SibionicsQrDecoder.kt` (pure `sampleSizeFor`), `SibionicsSetupActivity.kt`, test.
 
-- [ ] RED: `sampleSizeFor` test — 4000×3000 → 2 for maxSide 2048; 1000×800 → 1.
-- [ ] GREEN: bounds-only first pass, compute `inSampleSize`, second decode, then pixel decode.
-- [ ] Run tests; commit.
+- [x] RED: `sampleSizeFor` test — 4000×3000 → 2 for maxSide 2048; 1000×800 → 1.
+- [x] GREEN: bounds-only first pass, compute `inSampleSize`, second decode, then pixel decode.
+- [x] Run tests; commit.
 
 ## Final verification
 
-- [ ] `:plugins:source:sibionics:jvmTest` (275), `testAndroidHostTest`, `:app:compileFullDebugKotlin`, prefs snapshot.
-- [ ] Update `PORT-NOTES.md` deferred list (H1/H2/M1–M3 done; H3 → P4).
-- [ ] Write `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md` covering H3.
-- [ ] Self-review diff; report branch state; physical verification still pending (unchanged).
+- [x] `:plugins:source:sibionics:jvmTest` (275), `testAndroidHostTest`, `:app:compileFullDebugKotlin`, prefs snapshot.
+- [x] Update `PORT-NOTES.md` deferred list (H1/H2/M1–M3 done; H3 → P4).
+- [x] Write `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md` covering H3.
+- [x] Self-review diff; report branch state; physical verification still pending (unchanged).
