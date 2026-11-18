@@ -64,9 +64,9 @@ Already landed with the review closeout: sensor-error dismissal on recovery, dis
 
 **Files:** `SibionicsBleManager.kt`, tests.
 
-- [ ] RED: a gap between the journal and the live cursor is requested via `SibionicsSessionPolicy.dataRequestIndex(..., backfillTurn)`; readings keep flowing during the transfer.
-- [ ] GREEN: alternate journal-gap and live-cursor requests; clear the gap when `firstMissingIndex` returns null.
-- [ ] Commit.
+- [x] RED: a gap between the journal and the live cursor is requested via `SibionicsSessionPolicy.dataRequestIndex(..., backfillTurn)`; readings keep flowing during the transfer (`SibionicsJournalBackfillTest`).
+- [x] GREEN: every other connection fetches one journal-gap page instead of the live cursor, then the turn hands the link back to the stream; the gap advances with `firstMissingIndex` and is cleared when the journal covers the cursor. A cold rebuild that could not restore its snapshot keeps the cursor and waits for the journal, then rebuilds exactly; a journal that does not start at the sensor's first minute is never backfilled backwards (sessions are not mixed). V120 pages are only "live" when their event time is current, matching JugglucoNG.
+- [x] Commit.
 
 ### Task 5: log sink
 

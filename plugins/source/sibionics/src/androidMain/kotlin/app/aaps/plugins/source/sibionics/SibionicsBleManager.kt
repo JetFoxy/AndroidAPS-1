@@ -107,6 +107,16 @@ internal class SibionicsBleManager(
     @Volatile
     private var restartDownloadPending = false
 
+    /** First index below the cursor the source journal is missing, or -1 when it is whole. */
+    @Volatile
+    private var journalBackfillFromIndex = -1
+    @Volatile
+    private var journalBackfillTurn = false
+    private var connectionRequestedBackfillPage = false
+
+    /** The exact state could not be restored; a complete journal is needed before rebuilding. */
+    private var backfillRebuildPending = false
+
     private enum class BatteryReadPurpose { STABILIZATION, PERIODIC }
 
     private var batteryPurpose: BatteryReadPurpose? = null
@@ -120,6 +130,7 @@ internal class SibionicsBleManager(
     private val gattListener = object : SibionicsGattClient.Listener {
         override fun onConnected() {
             restartDownloadPending = false
+            connectionRequestedBackfillPage = false
             dispatcher.beginSession()
             listener.onStatus("Connected")
         }
@@ -182,8 +193,37 @@ internal class SibionicsBleManager(
             )
         }
         if (lastIndex <= 0) return
-        if (algorithm.restore(registry.loadAlgorithmState(record.sensorId))) return
+        if (algorithm.restore(registry.loadAlgorithmState(record.sensorId))) {
+            startJournalBackfillIfGap()
+            return
+        }
         rebuildFromJournal(selection, sensitivity)
+    }
+
+    /**
+     * The exact state is intact, so a hole in the journal only affects future rebuilds. Repair it
+     * in the background: every other connection fetches one missing page while the live stream
+     * keeps running on the exact model.
+     */
+    private fun startJournalBackfillIfGap() {
+        val gap = journalRepairStart() ?: return
+        journalBackfillFromIndex = gap
+        journalBackfillTurn = true
+        listener.onStatus("journal-backfill-from-$gap")
+    }
+
+    /**
+     * First missing page worth asking the sensor for. A journal that does not begin at the
+     * sensor's first minute was started mid-session (the app was installed later, or the file
+     * belongs to another session) - refilling it backwards would mix sessions, so only a hole
+     * inside a journal that already spans the session start is repaired.
+     */
+    private fun journalRepairStart(): Int? {
+        if (lastIndex <= 1) return null
+        val snapshot = journal.snapshot()
+        if (snapshot.none { it.index <= 1 }) return null
+        if (snapshot.any { it.variantId != record.variant.ordinal }) return null
+        return journal.firstMissingIndex(1, lastIndex)
     }
 
     private fun sensitivity(): Float =
@@ -198,6 +238,20 @@ internal class SibionicsBleManager(
     private fun rebuildFromJournal(selection: SibionicsAlgorithmSelection, sensitivity: Float) {
         val sources = SibionicsStartupRecovery.sourcesForCheckpoint(journal.snapshot(), lastIndex, record.variant)
         if (sources == null) {
+            val gap = journalRepairStart()
+            if (gap != null) {
+                // The sensor still has the missing pages: fetch them page by page and rebuild
+                // once the journal covers the cursor. Live samples keep flowing from a cold model.
+                listener.onStatus("restore-failed-backfill-$gap")
+                journalBackfillFromIndex = gap
+                journalBackfillTurn = true
+                backfillRebuildPending = true
+                val cursor = lastIndex
+                algorithm.reset()
+                registry.clearAlgorithmState(record.sensorId)
+                registry.saveLastIndex(record.sensorId, cursor)
+                return
+            }
             listener.onStatus("restore-failed-reset")
             algorithm.reset()
             lastIndex = 0
@@ -233,6 +287,9 @@ internal class SibionicsBleManager(
             },
         )
         algorithm = rebuilt.context
+        journalBackfillFromIndex = -1
+        journalBackfillTurn = false
+        backfillRebuildPending = false
         registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
         rebuilt.calibrationBaseline?.let { baseline ->
             registry.saveIntegratedCalibrationBaseline(
@@ -411,7 +468,7 @@ internal class SibionicsBleManager(
             phase = Phase.HANDSHAKE
             listener.onStatus("Probing")
             write(
-                SibionicsProtocol.buildChineseDataRequest(lastIndex.coerceAtLeast(1), macBytes()),
+                SibionicsProtocol.buildChineseDataRequest(nextDataRequestIndex().coerceAtLeast(1), macBytes()),
                 "probe",
             )
         }
@@ -459,8 +516,11 @@ internal class SibionicsBleManager(
                     registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
                     protocolMode = SibionicsConstants.ProtocolMode.V120
                 }
+                val now = clock()
                 emitEntries(parsed.entries.map {
-                    Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
+                    val current = it.eventTimeMs in
+                        (now - CURRENT_FRESH_MS)..(now + MAX_FUTURE_DRIFT_MS)
+                    Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), current)
                 })
             }
 
@@ -490,7 +550,7 @@ internal class SibionicsBleManager(
             -> {
                 phase = Phase.STREAMING
                 listener.onStatus("Streaming")
-                write(SibionicsProtocol.buildDataRequestPacket(lastIndex), "data-request")
+                write(SibionicsProtocol.buildDataRequestPacket(nextDataRequestIndex()), "data-request")
             }
         }
     }
@@ -507,6 +567,21 @@ internal class SibionicsBleManager(
     private fun emitEntries(samples: List<Sample>) {
         if (restartDownloadPending) { listener.onStatus("drop-restart-download-pending"); return }
         if (!handleSessionRestart(samples)) return
+        // Every page is journal input, including pages behind the cursor: a backfill fetches
+        // exactly those, and the journal de-duplicates by index.
+        samples.forEach { sample ->
+            if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) return@forEach
+            journal.append(
+                SibionicsSourceSample(
+                    index = sample.index,
+                    timestampMs = sample.eventMs,
+                    rawMmol = sample.rawMmol,
+                    temperatureC = sample.temperatureC,
+                    impedance = sample.impedance,
+                    variantId = record.variant.ordinal,
+                ),
+            )
+        }
         val readings = ArrayList<EmittedReading>(samples.size)
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
@@ -534,16 +609,6 @@ internal class SibionicsBleManager(
             )
             val glucoseMgdl = displayMmol * SibionicsConstants.MGDL_PER_MMOLL
             if (!SibionicsConstants.isValidAlgorithmGlucoseMgdl(glucoseMgdl)) { listener.onStatus("drop-glucose-$glucoseMgdl"); return@forEach }
-            journal.append(
-                SibionicsSourceSample(
-                    index = sample.index,
-                    timestampMs = sample.eventMs,
-                    rawMmol = sample.rawMmol,
-                    temperatureC = sample.temperatureC,
-                    impedance = sample.impedance,
-                    variantId = record.variant.ordinal,
-                ),
-            )
             lastIndex = sample.index + 1
             if (sample.eventMs > lastSeenMs) lastSeenMs = sample.eventMs
             latestRateMgdlPerMin = if (latestReadingTimeMs > 0L &&
@@ -568,12 +633,77 @@ internal class SibionicsBleManager(
             )
         }
         if (readings.isNotEmpty()) {
-            registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
+            if (backfillRebuildPending) {
+                registry.saveLastIndex(record.sensorId, lastIndex)
+            } else {
+                registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
+            }
             listener.onReadings(readings)
         }
-        if (samples.any { it.live }) {
+        val hasLive = samples.any { it.live }
+        if (hasLive) {
             refreshBatteryIfDue()
             runResetMaintenance(clock())
+        }
+        advanceJournalBackfill(hasLive)
+    }
+
+    /**
+     * Where the next page should start. Normally the exact cursor; while the source journal is
+     * being backfilled, every other connection fetches the journal gap instead so the live stream
+     * is never starved for the length of the transfer.
+     */
+    internal fun nextDataRequestIndex(): Int {
+        val gap = if (protocolMode == SibionicsConstants.ProtocolMode.V120) journalBackfillFromIndex else -1
+        val turn = journalBackfillTurn
+        if (gap > 0) journalBackfillTurn = !turn
+        val index = SibionicsSessionPolicy.dataRequestIndex(
+            lastIndex = lastIndex,
+            journalGapIndex = gap,
+            backfillTurn = turn,
+        )
+        connectionRequestedBackfillPage = gap > 0 && index == gap && index < lastIndex
+        return index
+    }
+
+    /**
+     * Moves the journal gap forward after a batch. A live sample means this connection has served
+     * its purpose, so the next page is worth a fresh one; a history-only page gets a short settle
+     * window for the rest of the burst before the same happens.
+     */
+    private fun advanceJournalBackfill(hasLive: Boolean) {
+        val gap = journalBackfillFromIndex
+        if (gap < 0) return
+        val next = journal.firstMissingIndex(gap, lastIndex)
+        if (next == null) {
+            journalBackfillFromIndex = -1
+            journalBackfillTurn = false
+            listener.onStatus("journal-backfill-complete-${lastIndex - 1}")
+            if (backfillRebuildPending) {
+                rebuildFromJournal(registry.loadAlgorithmSelection(record.sensorId), sensitivity())
+            }
+            return
+        }
+        journalBackfillFromIndex = next
+        if (protocolMode != SibionicsConstants.ProtocolMode.V120) return
+        if (hasLive) {
+            reconnect(JOURNAL_BACKFILL_RECONNECT_DELAY_MS)
+        } else if (connectionRequestedBackfillPage) {
+            handler.removeCallbacks(backfillPageSettleRunnable)
+            handler.postDelayed(backfillPageSettleRunnable, JOURNAL_BACKFILL_PAGE_SETTLE_MS)
+        }
+    }
+
+    private fun reconnect(delayMs: Long) {
+        if (stopped) return
+        resetBatterySession()
+        transport.close()
+        transport.connect(delayMs)
+    }
+
+    private val backfillPageSettleRunnable = Runnable {
+        if (connectionRequestedBackfillPage && journalBackfillFromIndex > 0 && !stopped) {
+            reconnect(0L)
         }
     }
 
@@ -605,6 +735,10 @@ internal class SibionicsBleManager(
         latestReadingTimeMs = 0L
         autoResetScheduled = false
         autoResetNotBeforeMs = 0L
+        journalBackfillFromIndex = -1
+        journalBackfillTurn = false
+        connectionRequestedBackfillPage = false
+        backfillRebuildPending = false
         registry.saveStartTimeMs(record.sensorId, 0L)
         registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
         registry.clearResetMaintenanceState(record.sensorId)
@@ -630,6 +764,10 @@ internal class SibionicsBleManager(
         const val BATTERY_PERIODIC_INTERVAL_MS = 6L * 60L * 60L * 1000L
         const val AUTO_RESET_BACKOFF_MS = 6L * 60L * 60L * 1000L
         const val RESET_RECONNECT_DELAY_MS = 10_000L
+        const val CURRENT_FRESH_MS = 90_000L
+        const val MAX_FUTURE_DRIFT_MS = 10L * 60L * 1000L
+        const val JOURNAL_BACKFILL_RECONNECT_DELAY_MS = 1_000L
+        const val JOURNAL_BACKFILL_PAGE_SETTLE_MS = 5_000L
 
         fun create(
             context: Context,

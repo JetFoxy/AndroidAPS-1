@@ -29,6 +29,7 @@ class SibionicsBatteryFlowTest {
     }
 
     private class Fixture {
+        var nowMs = BASE_SECONDS * 1000L
         val prefs = FakePreferences()
         val registry = SibionicsRegistry(prefs.prefs)
         val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics_2_001")
@@ -43,7 +44,7 @@ class SibionicsBatteryFlowTest {
             override fun onDisconnected(status: Int) = Unit
         })
         val dir = File(System.getProperty("java.io.tmpdir"), "sibionics-battery-" + System.nanoTime()).apply { mkdirs() }
-        val manager = SibionicsBleManager(record, registry, transport, listener, dir, post = { it.run() })
+        val manager = SibionicsBleManager(record, registry, transport, listener, dir, post = { it.run() }, clock = { nowMs })
 
         init {
             manager.start()
@@ -53,6 +54,7 @@ class SibionicsBatteryFlowTest {
         }
 
         fun live(index: Int) {
+            nowMs = BASE_SECONDS * 1000L + index * 60_000L
             transport.onEvent(
                 SibionicsGattClient.Event.Packet(
                     transport.generation,

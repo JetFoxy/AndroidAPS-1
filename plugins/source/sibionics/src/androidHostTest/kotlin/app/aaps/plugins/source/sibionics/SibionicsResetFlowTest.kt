@@ -96,7 +96,8 @@ class SibionicsResetFlowTest {
             transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
         }
 
-        fun live(index: Int, rawGlucose: Int = 100) {
+        fun live(rawGlucose: Int = 100) {
+            val index = ((nowMs - START_MS) / SibionicsConstants.READING_INTERVAL_MS).toInt()
             val eventMs = START_MS + index * SibionicsConstants.READING_INTERVAL_MS
             transport.onEvent(
                 SibionicsGattClient.Event.Packet(
@@ -117,14 +118,14 @@ class SibionicsResetFlowTest {
         f.ready()
         f.nowMs = START_MS + 22 * SibionicsConstants.DAY_MS - SibionicsResetPolicy.REMINDER_LEAD_MS
 
-        f.live(10)
+        f.live()
         assertEquals(1, f.listener.reminders.size)
         assertEquals(f.nowMs, f.listener.reminders.single().third)
         assertEquals(f.nowMs, f.registry.loadResetReminderAtMs(f.sensorId))
         assertEquals(0, f.listener.resetSent)
 
         f.nowMs += SibionicsConstants.READING_INTERVAL_MS
-        f.live(11)
+        f.live()
         assertEquals(1, f.listener.reminders.size)
         f.manager.stop()
     }
@@ -136,11 +137,11 @@ class SibionicsResetFlowTest {
         f.nowMs = START_MS + 22 * SibionicsConstants.DAY_MS - SibionicsResetPolicy.REMINDER_LEAD_MS
         f.registry.postponeReset(f.sensorId, f.nowMs + SibionicsResetPolicy.POSTPONE_MS)
 
-        f.live(10)
+        f.live()
         assertEquals(0, f.listener.reminders.size)
 
         f.nowMs += SibionicsResetPolicy.POSTPONE_MS + SibionicsConstants.READING_INTERVAL_MS
-        f.live(11)
+        f.live()
         assertEquals(1, f.listener.reminders.size)
         f.manager.stop()
     }
@@ -151,14 +152,14 @@ class SibionicsResetFlowTest {
         val early = Fixture(autoResetDays = 9)
         early.ready()
         early.nowMs = nineDays
-        early.live(10)
+        early.live()
         assertEquals(1, early.listener.reminders.size)
         early.manager.stop()
 
         val defaultDays = Fixture()
         defaultDays.ready()
         defaultDays.nowMs = nineDays
-        defaultDays.live(10)
+        defaultDays.live()
         assertEquals(0, defaultDays.listener.reminders.size)
         defaultDays.manager.stop()
     }
@@ -170,7 +171,7 @@ class SibionicsResetFlowTest {
         f.nowMs = START_MS + SibionicsConstants.SIBIONICS2_EXPECTED_LIFETIME_MS -
             SibionicsResetPolicy.EXPECTED_END_GUARD_MS + SibionicsConstants.READING_INTERVAL_MS
 
-        f.live(10)
+        f.live()
 
         assertEquals(1, f.listener.expired)
         assertEquals(1, f.listener.resetSent)

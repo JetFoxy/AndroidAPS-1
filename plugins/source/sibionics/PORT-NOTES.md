@@ -29,12 +29,14 @@ Test files not ported:
 
 Wired in P2/P3 and the review fixes: next-expected cursor semantics (H1), sensor-reset detection (H2), scan permission ordering (H4), background packet dispatcher (M1), signal-lost dismissal (M2), QR photo downsampling (M3).
 
-Still deferred to P4 (review H3) — see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md`:
-- CAL-anchor bridge for `*_CALIBRATED` selections (currently `measurementMmol = stockMmol`, so those selections are no-ops).
-- `SibionicsAlgorithmRebuilder`/`SibionicsStartupRecovery` on snapshot-restore failure (today: cold reset).
-- Battery service reads (`SibionicsGattClient.readBattery()` has no caller; `sensorBatteryLevel` stays 0).
-- `SibionicsResetPolicy`, reset reminder, auto-reset, `SIBIONICS_SENSOR_EXPIRED`.
-- Journal backfill (`firstMissingIndex` + data-request turn alternation).
-- `SibionicsLog` sink installation at plugin start.
+Landed in P4 (see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsystems.md`):
+- CAL-anchor bridge for `*_CALIBRATED` selections and a persisted integrated-calibration baseline.
+- `SibionicsAlgorithmRebuilder`/`SibionicsStartupRecovery` on snapshot-restore failure, including a
+  journal backfill (`firstMissingIndex` + data-request turn alternation) when the journal has holes.
+- Battery service reads with `SibionicsBattery` stabilization and a six-hour periodic refresh.
+- `SibionicsResetPolicy`, `SIBIONICS_RESET_REMINDER` (reset/postpone actions), auto-reset days and
+  `SIBIONICS_SENSOR_EXPIRED`.
+
+Still deferred: `SibionicsLog` sink installation at plugin start.
 
 Landed with the review closeout: sensor-error dismissal on recovery, distinct duplicate-source warning id, failed-connect reporting, pairing-while-running restart (no toggle), stable journal path digest.
