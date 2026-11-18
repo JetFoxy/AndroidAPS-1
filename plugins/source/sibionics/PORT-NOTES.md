@@ -37,6 +37,7 @@ Landed in P4 (see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsyst
 - `SibionicsResetPolicy`, `SIBIONICS_RESET_REMINDER` (reset/postpone actions), auto-reset days and
   `SIBIONICS_SENSOR_EXPIRED`.
 
-Still deferred: `SibionicsLog` sink installation at plugin start.
+- `SibionicsLog` sink installation at plugin start (forwards the corpus facade to `AAPSLogger` under
+  `LTag.BGSOURCE` while the plugin runs).
 
 Landed with the review closeout: sensor-error dismissal on recovery, distinct duplicate-source warning id, failed-connect reporting, pairing-while-running restart (no toggle), stable journal path digest.

@@ -74,9 +74,9 @@ Already landed with the review closeout: sensor-error dismissal on recovery, dis
 
 Journal path digest already landed with the review closeout (`SibionicsJournalPath`, tested against `isJournalPath`).
 
-- [ ] RED: facade log lines reach `AAPSLogger`.
-- [ ] GREEN: install the sink at plugin start/stop.
-- [ ] Commit.
+- [x] RED: facade log lines reach `AAPSLogger` (`SibionicsLogBridgeTest`).
+- [x] GREEN: `SibionicsLogBridge` installs the sink on plugin start and removes it on stop; level and tag map to `LTag.BGSOURCE`.
+- [x] Commit.
 
 ### Final verification
 

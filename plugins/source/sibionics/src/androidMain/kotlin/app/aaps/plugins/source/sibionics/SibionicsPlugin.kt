@@ -9,6 +9,7 @@ import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
@@ -86,6 +87,7 @@ class SibionicsPlugin(
     override suspend fun onStart() {
         super.onStart()
         if (!isEnabled()) return
+        SibionicsLogBridge.install(aapsLogger)
         consumePairingRequest()
         SibionicsPairingRequest.onSubmitted = { onPairingSubmitted() }
         startDriver()
@@ -110,7 +112,7 @@ class SibionicsPlugin(
             resetReminderText = { hours -> context.getString(R.string.sibionics_reset_reminder_text, hours) },
             resetNowAction = TextRef.AndroidRes(R.string.sibionics_reset_now),
             postponeAction = TextRef.AndroidRes(R.string.sibionics_reset_postpone),
-            log = { status -> aapsLogger.debug(app.aaps.core.interfaces.logging.LTag.BGSOURCE) { "Sibionics: $status" } },
+            log = { status -> aapsLogger.debug(LTag.BGSOURCE) { "Sibionics: $status" } },
             onValues = { readings ->
                 runBlocking { persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(readings), emptyList(), null) }
             },
@@ -136,6 +138,7 @@ class SibionicsPlugin(
         manager?.stop()
         manager = null
         driverListener = null
+        SibionicsLogBridge.uninstall()
         super.onStop()
     }
 
@@ -207,4 +210,27 @@ class SibionicsPlugin(
                 sourceSensor = SourceSensor.SIBIONICS_NATIVE,
             )
         }
+}
+
+/**
+ * Forwards the ported corpus' [SibionicsLog] facade to `AAPSLogger` under the BG source tag.
+ * Installed while the plugin runs; with no sink the corpus calls are no-ops.
+ */
+internal object SibionicsLogBridge {
+
+    fun install(aapsLogger: AAPSLogger) {
+        SibionicsLog.sink = { level, tag, message ->
+            val text = if (tag.isNullOrBlank()) message else "$tag: $message"
+            when (level) {
+                SibionicsLog.DEBUG -> aapsLogger.debug(LTag.BGSOURCE, text)
+                SibionicsLog.WARN -> aapsLogger.warn(LTag.BGSOURCE, text)
+                SibionicsLog.ERROR -> aapsLogger.error(LTag.BGSOURCE, text)
+                else -> aapsLogger.info(LTag.BGSOURCE, text)
+            }
+        }
+    }
+
+    fun uninstall() {
+        SibionicsLog.sink = null
+    }
 }
