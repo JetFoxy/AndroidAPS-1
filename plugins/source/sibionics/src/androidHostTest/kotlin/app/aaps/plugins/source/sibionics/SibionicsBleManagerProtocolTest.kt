@@ -45,6 +45,83 @@ class SibionicsBleManagerProtocolTest {
         val manager = SibionicsBleManager(record, registry, transport, listener, dir, post = { it.run() })
     }
 
+    private class Session(
+        prefs: FakePreferences,
+        registry: SibionicsRegistry,
+        record: SibionicsRegistry.SensorRecord,
+        dir: File,
+    ) {
+        val ops = FakeOps()
+        val listener = RecordingListener()
+        val transport = SibionicsGattClient("SIBI:test", ops, object : SibionicsGattClient.Listener {
+            override fun onConnected() = Unit
+            override fun onServicesReady() = Unit
+            override fun onPacket(bytes: ByteArray) = Unit
+            override fun onWriteResult(ok: Boolean) = Unit
+            override fun onBattery(percent: Int?) = Unit
+            override fun onDisconnected(status: Int) = Unit
+        })
+        val manager = SibionicsBleManager(record, registry, transport, listener, dir, post = { it.run() })
+
+        fun connect() {
+            manager.start()
+            transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 2))
+            transport.onEvent(SibionicsGattClient.Event.Services(0))
+            transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+            transport.onEvent(SibionicsGattClient.Event.WriteResult(0))
+        }
+    }
+
+    private fun v120Frame(index: Int, seconds: Long, rawGlucose: Int = 100): ByteArray {
+        val plain = ByteArray(18)
+        plain[0] = 17
+        plain[1] = 0x08
+        plain[2] = 1
+        plain[3] = (index and 0xFF).toByte()
+        plain[4] = ((index shr 8) and 0xFF).toByte()
+        for (i in 0..3) plain[5 + i] = (seconds shr (8 * i)).toByte()
+        plain[13] = (rawGlucose and 0xFF).toByte()
+        plain[14] = ((rawGlucose shr 8) and 0xFF).toByte()
+        plain[15] = 0x20
+        plain[17] = SibionicsProtocol.checksum(plain, 17)
+        return SibionicsProtocol.encrypt(plain)
+    }
+
+    private fun streamingReady(): ByteArray {
+        val plain = ByteArray(5)
+        plain[0] = 4
+        plain[1] = SibionicsProtocol.ResponseType.STREAMING_READY.code.toByte()
+        plain[4] = SibionicsProtocol.checksum(plain, 4)
+        return SibionicsProtocol.encrypt(plain)
+    }
+
+    @Test
+    fun reconnectRequestsAndEmitsTheReadingAtTheSavedCursor() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val baseSeconds = 1_700_000_000L
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(5, baseSeconds)))
+        assertEquals(1, f.listener.readings.size)
+        assertEquals(6, f.registry.loadLastIndex(f.record.sensorId))
+        f.manager.stop()
+
+        val s2 = Session(f.prefs, f.registry, f.record, f.dir)
+        s2.connect()
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, streamingReady()))
+        val request = SibionicsProtocol.buildDataRequestPacket(6)
+        assertTrue("request for the saved cursor missing: " + s2.ops.events, s2.ops.events.any { it == "write:" + request.joinToString(",") { b -> b.toString() } })
+
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, v120Frame(6, baseSeconds + 60)))
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, v120Frame(6, baseSeconds + 60)))
+        assertTrue("statuses=" + s2.listener.statuses, s2.listener.readings.isNotEmpty())
+        assertEquals(1, s2.listener.readings.size)
+        assertEquals(6, s2.listener.readings[0].index)
+        s2.manager.stop()
+    }
+
     @Test
     fun v120HandshakeSendsTheVariantAuthPacket() {
         val f = Fixture()

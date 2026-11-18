@@ -211,7 +211,7 @@ internal class SibionicsBleManager(
             -> {
                 phase = Phase.STREAMING
                 listener.onStatus("Streaming")
-                write(SibionicsProtocol.buildDataRequestPacket(lastIndex + 1), "data-request")
+                write(SibionicsProtocol.buildDataRequestPacket(lastIndex), "data-request")
             }
         }
     }
@@ -229,7 +229,7 @@ internal class SibionicsBleManager(
         val readings = ArrayList<EmittedReading>(samples.size)
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
-            if (sample.index <= lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            if (sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
             if (startTimeMs <= 0L) {
                 startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
                 registry.saveStartTimeMs(record.sensorId, startTimeMs)
@@ -261,7 +261,7 @@ internal class SibionicsBleManager(
                     variantId = record.variant.ordinal,
                 ),
             )
-            lastIndex = sample.index
+            lastIndex = sample.index + 1
             readings += EmittedReading(
                 sampleMs = sample.eventMs,
                 glucoseMgdl = glucoseMgdl,
@@ -274,7 +274,7 @@ internal class SibionicsBleManager(
             )
         }
         if (readings.isNotEmpty()) {
-            registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex + 1, algorithm.snapshot())
+            registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
             listener.onReadings(readings)
         }
     }
