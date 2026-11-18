@@ -907,6 +907,7 @@
     <string name="critical" comment="Spoken severity of a status value that needs attention now, such as a cannula past its change day or a nearly empty reservoir. Said after the value: Cannula, 3 days, Critical.">Critical</string>
     <string name="alert" comment="Generic alert dialog title">Alert</string>
     <string name="retry" comment="Button label to retry a failed operation">Retry</string>
+    <string name="qr_camera_permission_refused">Camera permission is required to scan a QR code. Allow it in the app settings, or enter the code by hand.</string>
     <string name="finish" comment="Button label to complete a wizard/setup flow">Finish</string>
     <string name="firmware" comment="Pump firmware version label">Firmware</string>
     <string name="bolusspeed" comment="Speed at which bolus is delivered">Bolus speed</string>

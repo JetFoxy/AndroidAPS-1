@@ -69,6 +69,13 @@ kotlin {
                 api(libs.androidx.activity.compose)
                 api(libs.androidx.lifecycle.runtime.compose)
 
+                // The shared camera QR reader. `implementation`: the composable signature exposes no
+                // CameraX type, so consumers do not need the dependency on their own compile classpath.
+                implementation(libs.androidx.camera.camera2)
+                implementation(libs.androidx.camera.core)
+                implementation(libs.androidx.camera.lifecycle)
+                implementation(libs.androidx.camera.view)
+                implementation(libs.com.google.zxing.core)
 
                 implementation(libs.androidx.compose.ui.tooling.preview)
                 // Was debugImplementation. The AGP multiplatform library target has no build types,

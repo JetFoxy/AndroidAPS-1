@@ -8,6 +8,8 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 import org.junit.Assert.assertEquals
@@ -55,6 +57,51 @@ class SibionicsPluginTest {
         assertEquals(SibionicsAlgorithmSelection.ADAPTIVE_V2, registry.loadAlgorithmSelection(record.sensorId))
         assertEquals(1.73f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
         assertEquals(300, registry.loadAutoResetDays(record.sensorId))
+    }
+
+    @Test
+    fun theModelCalibrationAndSensitivityKeysComposeTheSelection() {
+        val prefs = FakePreferences()
+        val plugin = plugin(prefs)
+        val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
+        prefs.store[SibionicsAdvancedKey.AlgorithmModel.key] = SibionicsCustomAlgorithmModel.ADAPTIVE_V2.storageBase.toString()
+        prefs.store[SibionicsAdvancedBooleanKey.SensorCalibration.key] = "true"
+        prefs.store[SibionicsAdvancedBooleanKey.SensitivityOverrideEnabled.key] = "true"
+        prefs.store[SibionicsAdvancedDoubleKey.SensitivityValue.key] = "1.33"
+
+        plugin.applyAdvancedSettings(record.sensorId)
+
+        val registry = SibionicsRegistry(prefs.prefs)
+        assertEquals(SibionicsAlgorithmSelection.ADAPTIVE_V2_CALIBRATED, registry.loadAlgorithmSelection(record.sensorId))
+        assertEquals(1.33f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
+    }
+
+    @Test
+    fun anOutOfRangeOverrideFallsBackToAuto() {
+        val prefs = FakePreferences()
+        val plugin = plugin(prefs)
+        val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
+        prefs.store[SibionicsAdvancedBooleanKey.SensitivityOverrideEnabled.key] = "true"
+        prefs.store[SibionicsAdvancedDoubleKey.SensitivityValue.key] = "3.5"
+
+        plugin.applyAdvancedSettings(record.sensorId)
+
+        assertEquals(null, SibionicsRegistry(prefs.prefs).loadAlgorithmSensitivityOverride(record.sensorId))
+    }
+
+    @Test
+    fun theLegacySelectionAndSensitivityKeysStillApply() {
+        val prefs = FakePreferences()
+        val plugin = plugin(prefs)
+        val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
+        prefs.store[SibionicsAdvancedKey.AlgorithmSelection.key] = SibionicsAlgorithmSelection.STOCK_CALIBRATED.storageId.toString()
+        prefs.store[SibionicsAdvancedKey.SensitivityOverride.key] = "1.73"
+
+        plugin.applyAdvancedSettings(record.sensorId)
+
+        val registry = SibionicsRegistry(prefs.prefs)
+        assertEquals(SibionicsAlgorithmSelection.STOCK_CALIBRATED, registry.loadAlgorithmSelection(record.sensorId))
+        assertEquals(1.73f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
     }
 
     @Test

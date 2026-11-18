@@ -4,7 +4,7 @@ package app.aaps.core.ui.compose
  * True where this platform can read a QR code with the camera.
  *
  * Here rather than next to the scanner itself because two modules have to agree on it: the scanner
- * lives in `:plugins:sync`, and the setup wizard in `:plugins:configuration` has to decide whether
+ * lives in `:core:ui`, and the setup wizard in `:plugins:configuration` has to decide whether
  * to offer the step that leads to it. Both already depend on `:core:ui`, so this costs no new
  * dependency between them.
  *

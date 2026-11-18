@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.aaps.core.ui.compose.clearFocusOnTap
+import app.aaps.core.ui.compose.qr.AapsQrScanner
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 
 /** P3 pairing screen: scan FF30 transmitters, decode a QR from the gallery, or enter details. */
@@ -73,6 +75,7 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
     var variant by remember { mutableStateOf(SibionicsPluginKey.VARIANT_EU) }
     var status by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
+    var cameraActive by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -130,6 +133,24 @@ private fun SetupScreen(onPair: (SibionicsPairingRequest.Pairing) -> Unit) {
             .clearFocusOnTap(focusManager),
     ) {
         Text(stringResource(R.string.sibionics_setup_title), style = MaterialTheme.typography.titleLarge)
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { cameraActive = !cameraActive },
+        ) {
+            Text(stringResource(if (cameraActive) R.string.sibionics_qr_stop_camera else R.string.sibionics_qr_from_camera))
+        }
+        if (cameraActive) {
+            AapsQrScanner(
+                onScanned = { decoded ->
+                    qrPayload = decoded
+                    cameraActive = false
+                    status = context.getString(R.string.sibionics_qr_scanned)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp),
+            )
+        }
         Button(
             modifier = Modifier.fillMaxWidth(),
             onClick = {

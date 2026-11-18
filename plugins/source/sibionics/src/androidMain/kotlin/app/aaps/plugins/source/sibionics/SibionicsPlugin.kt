@@ -23,6 +23,8 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.icons.IcGenericCgm
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 import dev.zacsweers.metro.AppScope
@@ -53,7 +55,7 @@ class SibionicsPlugin(
         .icon(IcGenericCgm)
         .pluginName(TextRef.AndroidRes(R.string.sibionics))
         .description(TextRef.AndroidRes(R.string.description_source_sibionics))
-        .composeContent { SibionicsPluginComposeContent() }
+        .composeContent { plugin -> SibionicsPluginComposeContent(plugin as SibionicsPlugin) }
         .preferencesVisibleInSimpleMode(false),
     SibionicsPluginKey.entries.toList(),
     aapsLogger,
@@ -70,15 +72,13 @@ class SibionicsPlugin(
         title = pluginDescription.pluginName!!,
         items = listOf(
             BooleanKey.BgSourceUploadToNs,
-            SibionicsAdvancedKey.AlgorithmSelection,
-            SibionicsAdvancedKey.SensitivityOverride,
             SibionicsAdvancedKey.AutoResetDays,
         ),
         icon = pluginDescription.icon,
     )
 
     @Volatile
-    override var sensorBatteryLevel: Int = 0
+    override var sensorBatteryLevel: Int = -1
 
     private var driverListener: SibionicsPluginListener? = null
 
@@ -158,14 +158,78 @@ class SibionicsPlugin(
     }
 
     internal fun applyAdvancedSettings(sensorId: String) {
-        val selectionId = prefs.get(SibionicsAdvancedKey.AlgorithmSelection).toIntOrNull()
-        if (selectionId != null) {
-            registry.saveAlgorithmSelection(sensorId, SibionicsAlgorithmSelection.fromStorage(selectionId))
+        val legacySelection = prefs.getIfExists(SibionicsAdvancedKey.AlgorithmSelection)
+            ?.toIntOrNull()
+            ?.let(SibionicsAlgorithmSelection::fromStorage)
+        val model = prefs.getIfExists(SibionicsAdvancedKey.AlgorithmModel)
+            ?.toIntOrNull()
+            ?.let(SibionicsCustomAlgorithmModel::fromStorage)
+            ?: legacySelection?.model
+            ?: SibionicsCustomAlgorithmModel.STOCK
+        val calibration = prefs.getIfExists(SibionicsAdvancedBooleanKey.SensorCalibration)
+            ?: legacySelection?.calibrationEnabled
+            ?: false
+        registry.saveAlgorithmSelection(
+            sensorId,
+            SibionicsAlgorithmSelection.fromStorage(model.storageBase).withCalibration(calibration),
+        )
+
+        val legacySensitivity = prefs.getIfExists(SibionicsAdvancedKey.SensitivityOverride)
+        val overrideStored = prefs.getIfExists(SibionicsAdvancedBooleanKey.SensitivityOverrideEnabled)
+        val override = overrideStored ?: legacySensitivity?.isNotBlank() == true
+        val sensitivity = if (!override) {
+            null
+        } else {
+            val value = if (overrideStored == null) legacySensitivity?.toFloatOrNull() else null
+            (value ?: prefs.get(SibionicsAdvancedDoubleKey.SensitivityValue).toFloat())
+                .takeIf { it.isFinite() && it in SibionicsSensitivity.MIN_SENSITIVITY..SibionicsSensitivity.MAX_SENSITIVITY }
         }
-        val sensitivity = prefs.get(SibionicsAdvancedKey.SensitivityOverride).toFloatOrNull()
         registry.saveAlgorithmSensitivityOverride(sensorId, sensitivity)
+
         val autoResetDays = prefs.get(SibionicsAdvancedKey.AutoResetDays).toIntOrNull()
         if (autoResetDays != null) registry.saveAutoResetDays(sensorId, autoResetDays)
+    }
+
+    internal fun activeRecord(): SibionicsRegistry.SensorRecord? = registry.activeRecord()
+
+    internal fun currentModel(): SibionicsCustomAlgorithmModel =
+        activeRecord()?.let { registry.loadAlgorithmSelection(it.sensorId).model } ?: SibionicsCustomAlgorithmModel.STOCK
+
+    internal fun sensorCalibration(): Boolean =
+        activeRecord()?.let { registry.loadAlgorithmSelection(it.sensorId).calibrationEnabled } ?: false
+
+    internal fun autoSensitivity(): Float? =
+        activeRecord()?.let { record ->
+            SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant, registry.loadProbeCode(record.sensorId))
+        }
+
+    internal fun currentSensitivityOverride(): Float? =
+        activeRecord()?.let { registry.loadAlgorithmSensitivityOverride(it.sensorId) }
+
+    internal fun setAlgorithm(model: SibionicsCustomAlgorithmModel, calibrated: Boolean) {
+        prefs.put(SibionicsAdvancedKey.AlgorithmModel, model.storageBase.toString())
+        prefs.put(SibionicsAdvancedBooleanKey.SensorCalibration, calibrated)
+        restartDriverWithFreshAlgorithmState()
+    }
+
+    internal fun setSensitivityOverride(value: Float?) {
+        prefs.put(SibionicsAdvancedBooleanKey.SensitivityOverrideEnabled, value != null)
+        if (value != null) prefs.put(SibionicsAdvancedDoubleKey.SensitivityValue, value.toDouble())
+        restartDriverWithFreshAlgorithmState()
+    }
+
+    /**
+     * A checkpoint encodes calculations made with the previous selection and sensitivity, so it
+     * must not be restored after either changes. The cursor itself is kept: the journal rebuild
+     * then replays the same range with the new settings, and a gap is backfilled from the sensor.
+     */
+    private fun restartDriverWithFreshAlgorithmState() {
+        val sensorId = registry.activeRecord()?.sensorId ?: return
+        applyAdvancedSettings(sensorId)
+        val cursor = registry.loadLastIndex(sensorId)
+        registry.clearAlgorithmState(sensorId)
+        registry.saveLastIndex(sensorId, cursor)
+        startDriver()
     }
 
     private fun variantFromId(id: String): SibionicsConstants.Variant = when (id) {
