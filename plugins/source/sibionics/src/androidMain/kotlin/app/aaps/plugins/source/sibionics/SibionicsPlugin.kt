@@ -78,10 +78,9 @@ class SibionicsPlugin(
     @Volatile
     override var sensorBatteryLevel: Int = 0
 
-    @Volatile
-    private var sensorError = false
+    private var driverListener: SibionicsPluginListener? = null
 
-    override fun hasSensorError(): Boolean = sensorError
+    override fun hasSensorError(): Boolean = driverListener?.sensorError ?: false
 
     override suspend fun onStart() {
         super.onStart()
@@ -90,35 +89,23 @@ class SibionicsPlugin(
         val record = registry.activeRecord() ?: pairFromPreferences() ?: return
         applyAdvancedSettings(record.sensorId)
         warnAboutDuplicateSiAppSource()
-        val listener = object : SibionicsBleManager.Listener {
-            override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) {
+        val listener = SibionicsPluginListener(
+            notifications = aapsNotifications,
+            signalLostText = context.getString(R.string.sibionics_signal_lost),
+            log = { status -> aapsLogger.debug(app.aaps.core.interfaces.logging.LTag.BGSOURCE) { "Sibionics: $status" } },
+            onValues = { readings ->
                 runBlocking { persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(readings), emptyList(), null) }
-            }
-
-            override fun onStatus(status: String) {
-                aapsLogger.debug(app.aaps.core.interfaces.logging.LTag.BGSOURCE) { "Sibionics: $status" }
-            }
-
-            override fun onBattery(percent: Int?) {
-                sensorBatteryLevel = percent ?: 0
-            }
-
-            override fun onError(message: String) {
-                sensorError = true
-                aapsNotifications.post(NotificationId.SIBIONICS_SENSOR_ERROR, message)
-            }
-
-            override fun onDisconnected() {
-                sensorError = true
-                aapsNotifications.post(NotificationId.SIBIONICS_SIGNAL_LOST, "Sibionics signal lost")
-            }
-        }
+            },
+            onBatteryLevel = { sensorBatteryLevel = it },
+        )
+        driverListener = listener
         manager = SibionicsBleManager.create(context, record, registry, listener).also { it.start() }
     }
 
     override suspend fun onStop() {
         manager?.stop()
         manager = null
+        driverListener = null
         super.onStop()
     }
 
