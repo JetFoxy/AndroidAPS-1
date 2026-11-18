@@ -90,14 +90,22 @@ internal class NoiseAdaptiveKalmanSmoothingPlugin(
                 val persistent = sign != 0 && recentSigns.count { it == sign } >= 2
                 val qScale = (dt / 5.0) * if (persistent) Q_INFLATION else 1.0
 
+                // A one-reading artefact must not reach the state at full weight, but the gate cannot
+                // be purely statistical: on a quiet trace R collapses to the floor and any real move
+                // then looks like an outlier. Hence the absolute floor. A change that persists for
+                // two of three readings is real and passes unclamped, so a genuine step loses one
+                // reading of response rather than being flattened.
+                val gate = max(INNOVATION_GATE_SIGMA * stdRaw, INNOVATION_GATE_FLOOR_MGDL)
+                val bounded = if (persistent) innovation else innovation.coerceIn(-gate, gate)
+
                 val a00 = p00 + 2.0 * dt * p01 + dt * dt * p11 + Q_GLUCOSE * qScale
                 val a01 = decay * (p01 + dt * p11)
                 val a11 = decay * decay * p11 + Q_RATE * qScale
                 val s = (a00 + r).coerceAtLeast(1e-6)
                 val k0 = a00 / s
                 val k1 = a01 / s
-                g = gPred + k0 * innovation
-                rate = (ratePred + k1 * innovation).coerceIn(-MAX_RATE, MAX_RATE)
+                g = gPred + k0 * bounded
+                rate = (ratePred + k1 * bounded).coerceIn(-MAX_RATE, MAX_RATE)
                 p00 = max(a00 - k0 * k0 * s, 0.1)
                 p01 = a01 - k0 * k1 * s
                 p11 = max(a11 - k1 * k1 * s, 0.001)
@@ -172,5 +180,9 @@ internal class NoiseAdaptiveKalmanSmoothingPlugin(
         const val MAX_SIGMA = 12.0
         const val MIN_R = 0.09
         const val MAX_R = 144.0
+        /** Innovation is clamped at this many standard deviations ... */
+        const val INNOVATION_GATE_SIGMA = 4.0
+        /** ... but never below this, so a quiet trace with a collapsed R still passes real moves. */
+        const val INNOVATION_GATE_FLOOR_MGDL = 10.0
     }
 }

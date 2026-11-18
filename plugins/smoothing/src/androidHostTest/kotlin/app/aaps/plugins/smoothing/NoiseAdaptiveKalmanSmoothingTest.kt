@@ -100,4 +100,22 @@ internal class NoiseAdaptiveKalmanSmoothingTest {
         assertThat(rmsSecondDiff(hinted)).isLessThan(rmsSecondDiff(estimated) + 1e-9)
         assertThat(abs(hinted.average() - 120.0)).isLessThan(1.0)
     }
+
+    @Test fun `a one-reading spike is bounded instead of passing through`() {
+        // Quiet plateau, then one +40 reading. R collapses to its floor here, which is exactly the
+        // case where an ungated Kalman follows the artefact almost completely.
+        val raw = (0 until 60).map { 120.0 } + listOf(160.0)
+        val out = NoiseAdaptiveKalmanSmoothingPlugin().smooth(series(raw))
+
+        assertThat(out[0].smoothed!!).isLessThan(130.0)
+        assertThat(out[1].smoothed!!).isWithin(0.5).of(120.0)
+    }
+
+    @Test fun `a sustained step is confirmed within two readings`() {
+        val raw = (0 until 60).map { 120.0 } + (0 until 4).map { 160.0 }
+        val out = NoiseAdaptiveKalmanSmoothingPlugin().smooth(series(raw)).map { it.smoothed!! }
+
+        assertThat(out[0]).isGreaterThan(150.0)
+        assertThat(out[1]).isGreaterThan(145.0)
+    }
 }
