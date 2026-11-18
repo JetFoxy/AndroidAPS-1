@@ -89,7 +89,7 @@ class SibionicsPluginListenerTest {
 
         l.onReadings(listOf(SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true)))
 
-        assertEquals(listOf(NotificationId.SIBIONICS_SIGNAL_LOST), notifications.dismissed)
+        assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_ERROR, NotificationId.SIBIONICS_SIGNAL_LOST), notifications.dismissed)
         assertEquals(1, delivered.size)
         assertFalse(l.sensorError)
     }

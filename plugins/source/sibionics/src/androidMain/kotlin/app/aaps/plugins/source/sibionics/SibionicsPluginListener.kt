@@ -20,8 +20,9 @@ internal class SibionicsPluginListener(
         private set
 
     override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) {
-        sensorError = false
+        notifications.dismiss(NotificationId.SIBIONICS_SENSOR_ERROR)
         notifications.dismiss(NotificationId.SIBIONICS_SIGNAL_LOST)
+        sensorError = false
         onValues(readings)
     }
 

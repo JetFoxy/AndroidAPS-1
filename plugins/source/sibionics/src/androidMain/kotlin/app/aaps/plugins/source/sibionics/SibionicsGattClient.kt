@@ -49,6 +49,9 @@ internal class SibionicsGattClient(
         fun onWriteResult(ok: Boolean)
         fun onBattery(percent: Int?)
         fun onDisconnected(status: Int)
+
+        /** A transport failure that produces no disconnect callback (e.g. connectGatt returned null). */
+        fun onError(message: String) = Unit
     }
 
     sealed class Event {
@@ -76,11 +79,11 @@ internal class SibionicsGattClient(
         inFlight = false
         writeQueue.clear()
         if (delayMillis <= 0) {
-            ops.connect()
+            if (!ops.connect()) listener.onError("Sibionics connect failed")
         } else {
             val requested = generation
             scheduler(delayMillis) {
-                if (generation == requested && !connected) ops.connect()
+                if (generation == requested && !connected && !ops.connect()) listener.onError("Sibionics connect failed")
             }
         }
     }

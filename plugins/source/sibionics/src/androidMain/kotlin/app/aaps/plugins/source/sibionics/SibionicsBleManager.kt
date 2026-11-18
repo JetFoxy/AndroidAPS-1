@@ -50,7 +50,7 @@ internal class SibionicsBleManager(
     private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
     private val algorithm = SibionicsAlgorithmContext(record.sensorId)
     private val journal = SibionicsSampleJournal(
-        File(filesDir, "sibionics-managed/${record.sensorId.hashCode()}/source-samples-v1.bin"),
+        File(filesDir, "sibionics-managed/${SibionicsJournalPath.directoryFor(record.sensorId)}/source-samples-v1.bin"),
     )
 
     @Volatile
@@ -101,6 +101,8 @@ internal class SibionicsBleManager(
             listener.onDisconnected()
             if (!stopped) handler.postDelayed({ if (!stopped) transport.connect(0) }, RECONNECT_DELAY_MS)
         }
+
+        override fun onError(message: String) = listener.onError(message)
     }
 
     init {

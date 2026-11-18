@@ -10,9 +10,10 @@ class SibionicsGattClientTest {
     private class FakeOps : SibionicsGattClient.Ops {
         val events = mutableListOf<String>()
         var writeResult = true
+        var connectResult = true
         var battery = 64
 
-        override fun connect(): Boolean { events += "connect"; return true }
+        override fun connect(): Boolean { events += "connect"; return connectResult }
         override fun disconnect() { events += "disconnect" }
         override fun discoverServices(): Boolean { events += "discover"; return true }
         override fun enableNotifications(): Boolean { events += "notify"; return true }
@@ -29,6 +30,7 @@ class SibionicsGattClientTest {
         override fun onWriteResult(ok: Boolean) { events += "writeResult:$ok" }
         override fun onBattery(percent: Int?) { events += "battery:$percent" }
         override fun onDisconnected(status: Int) { events += "disconnected:$status" }
+        override fun onError(message: String) { events += "error:$message" }
     }
 
     @Test
@@ -44,6 +46,18 @@ class SibionicsGattClientTest {
 
         assertEquals(listOf("connect", "discover", "notify"), ops.events)
         assertEquals(listOf("connected", "ready"), listener.events)
+    }
+
+    @Test
+    fun aFailedConnectIsReportedInsteadOfStayingSilent() {
+        val ops = FakeOps().apply { connectResult = false }
+        val listener = RecordingListener()
+        val client = SibionicsGattClient("SIBI:test", ops, listener)
+
+        client.connect(0)
+
+        assertEquals(listOf("connect"), ops.events)
+        assertTrue(listener.events.contains("error:Sibionics connect failed"))
     }
 
     @Test
