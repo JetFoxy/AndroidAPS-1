@@ -2,6 +2,7 @@ package app.aaps.plugins.source.sibionics
 
 import android.content.Context
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import java.io.File
 
@@ -44,20 +45,28 @@ internal class SibionicsBleManager(
 
     private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, STREAMING }
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val worker: HandlerThread? = if (post == null) HandlerThread("sibionics-ble").apply { start() } else null
+    private val handler = Handler(worker?.looper ?: Looper.getMainLooper())
     private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
     private val algorithm = SibionicsAlgorithmContext(record.sensorId)
     private val journal = SibionicsSampleJournal(
         File(filesDir, "sibionics-managed/${record.sensorId.hashCode()}/source-samples-v1.bin"),
     )
 
+    @Volatile
     private var phase = Phase.IDLE
+    @Volatile
     private var protocolMode = record.variant.let { registry.loadProtocolMode(record.sensorId) }
         .let { SibionicsConstants.initialProtocolMode(record.variant, it) }
+    @Volatile
     private var keyGroupIndex = 0
+    @Volatile
     private var lastIndex = registry.loadLastIndex(record.sensorId)
+    @Volatile
     private var startTimeMs = registry.loadStartTimeMs(record.sensorId)
+    @Volatile
     private var lastSeenMs = 0L
+    @Volatile
     private var stopped = false
 
     private val gattListener = object : SibionicsGattClient.Listener {
@@ -118,6 +127,7 @@ internal class SibionicsBleManager(
         handler.removeCallbacksAndMessages(null)
         transport.close()
         phase = Phase.IDLE
+        worker?.quitSafely()
     }
 
     private fun write(bytes: ByteArray, what: String) {
