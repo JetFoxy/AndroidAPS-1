@@ -123,6 +123,51 @@ class SibionicsBleManagerProtocolTest {
     }
 
     @Test
+    fun confirmedIndexRestartStartsANewSession() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val baseSeconds = 1_700_000_000L
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(49, baseSeconds)))
+        assertEquals(1, f.listener.readings.size)
+        assertEquals(50, f.registry.loadLastIndex(f.record.sensorId))
+        val previousStart = f.registry.loadStartTimeMs(f.record.sensorId)
+        assertTrue(previousStart > 0L)
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(1, baseSeconds + 49 * 60L)))
+
+        assertTrue("statuses=" + f.listener.statuses, f.listener.readings.size == 2)
+        assertEquals(1, f.listener.readings[1].index)
+        assertEquals(2, f.registry.loadLastIndex(f.record.sensorId))
+        assertTrue(f.registry.loadStartTimeMs(f.record.sensorId) > previousStart)
+        f.manager.stop()
+    }
+
+    @Test
+    fun midSessionRestartPageIsSetAsideAndCursorReset() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val baseSeconds = 1_700_000_000L
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(99, baseSeconds)))
+        assertEquals(1, f.listener.readings.size)
+        assertEquals(100, f.registry.loadLastIndex(f.record.sensorId))
+
+        // A stale cursor is answered with the restarted sensor's current record: idx 60 implies a
+        // session that began after everything already held, so it proves a restart without a live idx<=1.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(60, baseSeconds + 6_000L)))
+
+        assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
+        assertEquals(0, f.registry.loadLastIndex(f.record.sensorId))
+        assertTrue(f.listener.statuses.any { it.startsWith("session-restart-") })
+        f.manager.stop()
+    }
+
+    @Test
     fun v120HandshakeSendsTheVariantAuthPacket() {
         val f = Fixture()
         f.manager.start()

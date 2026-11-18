@@ -57,6 +57,7 @@ internal class SibionicsBleManager(
     private var keyGroupIndex = 0
     private var lastIndex = registry.loadLastIndex(record.sensorId)
     private var startTimeMs = registry.loadStartTimeMs(record.sensorId)
+    private var lastSeenMs = 0L
     private var stopped = false
 
     private val gattListener = object : SibionicsGattClient.Listener {
@@ -226,6 +227,7 @@ internal class SibionicsBleManager(
     )
 
     private fun emitEntries(samples: List<Sample>) {
+        if (!handleSessionRestart(samples)) return
         val readings = ArrayList<EmittedReading>(samples.size)
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
@@ -262,6 +264,7 @@ internal class SibionicsBleManager(
                 ),
             )
             lastIndex = sample.index + 1
+            if (sample.eventMs > lastSeenMs) lastSeenMs = sample.eventMs
             readings += EmittedReading(
                 sampleMs = sample.eventMs,
                 glucoseMgdl = glucoseMgdl,
@@ -279,8 +282,38 @@ internal class SibionicsBleManager(
         }
     }
 
+    /**
+     * Mirrors JugglucoNG's checkSessionRestart(): a transmitter reset restarts its index with the
+     * old session's state still in place, so the stale gate would drop the new session forever.
+     * Returns false when the proving page must be set aside and the session downloaded from idx=0.
+     */
+    private fun handleSessionRestart(samples: List<Sample>): Boolean {
+        if (samples.isEmpty()) return true
+        val sessionSamples = samples.map { SibionicsSessionPolicy.SessionSample(it.index, it.eventMs, it.live) }
+        val restartedAtMs = SibionicsSessionPolicy.restartedSessionStartMs(
+            samples = sessionSamples,
+            knownStartMs = startTimeMs,
+            knownCursor = lastIndex,
+            lastSeenMs = lastSeenMs,
+            isRehydrating = false,
+            nowMs = System.currentTimeMillis(),
+        ) ?: return true
+        listener.onStatus("session-restart-$restartedAtMs")
+        algorithm.reset()
+        journal.clear()
+        lastIndex = 0
+        lastSeenMs = 0L
+        startTimeMs = 0L
+        registry.saveStartTimeMs(record.sensorId, 0L)
+        registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
+        if (!SibionicsSessionPolicy.shouldDownloadRestartedSessionFromStart(sessionSamples)) return true
+        handler.postDelayed({ if (!stopped) transport.connect(0) }, BACKLOG_RECONNECT_DELAY_MS)
+        return false
+    }
+
     companion object {
         const val RECONNECT_DELAY_MS = 8_000L
+        const val BACKLOG_RECONNECT_DELAY_MS = 1_500L
 
         fun create(context: Context, record: SibionicsRegistry.SensorRecord, registry: SibionicsRegistry, listener: Listener): SibionicsBleManager {
             lateinit var manager: SibionicsBleManager
