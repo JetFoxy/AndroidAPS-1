@@ -42,7 +42,7 @@ internal class SibionicsPluginListener(
 
     override fun onStatus(status: String) = log(status)
 
-    override fun onBattery(percent: Int?) = onBatteryLevel(percent ?: 0)
+    override fun onBattery(percent: Int?) = percent?.let(onBatteryLevel) ?: Unit
 
     override fun onError(message: String) {
         sensorError = true

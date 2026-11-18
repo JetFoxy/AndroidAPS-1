@@ -80,5 +80,5 @@ Journal path digest already landed with the review closeout (`SibionicsJournalPa
 
 ### Final verification
 
-- [ ] All gates green; self-review or fresh reviewer if available.
+- [x] All gates green (`jvmTest` 260, `testAndroidHostTest` 52, `:app:compileFullDebugKotlin`, preference snapshot); self-reviewed while landing each task.
 - [ ] Physical verification on the three transmitters (Sibionics 2, GS1 Chinese, EU/Hematonix); GS3 remains replay-only unless one is available.
