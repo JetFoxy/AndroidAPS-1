@@ -22,4 +22,6 @@
     <string name="sibionics_bluetooth_unavailable">Bluetooth is unavailable</string>
     <string name="sibionics_qr_from_gallery">Read QR from gallery</string>
     <string name="sibionics_pair">Pair and start</string>
+    <string name="sibionics_algorithm_selection">Sensor algorithm (advanced)</string>
+    <string name="sibionics_sensitivity_override">Sensitivity override (advanced)</string>
 </resources>

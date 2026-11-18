@@ -8,6 +8,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,6 +38,21 @@ class SibionicsPluginTest {
         assertEquals(123.4, values[0].value, 0.0001)
         assertEquals(98.7, values[0].raw ?: 0.0, 0.0001)
         assertEquals(SourceSensor.SIBIONICS_NATIVE, values[0].sourceSensor)
+    }
+
+    @Test
+    fun advancedSettingsAreAppliedToTheActiveSensor() {
+        val prefs = FakePreferences()
+        val plugin = plugin(prefs)
+        val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        prefs.store[SibionicsAdvancedKey.AlgorithmSelection.key] = SibionicsAlgorithmSelection.ADAPTIVE_V2.storageId.toString()
+        prefs.store[SibionicsAdvancedKey.SensitivityOverride.key] = "1.73"
+
+        plugin.applyAdvancedSettings(record.sensorId)
+
+        val registry = SibionicsRegistry(prefs.prefs)
+        assertEquals(SibionicsAlgorithmSelection.ADAPTIVE_V2, registry.loadAlgorithmSelection(record.sensorId))
+        assertEquals(1.73f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
     }
 
     @Test

@@ -17,9 +17,12 @@ import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.source.BgSource
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.icons.IcGenericCgm
+import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -49,6 +52,7 @@ class SibionicsPlugin(
         .icon(IcGenericCgm)
         .pluginName(TextRef.AndroidRes(R.string.sibionics))
         .description(TextRef.AndroidRes(R.string.description_source_sibionics))
+        .composeContent { SibionicsPluginComposeContent() }
         .preferencesVisibleInSimpleMode(false),
     SibionicsPluginKey.entries.toList(),
     aapsLogger,
@@ -59,6 +63,17 @@ class SibionicsPlugin(
 
     private val registry = SibionicsRegistry(prefs)
     private var manager: SibionicsBleManager? = null
+
+    override fun getPreferenceScreenContent(): PreferenceSubScreenDef = PreferenceSubScreenDef(
+        key = "bg_source_settings",
+        title = pluginDescription.pluginName!!,
+        items = listOf(
+            BooleanKey.BgSourceUploadToNs,
+            SibionicsAdvancedKey.AlgorithmSelection,
+            SibionicsAdvancedKey.SensitivityOverride,
+        ),
+        icon = pluginDescription.icon,
+    )
 
     @Volatile
     override var sensorBatteryLevel: Int = 0
@@ -71,7 +86,9 @@ class SibionicsPlugin(
     override suspend fun onStart() {
         super.onStart()
         if (!isEnabled()) return
+        consumePairingRequest()
         val record = registry.activeRecord() ?: pairFromPreferences() ?: return
+        applyAdvancedSettings(record.sensorId)
         warnAboutDuplicateSiAppSource()
         val listener = object : SibionicsBleManager.Listener {
             override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) {
@@ -103,6 +120,38 @@ class SibionicsPlugin(
         manager?.stop()
         manager = null
         super.onStop()
+    }
+
+    private fun consumePairingRequest() {
+        val pairing = SibionicsPairingRequest.pending ?: return
+        SibionicsPairingRequest.pending = null
+        prefs.put(SibionicsPluginKey.QrPayload, pairing.qrPayload)
+        prefs.put(SibionicsPluginKey.BleAddress, pairing.bleAddress)
+        prefs.put(SibionicsPluginKey.Variant, pairing.variantId)
+        registry.addSensorAndStart(
+            pairing.qrPayload,
+            pairing.bleAddress,
+            null,
+            variantFromId(pairing.variantId),
+            null,
+        )
+    }
+
+    internal fun applyAdvancedSettings(sensorId: String) {
+        val selectionId = prefs.get(SibionicsAdvancedKey.AlgorithmSelection).toIntOrNull()
+        if (selectionId != null) {
+            registry.saveAlgorithmSelection(sensorId, SibionicsAlgorithmSelection.fromStorage(selectionId))
+        }
+        val sensitivity = prefs.get(SibionicsAdvancedKey.SensitivityOverride).toFloatOrNull()
+        registry.saveAlgorithmSensitivityOverride(sensorId, sensitivity)
+    }
+
+    private fun variantFromId(id: String): SibionicsConstants.Variant = when (id) {
+        SibionicsPluginKey.VARIANT_HEMATONIX -> SibionicsConstants.Variant.HEMATONIX
+        SibionicsPluginKey.VARIANT_CHINESE -> SibionicsConstants.Variant.CHINESE
+        SibionicsPluginKey.VARIANT_SIBIONICS2 -> SibionicsConstants.Variant.SIBIONICS2
+        SibionicsPluginKey.VARIANT_GS3 -> SibionicsConstants.Variant.GS3
+        else -> SibionicsConstants.Variant.EU
     }
 
     private fun pairFromPreferences(): SibionicsRegistry.SensorRecord? {
