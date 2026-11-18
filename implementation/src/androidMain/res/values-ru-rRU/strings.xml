@@ -88,4 +88,7 @@
     <string name="concentration_etbr_format">Пр %1$s @%2$s %3$d/%4$d\'</string>
     <string name="concentration_delivered_format">%1$s/%2$s</string>
     <string name="pump_base_basal_rate_cu_dynamic">%1$s CU/ч</string>
+    <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
+    <string name="permission_activity_recognition_title">Физическая активность</string>
+    <string name="permission_activity_recognition_description">Нужна для подсчёта шагов и распознавания ходьбы, бега и езды на велосипеде, чтобы AutoISF/SMB могли подстраивать чувствительность при нагрузке</string>
 </resources>

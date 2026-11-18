@@ -1004,4 +1004,25 @@
     <string name="graph_number">График %1$d</string>
     <string name="graph_bg">График ГК</string>
     <string name="graph_height">Высота графика [dp]</string>
+    <string name="smb_blocked_shortname">SMB приостановлен</string>
+    <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
+    <string name="bgParabola_shortname">PARAB</string>
+    <string name="acceIsf_shortname">acISF</string>
+    <string name="bgIsf_shortname">bgISF</string>
+    <string name="ppIsf_shortname">ppISF</string>
+    <string name="duraIsf_shortname">duISF</string>
+    <string name="finalIsf_shortname">fISF</string>
+    <string name="iobThEffective_shortname">IOBth</string>
+    <string name="graph_series_bg_parabola">Парабола ГК (AutoISF)</string>
+    <string name="scene_wizard_autoisf_info">Изменять настройки AutoISF, пока идёт сцена; по окончании они вернутся к значениям до сцены. Действует только с OpenAPS AutoISF.</string>
+    <string name="scene_editor_change_autoisf">Включить или выключить AutoISF</string>
+    <string name="scene_editor_change_acce_weight">Изменить acce weight</string>
+    <string name="scene_editor_change_iobth">Изменить iobTH</string>
+    <string name="scene_editor_acce_weight">acce weight</string>
+    <string name="scene_editor_iobth">iobTH</string>
+    <string name="scene_action_autoisf_on">AutoISF вкл</string>
+    <string name="scene_action_autoisf_off">AutoISF выкл</string>
+    <string name="scene_action_acce_weight">acce weight %1$.2f</string>
+    <string name="scene_action_iobth">iobTH %1$d %%</string>
+    <string name="scene_revert_autoisf">Настройки AutoISF вернутся к значениям до сцены</string>
 </resources>

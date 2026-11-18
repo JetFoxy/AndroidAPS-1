@@ -320,4 +320,15 @@
     <string name="quick_launch_profile_confirm_pct">%1$d%%</string>
     <string name="quick_launch_profile_confirm_dur">%1$d мин</string>
     <string name="update_site_change">Обновить место установки</string>
+    <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
+    <string name="overview_autoisf_open">Открыть расчёт AutoISF</string>
+    <string name="overview_autoisf_title">AutoISF</string>
+    <string name="overview_autoisf_value">%1$s %2$s</string>
+    <string name="overview_autoisf_pinned">Закреплено %1$d из %2$d</string>
+    <string name="overview_autoisf_footer">AutoISF v%1$s · Закреплено %2$d из %3$d</string>
+    <string name="overview_autoisf_expand">Показать все значения AutoISF</string>
+    <string name="overview_autoisf_collapse">Скрыть значения AutoISF</string>
+    <string name="overview_autoisf_pin">Показывать это значение, когда чип закрыт</string>
+    <string name="overview_autoisf_unpin">Не показывать это значение, когда чип закрыт</string>
+    <string name="graph_inspect_raw_value">(сырое %1$s)</string>
 </resources>

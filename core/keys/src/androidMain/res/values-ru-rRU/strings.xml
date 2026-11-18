@@ -450,4 +450,21 @@
     <string name="pref_summary_night_mode_bg_offset">Если ГК ниже целевой ГК плюс это смещение, микроболюсы SMB подаваться не будут.</string>
     <string name="pref_title_night_mode_cob">Отключать ночной режим при наличии COB</string>
     <string name="pref_title_night_mode_lowtt">Отключать ночной режим при низкой ВЦ</string>
+    <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
+    <string name="pref_title_loop_interval">Интервал цикла</string>
+    <string name="pref_summary_loop_interval">Как часто циклу разрешено запускаться. 5 мин — обычное поведение. Меньше 5 мин помогает только с ГК, который присылает значение каждую минуту. Больше 5 мин — цикл реагирует позже, в том числе на гипогликемию.</string>
+    <string name="pref_title_bg_correction">Коррекция ГК (наклон и смещение)</string>
+    <string name="pref_title_bg_correction_slope">Коррекция ГК: наклон</string>
+    <string name="pref_summary_bg_correction_slope">Только фиксированная коррекция, не калибровка и не сглаживание: каждое значение, приходящее через xDrip (в том числе из Juggluco), сохраняется как значение × наклон + смещение. 1,00 = без изменений. Сглаживание остаётся за плагином сглаживания (UKF). Действует всегда, независимо от активного алгоритма APS, и видно в Nightscout. Меняет ГК, по которому цикл дозирует инсулин.</string>
+    <string name="pref_title_bg_correction_offset">Коррекция ГК: смещение (мг/дЛ)</string>
+    <string name="pref_summary_bg_correction_offset">Только фиксированная коррекция, не калибровка и не сглаживание: прибавляется после наклона к каждому значению, пришедшему через xDrip (в том числе из Juggluco), в мг/дЛ (от −50 до +50). 0 = без изменений. Пример: сенсор занижает на 30 мг/дЛ — смещение +30. Действует всегда, независимо от активного алгоритма APS. Меняет ГК, по которому цикл дозирует инсулин.</string>
+    <string name="pref_title_autoisf_parabola_smoothed">Парабола по сглаженным значениям</string>
+    <string name="pref_summary_autoisf_parabola_smoothed">Выкл (стандарт, оригинальный AutoISF): парабола для acce_ISF и dura_ISF строится по сырым 1-минутным значениям. Замечает рост раньше, но нервознее. Вкл: по значениям, сглаженным UKF. Спокойнее, но позже. Требует сглаживание UKF и 1-минутный ГК, иначе используются сырые значения. Может менять количество инсулина.</string>
+    <string name="pref_title_autoisf_parabola_min_minutes">Кратчайшая парабола (1-минутный ГК)</string>
+    <string name="pref_summary_autoisf_parabola_min_minutes">Сколько минут парабола должна покрывать минимум, чтобы AutoISF её использовал (1-минутный ГК). 10 мин — оригинал. Короче — быстрее, но нервознее; длиннее — спокойнее, но позже. Может менять количество инсулина.</string>
+    <string name="activity_monitor_step_source_title">Шаги из</string>
+    <string name="activity_monitor_step_source_summary">Откуда монитор активности берёт шаги. «Автоматически» берёт часы, если они прислали шаги за последние 10 минут, иначе телефон. Только часы и нет свежих шагов: монитор ничего не меняет.</string>
+    <string name="activity_monitor_step_source_phone">Телефон</string>
+    <string name="activity_monitor_step_source_watch">Часы (Garmin, Wear OS)</string>
+    <string name="activity_monitor_step_source_automatic">Автоматически</string>
 </resources>
