@@ -291,6 +291,24 @@ class SibionicsAlgorithmContext(
         )
     }
 
+    fun calibrationEnabled(): Boolean = selection.calibrationEnabled
+
+    /**
+     * Applies the integrated calibration used by the `*_CALIBRATED` selections to an already
+     * prepared stock value. STOCK returns the value untouched: user calibration belongs to AAPS's
+     * linear calibration there, and stacking both would correct twice.
+     */
+    fun applyIntegratedCalibration(
+        stockMmol: Float,
+        eventTimeMs: Long,
+        anchors: List<SibionicsCalibrationAnchor>,
+    ): Float =
+        if (selection.calibrationEnabled) {
+            adaptiveCore.applyIntegratedCalibration(stockMmol, eventTimeMs, anchors)
+        } else {
+            stockMmol
+        }
+
     /** Advances only the exact vendor-compatible chemical model. */
     fun processStock(
         rawMmol: Float,

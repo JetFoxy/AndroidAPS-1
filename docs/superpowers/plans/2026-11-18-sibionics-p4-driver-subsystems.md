@@ -29,10 +29,10 @@
 
 **Interfaces:** consumes AAPS `PersistenceLayer` CAL records (`getValidCalibrationEntriesSince(sessionStart)` per spec), produces `List<SibionicsCalibrationAnchor>`; `emitEntries` passes them to `processPreparedMeasurement(measurementMmol = ...)`.
 
-- [ ] RED: calibrated selection with one anchor at index N shifts the emitted value for index > N; STOCK ignores anchors.
-- [ ] GREEN: fetch anchors once per session (`startTimeMs` basis), pass to the algorithm; keep `load/saveIntegratedCalibrationBaseline` as the persisted baseline used by adaptive2, not as a stub.
-- [ ] Preference subtitle documents "AAPS linear calibration is the primary path; do not stack".
-- [ ] Commit.
+- [x] RED: calibrated selection with one anchor at index N shifts the emitted value for index > N; STOCK ignores anchors (`SibionicsCalibrationAnchorTest`).
+- [x] GREEN: anchors fetched per batch from `getValidCalibrationEntriesSince(startTimeMs)` only while a calibrated selection is active; `SibionicsAlgorithmContext.applyIntegratedCalibration` is the single entry point; ADAPTIVE_V2 also receives the anchors as references. `load/saveIntegratedCalibrationBaseline` now persists a base64 snapshot instead of returning null (round-trip tested, consumed by the Task 1 rebuilder).
+- [x] Preference subtitle documents "AAPS linear calibration is the primary path; do not stack".
+- [x] Commit.
 
 ### Task 1: journalled rebuild on snapshot-restore failure
 

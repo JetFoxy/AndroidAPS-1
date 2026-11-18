@@ -13,6 +13,7 @@ enum class SibionicsAdvancedKey(
     override val isPassword: Boolean = false,
     override val isPin: Boolean = false,
     override val entries: Map<String, TextRef> = emptyMap(),
+    override val summary: TextRef? = null,
 ) : StringPreferenceKey {
 
     AlgorithmSelection(
@@ -20,6 +21,7 @@ enum class SibionicsAdvancedKey(
         SibionicsAlgorithmSelection.STOCK.storageId.toString(),
         TextRef.AndroidRes(R.string.sibionics_algorithm_selection),
         entries = SibionicsAlgorithmSelection.entries.associate { it.storageId.toString() to TextRef.Literal(it.name) },
+        summary = TextRef.AndroidRes(R.string.sibionics_algorithm_selection_summary),
     ),
     SensitivityOverride(
         "sibionics_sensitivity_override",

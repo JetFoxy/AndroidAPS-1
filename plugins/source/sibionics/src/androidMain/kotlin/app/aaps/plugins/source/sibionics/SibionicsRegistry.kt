@@ -2,7 +2,9 @@ package app.aaps.plugins.source.sibionics
 
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.source.sibionics.keys.SibionicsRegistryKey
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
 
@@ -217,9 +219,36 @@ class SibionicsRegistry(private val preferences: Preferences) {
     fun saveRebuildFingerprint(sensorId: String, fingerprint: String) =
         setField(sensorId, "rebuild_fingerprint", fingerprint)
 
-    fun loadIntegratedCalibrationBaseline(sensorId: String): IntegratedCalibrationBaseline? = null
+    fun loadIntegratedCalibrationBaseline(sensorId: String): IntegratedCalibrationBaseline? =
+        field(sensorId, "calibration_baseline")?.let { encoded ->
+            runCatching {
+                val input = DataInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded)))
+                val unit = input.readInt()
+                val count = input.readInt()
+                require(count in 0..MAX_BASELINE_POINTS)
+                val values = FloatArray(count) { input.readFloat() }
+                val timestamps = LongArray(count) { input.readLong() }
+                require(input.available() == 0)
+                IntegratedCalibrationBaseline(unit, values, timestamps)
+            }.getOrNull()
+        }
 
-    fun saveIntegratedCalibrationBaseline(sensorId: String, baseline: IntegratedCalibrationBaseline?) = Unit
+    fun saveIntegratedCalibrationBaseline(sensorId: String, baseline: IntegratedCalibrationBaseline?) {
+        if (baseline == null) {
+            setField(sensorId, "calibration_baseline", null)
+            return
+        }
+        require(baseline.values.size == baseline.timestamps.size) { "baseline values/timestamps mismatch" }
+        val bytes = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use {
+                it.writeInt(baseline.unit)
+                it.writeInt(baseline.values.size)
+                baseline.values.forEach(it::writeFloat)
+                baseline.timestamps.forEach(it::writeLong)
+            }
+        }.toByteArray()
+        setField(sensorId, "calibration_baseline", Base64.getEncoder().encodeToString(bytes))
+    }
 
     fun loadStartTimeMs(sensorId: String): Long = longField(sensorId, "start_time")
 
@@ -294,4 +323,8 @@ class SibionicsRegistry(private val preferences: Preferences) {
 
     fun saveCustomAlgorithmEnabled(sensorId: String, enabled: Boolean) =
         setField(sensorId, "custom_algorithm_enabled", if (enabled) "1" else "0")
+
+    private companion object {
+        const val MAX_BASELINE_POINTS = 10_000
+    }
 }

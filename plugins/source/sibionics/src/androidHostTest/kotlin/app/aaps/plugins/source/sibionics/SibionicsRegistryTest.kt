@@ -26,6 +26,26 @@ class SibionicsRegistryTest {
     }
 
     @Test
+    fun integratedCalibrationBaselineRoundTripsAndClears() {
+        val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:03", null, SibionicsConstants.Variant.EU, "Sibionics2_003")
+        val baseline = SibionicsRegistry.IntegratedCalibrationBaseline(
+            unit = 1,
+            values = floatArrayOf(5.5f, Float.NaN, 9.25f),
+            timestamps = longArrayOf(1_000L, 2_000L, 3_000L),
+        )
+
+        registry.saveIntegratedCalibrationBaseline(record.sensorId, baseline)
+
+        val restored = SibionicsRegistry(fake.prefs).loadIntegratedCalibrationBaseline(record.sensorId)!!
+        assertEquals(1, restored.unit)
+        assertEquals(listOf(5.5f, Float.NaN, 9.25f), restored.values.toList())
+        assertEquals(listOf(1_000L, 2_000L, 3_000L), restored.timestamps.toList())
+
+        registry.saveIntegratedCalibrationBaseline(record.sensorId, null)
+        assertEquals(null, SibionicsRegistry(fake.prefs).loadIntegratedCalibrationBaseline(record.sensorId))
+    }
+
+    @Test
     fun algorithmCheckpointAndLastReadingRoundTrip() {
         val record = registry.addSensorAndStart("06830130000001", "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
         val state = byteArrayOf(1, 2, 3, 4, 5)

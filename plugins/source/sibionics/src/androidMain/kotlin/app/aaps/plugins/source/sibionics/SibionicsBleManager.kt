@@ -21,6 +21,7 @@ internal class SibionicsBleManager(
     private val transport: SibionicsGattClient,
     private val listener: Listener,
     private val filesDir: File,
+    private val anchorSource: SibionicsCalibrationAnchorSource = SibionicsCalibrationAnchorSource.None,
     post: ((Runnable) -> Unit)? = null,
 ) {
 
@@ -260,14 +261,16 @@ internal class SibionicsBleManager(
             } else {
                 algorithm.processStock(sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE)
             }
+            val anchors = if (algorithm.calibrationEnabled()) anchorSource.anchors(startTimeMs) else emptyList()
             val displayMmol = algorithm.processPreparedMeasurement(
                 stockMmol = stockMmol,
-                measurementMmol = stockMmol,
+                measurementMmol = algorithm.applyIntegratedCalibration(stockMmol, sample.eventMs, anchors),
                 rawMmol = sample.rawMmol,
                 temperatureC = sample.temperatureC,
                 index = sample.index,
                 impedance = sample.impedance,
                 eventTimeMs = sample.eventMs,
+                calibrationAnchors = anchors,
             )
             val glucoseMgdl = displayMmol * SibionicsConstants.MGDL_PER_MMOLL
             if (!SibionicsConstants.isValidAlgorithmGlucoseMgdl(glucoseMgdl)) { listener.onStatus("drop-glucose-$glucoseMgdl"); return@forEach }
@@ -342,7 +345,13 @@ internal class SibionicsBleManager(
         const val RECONNECT_DELAY_MS = 8_000L
         const val BACKLOG_RECONNECT_DELAY_MS = 1_500L
 
-        fun create(context: Context, record: SibionicsRegistry.SensorRecord, registry: SibionicsRegistry, listener: Listener): SibionicsBleManager {
+        fun create(
+            context: Context,
+            record: SibionicsRegistry.SensorRecord,
+            registry: SibionicsRegistry,
+            listener: Listener,
+            anchorSource: SibionicsCalibrationAnchorSource = SibionicsCalibrationAnchorSource.None,
+        ): SibionicsBleManager {
             lateinit var manager: SibionicsBleManager
             val transport = SibionicsGattClient.create(context.applicationContext, record.sensorId, record.address, object : SibionicsGattClient.Listener {
                 override fun onConnected() = Unit
@@ -352,7 +361,7 @@ internal class SibionicsBleManager(
                 override fun onBattery(percent: Int?) = Unit
                 override fun onDisconnected(status: Int) = Unit
             })
-            manager = SibionicsBleManager(record, registry, transport, listener, context.filesDir)
+            manager = SibionicsBleManager(record, registry, transport, listener, context.filesDir, anchorSource)
             return manager
         }
     }

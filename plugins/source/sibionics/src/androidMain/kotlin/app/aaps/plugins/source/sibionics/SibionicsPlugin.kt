@@ -112,7 +112,13 @@ class SibionicsPlugin(
             onBatteryLevel = { sensorBatteryLevel = it },
         )
         driverListener = listener
-        manager = SibionicsBleManager.create(context, record, registry, listener).also { it.start() }
+        manager = SibionicsBleManager.create(
+            context = context,
+            record = record,
+            registry = registry,
+            listener = listener,
+            anchorSource = AapsCalibrationAnchorSource(persistenceLayer),
+        ).also { it.start() }
     }
 
     override suspend fun onStop() {
