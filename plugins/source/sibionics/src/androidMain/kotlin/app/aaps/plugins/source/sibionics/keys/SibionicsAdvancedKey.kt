@@ -28,4 +28,14 @@ enum class SibionicsAdvancedKey(
         "",
         TextRef.AndroidRes(R.string.sibionics_sensitivity_override),
     ),
+    AutoResetDays(
+        "sibionics_auto_reset_days",
+        "22",
+        TextRef.AndroidRes(R.string.sibionics_auto_reset_days),
+        entries = mapOf(
+            "22" to TextRef.AndroidRes(R.string.sibionics_auto_reset_22),
+            "300" to TextRef.AndroidRes(R.string.sibionics_auto_reset_off),
+        ),
+        summary = TextRef.AndroidRes(R.string.sibionics_auto_reset_summary),
+    ),
 }

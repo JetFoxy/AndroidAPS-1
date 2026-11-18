@@ -25,4 +25,11 @@
     <string name="sibionics_algorithm_selection">Sensor algorithm (advanced)</string>
     <string name="sibionics_algorithm_selection_summary">Calibrated modes use the sensor integrated calibration. Do not combine them with AAPS Linear Calibration: both corrections would stack. Leave STOCK selected and calibrate in AAPS.</string>
     <string name="sibionics_sensitivity_override">Sensitivity override (advanced)</string>
+    <string name="sibionics_auto_reset_days">Auto reset (Sibionics 2)</string>
+    <string name="sibionics_auto_reset_22">Near day 22</string>
+    <string name="sibionics_auto_reset_off">Off</string>
+    <string name="sibionics_auto_reset_summary">Resets a Sibionics 2 transmitter near day 22, preferring a steady glucose window. A safety reset still runs before expiry when this is off. Other sensor types ignore the setting.</string>
+    <string name="sibionics_reset_reminder_text">The sensor reaches its reset point in about %1$d hours. Reset it in time to keep it running.</string>
+    <string name="sibionics_reset_now">Reset now</string>
+    <string name="sibionics_reset_postpone">Postpone 2 hours</string>
 </resources>

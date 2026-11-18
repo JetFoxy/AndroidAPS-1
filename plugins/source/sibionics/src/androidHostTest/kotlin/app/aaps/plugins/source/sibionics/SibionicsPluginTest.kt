@@ -47,12 +47,14 @@ class SibionicsPluginTest {
         val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
         prefs.store[SibionicsAdvancedKey.AlgorithmSelection.key] = SibionicsAlgorithmSelection.ADAPTIVE_V2.storageId.toString()
         prefs.store[SibionicsAdvancedKey.SensitivityOverride.key] = "1.73"
+        prefs.store[SibionicsAdvancedKey.AutoResetDays.key] = "300"
 
         plugin.applyAdvancedSettings(record.sensorId)
 
         val registry = SibionicsRegistry(prefs.prefs)
         assertEquals(SibionicsAlgorithmSelection.ADAPTIVE_V2, registry.loadAlgorithmSelection(record.sensorId))
         assertEquals(1.73f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
+        assertEquals(300, registry.loadAutoResetDays(record.sensorId))
     }
 
     @Test

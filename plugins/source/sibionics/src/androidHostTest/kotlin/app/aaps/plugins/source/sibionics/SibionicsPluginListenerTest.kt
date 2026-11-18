@@ -20,6 +20,7 @@ class SibionicsPluginListenerTest {
     private class FakeNotifications : NotificationManager {
         val posted = mutableListOf<Pair<NotificationId, String>>()
         val dismissed = mutableListOf<NotificationId>()
+        val actionLists = mutableListOf<List<NotificationAction>>()
         override val notifications: StateFlow<List<AapsNotification>> =
             MutableStateFlow(emptyList())
 
@@ -35,6 +36,7 @@ class SibionicsPluginListenerTest {
             validityCheck: (() -> Boolean)?,
         ): NotificationHandle {
             posted += id to text
+            actionLists += actions
             return NotificationHandle(posted.size)
         }
 
@@ -72,13 +74,23 @@ class SibionicsPluginListenerTest {
 
     private val notifications = FakeNotifications()
     private val delivered = mutableListOf<List<SibionicsBleManager.EmittedReading>>()
+    private var now = 1_700_000_000_000L
+    private var resetNow = 0
+    private var postponedUntil = 0L
 
     private fun listener() = SibionicsPluginListener(
         notifications = notifications,
         signalLostText = "signal lost",
+        sensorExpiredText = "expired",
+        resetReminderText = { hours -> "reminder in $hours h" },
+        resetNowAction = TextRef.Literal("Reset now"),
+        postponeAction = TextRef.Literal("Postpone"),
         log = {},
         onValues = { delivered += it },
         onBatteryLevel = {},
+        onResetNow = { resetNow++ },
+        onPostponeReset = { postponedUntil = it },
+        clock = { now },
     )
 
     @Test
@@ -104,5 +116,36 @@ class SibionicsPluginListenerTest {
     fun errorPostsSensorErrorWithTheMessage() {
         listener().onError("write rejected")
         assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_ERROR to "write rejected"), notifications.posted)
+    }
+
+    @Test
+    fun expiryIsPostedOnlyOnce() {
+        val l = listener()
+        l.onSensorExpired()
+        l.onSensorExpired()
+
+        assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_EXPIRED to "expired"), notifications.posted)
+    }
+
+    @Test
+    fun theReminderCountsHoursAndOffersResetAndPostpone() {
+        val l = listener()
+        l.onResetReminder(
+            dueAtMs = now + 2 * 3_600_000L,
+            hardDeadlineMs = now + 10 * 3_600_000L,
+            nowMs = now,
+        )
+
+        assertEquals(listOf(NotificationId.SIBIONICS_RESET_REMINDER to "reminder in 2 h"), notifications.posted)
+        val actions = notifications.actionLists.single()
+        assertEquals(2, actions.size)
+
+        actions[0].action()
+        assertEquals(1, resetNow)
+        assertTrue(notifications.dismissed.contains(NotificationId.SIBIONICS_RESET_REMINDER))
+
+        actions[1].action()
+        assertEquals(now + SibionicsResetPolicy.POSTPONE_MS, postponedUntil)
+        assertEquals(2, notifications.dismissed.count { it == NotificationId.SIBIONICS_RESET_REMINDER })
     }
 }

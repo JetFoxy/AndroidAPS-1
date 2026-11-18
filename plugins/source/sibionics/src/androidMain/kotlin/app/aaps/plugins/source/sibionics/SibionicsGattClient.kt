@@ -67,6 +67,9 @@ internal class SibionicsGattClient(
     var generation: Long = 0L
         private set
 
+    val isConnected: Boolean
+        get() = connected
+
     private var connected = false
     private var servicesReady = false
     private var inFlight = false

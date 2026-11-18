@@ -71,6 +71,7 @@ class SibionicsPlugin(
             BooleanKey.BgSourceUploadToNs,
             SibionicsAdvancedKey.AlgorithmSelection,
             SibionicsAdvancedKey.SensitivityOverride,
+            SibionicsAdvancedKey.AutoResetDays,
         ),
         icon = pluginDescription.icon,
     )
@@ -105,11 +106,20 @@ class SibionicsPlugin(
         val listener = SibionicsPluginListener(
             notifications = aapsNotifications,
             signalLostText = context.getString(R.string.sibionics_signal_lost),
+            sensorExpiredText = context.getString(R.string.sibionics_sensor_expired),
+            resetReminderText = { hours -> context.getString(R.string.sibionics_reset_reminder_text, hours) },
+            resetNowAction = TextRef.AndroidRes(R.string.sibionics_reset_now),
+            postponeAction = TextRef.AndroidRes(R.string.sibionics_reset_postpone),
             log = { status -> aapsLogger.debug(app.aaps.core.interfaces.logging.LTag.BGSOURCE) { "Sibionics: $status" } },
             onValues = { readings ->
                 runBlocking { persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(readings), emptyList(), null) }
             },
             onBatteryLevel = { sensorBatteryLevel = it },
+            onResetNow = { manager?.requestReset() },
+            onPostponeReset = { until ->
+                registry.postponeReset(record.sensorId, until)
+                registry.markResetReminderShown(record.sensorId, System.currentTimeMillis())
+            },
         )
         driverListener = listener
         manager = SibionicsBleManager.create(
@@ -151,6 +161,8 @@ class SibionicsPlugin(
         }
         val sensitivity = prefs.get(SibionicsAdvancedKey.SensitivityOverride).toFloatOrNull()
         registry.saveAlgorithmSensitivityOverride(sensorId, sensitivity)
+        val autoResetDays = prefs.get(SibionicsAdvancedKey.AutoResetDays).toIntOrNull()
+        if (autoResetDays != null) registry.saveAutoResetDays(sensorId, autoResetDays)
     }
 
     private fun variantFromId(id: String): SibionicsConstants.Variant = when (id) {

@@ -305,7 +305,10 @@ class SibionicsRegistry(private val preferences: Preferences) {
 
     fun loadAutoResetDays(sensorId: String): Int = intField(sensorId, "auto_reset_days", 14)
 
-    fun saveAutoResetDays(sensorId: String, days: Int) = setField(sensorId, "auto_reset_days", days.toString())
+    fun hasAutoResetSetting(sensorId: String): Boolean = field(sensorId, "auto_reset_days") != null
+
+    fun saveAutoResetDays(sensorId: String, days: Int) =
+        setField(sensorId, "auto_reset_days", days.coerceIn(1, SibionicsResetPolicy.DISABLED_DAYS).toString())
 
     fun loadResetPostponedUntilMs(sensorId: String): Long = longField(sensorId, "reset_postponed_until")
 

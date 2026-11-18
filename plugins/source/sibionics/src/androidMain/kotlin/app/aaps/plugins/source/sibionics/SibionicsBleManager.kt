@@ -24,6 +24,7 @@ internal class SibionicsBleManager(
     private val filesDir: File,
     private val anchorSource: SibionicsCalibrationAnchorSource = SibionicsCalibrationAnchorSource.None,
     post: ((Runnable) -> Unit)? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
     interface Listener {
@@ -32,6 +33,15 @@ internal class SibionicsBleManager(
         fun onBattery(percent: Int?)
         fun onError(message: String)
         fun onDisconnected()
+
+        /** The sensor is inside the reset window; [nowMs] is when the policy fired. */
+        fun onResetReminder(dueAtMs: Long, hardDeadlineMs: Long, nowMs: Long) = Unit
+
+        /** The sensor passed its expected lifetime. */
+        fun onSensorExpired() = Unit
+
+        /** A reset command reached the transmitter. */
+        fun onResetSent() = Unit
     }
 
     data class EmittedReading(
@@ -71,6 +81,28 @@ internal class SibionicsBleManager(
     @Volatile
     private var stopped = false
 
+    private var latestGlucoseMgdl = Float.NaN
+    private var latestRateMgdlPerMin = Float.NaN
+    private var latestReadingTimeMs = 0L
+
+    private val autoResetDays = SibionicsResetPolicy.normalizedDays(
+        record.variant,
+        registry.loadAutoResetDays(record.sensorId),
+        registry.hasAutoResetSetting(record.sensorId),
+    )
+
+    @Volatile
+    private var autoResetNotBeforeMs = registry.loadAutoResetNotBeforeMs(record.sensorId)
+
+    @Volatile
+    private var pendingResetCommand = registry.isResetRequested(record.sensorId)
+
+    @Volatile
+    private var autoResetScheduled = false
+
+    /** A reset was written; wait for the sensor to restart, or force a reconnect if it does not. */
+    private var resetAwaitingDisconnect = false
+
     /** A restarted session's page was set aside; drop the rest of the old link until reconnect. */
     @Volatile
     private var restartDownloadPending = false
@@ -93,6 +125,14 @@ internal class SibionicsBleManager(
         }
 
         override fun onServicesReady() {
+            if (pendingResetCommand) {
+                pendingResetCommand = false
+                if (!writeResetCommand("pending")) {
+                    pendingResetCommand = true
+                    listener.onStatus("reset-write-failed")
+                }
+                return
+            }
             beginHandshake()
         }
 
@@ -117,6 +157,7 @@ internal class SibionicsBleManager(
         override fun onDisconnected(status: Int) {
             dispatcher.invalidateSession()
             resetBatterySession()
+            resetAwaitingDisconnect = false
             listener.onDisconnected()
             if (!stopped) handler.postDelayed({ if (!stopped) transport.connect(0) }, RECONNECT_DELAY_MS)
         }
@@ -230,7 +271,7 @@ internal class SibionicsBleManager(
      * operation at a time, so a pending read is abandoned after [BATTERY_READ_TIMEOUT_MS] instead
      * of queuing another one behind the notification stream.
      */
-    private fun refreshBatteryIfDue(nowMs: Long = System.currentTimeMillis()) {
+    private fun refreshBatteryIfDue(nowMs: Long = clock()) {
         if (stopped || lastSeenMs <= 0L) return
         val pending = batteryPurpose
         if (pending != null) {
@@ -270,7 +311,7 @@ internal class SibionicsBleManager(
 
     private fun publishBattery(percent: Int) {
         batteryLevelPercent = percent
-        batteryLevelAtMs = System.currentTimeMillis()
+        batteryLevelAtMs = clock()
         listener.onBattery(percent)
     }
 
@@ -280,6 +321,85 @@ internal class SibionicsBleManager(
         batteryAttempts = 0
         batterySamples.clear()
         batteryStabilizationComplete = false
+    }
+
+    /**
+     * Runs the ported Sibionics 2 reset policy on the sensor's own cadence: a reminder inside the
+     * four-hour lead window, an early reset once glucose is steady enough to be safe, and a forced
+     * reset just before the transmitter would expire.
+     */
+    private fun runResetMaintenance(nowMs: Long) {
+        if (record.variant != SibionicsConstants.Variant.SIBIONICS2 || startTimeMs <= 0L) return
+        if (autoResetScheduled || pendingResetCommand) return
+        if (nowMs < autoResetNotBeforeMs) return
+        val decision = SibionicsResetPolicy.evaluate(
+            nowMs = nowMs,
+            startTimeMs = startTimeMs,
+            autoResetDays = autoResetDays,
+            postponedUntilMs = registry.loadResetPostponedUntilMs(record.sensorId),
+            lastReminderAtMs = registry.loadResetReminderAtMs(record.sensorId),
+            glucoseMgdl = latestGlucoseMgdl,
+            rateMgdlPerMin = latestRateMgdlPerMin,
+        )
+        val hardDeadline = SibionicsResetPolicy.hardDeadlineMs(startTimeMs)
+        if (nowMs >= hardDeadline) listener.onSensorExpired()
+        if (decision.showReminder) {
+            registry.markResetReminderShown(record.sensorId, nowMs)
+            listener.onResetReminder(
+                dueAtMs = SibionicsResetPolicy.dueAtMs(startTimeMs, autoResetDays),
+                hardDeadlineMs = hardDeadline,
+                nowMs = nowMs,
+            )
+        }
+        if (!decision.resetNow) return
+        autoResetScheduled = true
+        listener.onStatus("auto-reset-due-${decision.forced}")
+        requestReset()
+    }
+
+    /**
+     * Sends the maintenance reset, or queues it when the link cannot carry a write yet. The queued
+     * command goes out as soon as the next connection has its notifications enabled.
+     */
+    fun requestReset(): Boolean {
+        registry.requestReset(record.sensorId)
+        pendingResetCommand = false
+        if (writeResetCommand("user")) return true
+        pendingResetCommand = true
+        listener.onStatus("reset-queued")
+        if (!transport.isConnected) transport.connect(0)
+        return true
+    }
+
+    private fun writeResetCommand(reason: String): Boolean {
+        val ok = transport.write(SibionicsProtocol.buildMaintenanceResetPacket(record.variant))
+        if (ok) markResetSent() else listener.onError("Sibionics reset-$reason write rejected")
+        return ok
+    }
+
+    /**
+     * The write reached the GATT stack, not the sensor restarting: the tracked session is kept
+     * until the next link proves the new one, so no old page is re-published as fresh data.
+     */
+    private fun markResetSent() {
+        autoResetScheduled = false
+        pendingResetCommand = false
+        resetAwaitingDisconnect = true
+        handler.removeCallbacks(resetReconnectRunnable)
+        handler.postDelayed(resetReconnectRunnable, RESET_RECONNECT_DELAY_MS)
+        autoResetNotBeforeMs = clock() + AUTO_RESET_BACKOFF_MS
+        registry.clearResetMaintenanceState(record.sensorId)
+        registry.saveAutoResetNotBeforeMs(record.sensorId, autoResetNotBeforeMs)
+        listener.onResetSent()
+        listener.onStatus("reset-sent")
+    }
+
+    /** A transmitter that ignored the reset would otherwise leave the link half-open forever. */
+    private val resetReconnectRunnable = Runnable {
+        if (!resetAwaitingDisconnect || stopped) return@Runnable
+        resetAwaitingDisconnect = false
+        transport.close()
+        transport.connect(0)
     }
 
     private fun beginHandshake() {
@@ -345,7 +465,7 @@ internal class SibionicsBleManager(
             }
 
             is SibionicsProtocol.ParseResult.ChineseData -> emitEntries(parsed.entries.map {
-                Sample(it.index, it.eventTimeMs(nowMs = System.currentTimeMillis()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
+                Sample(it.index, it.eventTimeMs(nowMs = clock()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
             })
 
             is SibionicsProtocol.ParseResult.ChineseEcho -> Unit
@@ -426,6 +546,16 @@ internal class SibionicsBleManager(
             )
             lastIndex = sample.index + 1
             if (sample.eventMs > lastSeenMs) lastSeenMs = sample.eventMs
+            latestRateMgdlPerMin = if (latestReadingTimeMs > 0L &&
+                latestGlucoseMgdl.isFinite() &&
+                sample.eventMs > latestReadingTimeMs
+            ) {
+                (glucoseMgdl - latestGlucoseMgdl) / ((sample.eventMs - latestReadingTimeMs) / 60_000f)
+            } else {
+                Float.NaN
+            }
+            latestReadingTimeMs = sample.eventMs
+            latestGlucoseMgdl = glucoseMgdl
             readings += EmittedReading(
                 sampleMs = sample.eventMs,
                 glucoseMgdl = glucoseMgdl,
@@ -441,7 +571,10 @@ internal class SibionicsBleManager(
             registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
             listener.onReadings(readings)
         }
-        if (samples.any { it.live }) refreshBatteryIfDue()
+        if (samples.any { it.live }) {
+            refreshBatteryIfDue()
+            runResetMaintenance(clock())
+        }
     }
 
     /**
@@ -458,7 +591,7 @@ internal class SibionicsBleManager(
             knownCursor = lastIndex,
             lastSeenMs = lastSeenMs,
             isRehydrating = false,
-            nowMs = System.currentTimeMillis(),
+            nowMs = clock(),
         ) ?: return true
         listener.onStatus("session-restart-$restartedAtMs")
         resetBatterySession()
@@ -467,8 +600,15 @@ internal class SibionicsBleManager(
         lastIndex = 0
         lastSeenMs = 0L
         startTimeMs = 0L
+        latestGlucoseMgdl = Float.NaN
+        latestRateMgdlPerMin = Float.NaN
+        latestReadingTimeMs = 0L
+        autoResetScheduled = false
+        autoResetNotBeforeMs = 0L
         registry.saveStartTimeMs(record.sensorId, 0L)
         registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
+        registry.clearResetMaintenanceState(record.sensorId)
+        listener.onResetSent()
         if (!SibionicsSessionPolicy.shouldDownloadRestartedSessionFromStart(sessionSamples)) return true
         restartDownloadPending = true
         handler.postDelayed(
@@ -488,6 +628,8 @@ internal class SibionicsBleManager(
         const val BACKLOG_RECONNECT_DELAY_MS = 1_500L
         const val BATTERY_READ_TIMEOUT_MS = 3_000L
         const val BATTERY_PERIODIC_INTERVAL_MS = 6L * 60L * 60L * 1000L
+        const val AUTO_RESET_BACKOFF_MS = 6L * 60L * 60L * 1000L
+        const val RESET_RECONNECT_DELAY_MS = 10_000L
 
         fun create(
             context: Context,

@@ -56,9 +56,9 @@
 
 Already landed with the review closeout: sensor-error dismissal on recovery, distinct `SIBIONICS_DUPLICATE_SOURCE` id, failed-connect reporting.
 
-- [ ] RED: `SibionicsResetPolicy` decision drives a notification; expiry posts `SIBIONICS_SENSOR_EXPIRED` once; auto-reset days honoured; postpone/mark-shown remembered.
-- [ ] GREEN: wire policy at sample time; port the reminder UI entry point the spec allows (or a notification action if UI wiring is out of scope).
-- [ ] Commit.
+- [x] RED: `SibionicsResetPolicy` decision drives a notification; expiry posts `SIBIONICS_SENSOR_EXPIRED` once; auto-reset days honoured; postpone/mark-shown remembered (`SibionicsResetFlowTest`, `SibionicsPluginListenerTest`).
+- [x] GREEN: the policy runs on the sensor's own cadence in `SibionicsBleManager`; the reset reminder is an AAPS `SIBIONICS_RESET_REMINDER` notification carrying reset/postpone actions instead of a second notification channel (`SibionicsResetReminder.kt` is not ported — AAPS's `NotificationManager` owns channels and actions), and it is dismissed when a reset lands. The command is written immediately or queued until services come up, then a forced reconnect covers a transmitter that ignores it; the tracked session is kept until the restart proves the new one. Expiry notification is deduplicated per driver instance.
+- [x] Commit.
 
 ### Task 4: journal backfill
 
