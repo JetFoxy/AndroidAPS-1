@@ -70,6 +70,8 @@ fun RunningModeChip(
     remaining: String = "",
     sceneManaged: Boolean = false,
     smbEnabled: Boolean = false,
+    /** AutoISF fork: SMB is on but the last loop run did not allow it - the triangle is drawn hollow. */
+    smbBlocked: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit = {}
 ) {
@@ -110,13 +112,18 @@ fun RunningModeChip(
                         )
                         if (smbEnabled) {
                             // Only a small drawn triangle; named so the chip reads "Closed Loop, SMB".
-                            val smbLabel = stringResource(CoreUiStrings.smb_shortname)
+                            // AutoISF fork: yellow while the last loop run did not allow SMBs (odd target, iobTH ...). A hollow
+                            // triangle was too hard to see.
+                            val smbLabel = stringResource(if (smbBlocked) CoreUiStrings.smb_blocked_shortname else CoreUiStrings.smb_shortname)
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .offset(x = 4.dp, y = 4.dp)
                                     .size(13.dp)
-                                    .background(AapsTheme.elementColors.insulin, TriangleShape)
+                                    .background(
+                                        if (smbBlocked) AapsTheme.generalColors.statusWarning else AapsTheme.elementColors.insulin,
+                                        TriangleShape
+                                    )
                                     .semantics { contentDescription = smbLabel }
                             )
                         }

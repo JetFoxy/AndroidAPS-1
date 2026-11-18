@@ -518,6 +518,8 @@ open class OpenAPSAutoISFPlugin(
             auto_isf_consoleError = consoleError,
             auto_isf_consoleLog = consoleLog
         ).also {
+            autoIsfFactors.smbOn = determineBasalAutoISF.lastSmbOn
+            autoIsfFactors.smbOffReason = determineBasalAutoISF.lastSmbOffReason
             it.autoIsf = autoIsfFactors.finiteOnly()
             val determineBasalResult = apsResultProvider().with(it)
             // Preserve input data
