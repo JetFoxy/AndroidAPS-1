@@ -284,11 +284,7 @@ class MainViewModel(
      * AutoISF fork: SMB is set on, but the last loop run did not allow it (odd target, max IOB 0, IOB above iobTH,
      * a low projected, a big delta). Only from a run of the last 15 minutes; other APS do not say it, then false.
      */
-    private fun smbBlockedNow(): Boolean {
-        val run = loop.lastRun ?: return false
-        if (run.lastAPSRun < dateUtil.now() - T.mins(15).msecs()) return false
-        return (run.request?.rawData() as? RT)?.autoIsf?.smbOn == false
-    }
+    private fun smbBlockedNow(): Boolean = isSmbBlockedBy(loop.lastRun, dateUtil.now())
 
     init {
         preferences.observe(BooleanKey.GeneralSimpleMode)
@@ -1120,3 +1116,14 @@ private data class ChipState(
     val tbrPercent: Int? = null,
     val quickWizardItems: List<QuickWizardItem> = emptyList()
 )
+
+/**
+ * AutoISF fork: SMB is set on, but the last loop run did not allow it (odd target, max IOB 0, IOB above iobTH,
+ * a low projected, a big delta) - the loop chip draws its triangle yellow. Only a run of the last 15 minutes
+ * says anything; another APS leaves the AutoISF factors' smbOn null, and so does a run that never got that far.
+ */
+internal fun isSmbBlockedBy(run: Loop.LastRun?, now: Long): Boolean {
+    if (run == null) return false
+    if (run.lastAPSRun < now - T.mins(15).msecs()) return false
+    return (run.request?.rawData() as? RT)?.autoIsf?.smbOn == false
+}

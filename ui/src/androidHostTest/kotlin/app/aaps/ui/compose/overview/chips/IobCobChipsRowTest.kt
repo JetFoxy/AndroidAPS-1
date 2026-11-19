@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aaps.core.ui.compose.AapsSpacing
@@ -61,6 +64,23 @@ class IobCobChipsRowTest {
     private fun cobTextOffset(): Dp =
         placedLeft(hasText(COB_TEXT)) - placedLeft(hasContentDescription(cobLabel))
 
+    /** AutoISF fork: with no carbs on board and none required the COB chip would only say "0 g". */
+    @Test
+    fun noCobChipWhenThereAreNoCarbsAndNoneRequired() {
+        setRow(carbsReq = 0, cobValue = 0.0)
+
+        compose.onAllNodes(hasText(COB_TEXT), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText(IOB_TEXT, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Carbs required at 0 g of COB still needs the blinking chip and its "16req". */
+    @Test
+    fun cobChipStaysWhenCarbsAreRequiredEvenAtZeroCob() {
+        setRow(carbsReq = 16, cobValue = 0.0)
+
+        compose.onAllNodes(hasText(COB_TEXT), useUnmergedTree = true).assertCountEquals(1)
+    }
+
     /**
      * Left edge of the placed node. When the icons do not fit, the row subcomposes the chips twice
      * (with icons to measure, without to place) and the unused slot leaves a zero-size twin behind.
@@ -71,14 +91,14 @@ class IobCobChipsRowTest {
         return with(compose.density) { node.boundsInRoot.left.toDp() }
     }
 
-    private fun setRow(carbsReq: Int) {
+    private fun setRow(carbsReq: Int, cobValue: Double = 43.0) {
         compose.setContent {
             MaterialTheme {
                 // Portrait next to the BG circle: wide enough for the texts, not for the icons as well.
                 Box(Modifier.width(NARROW_ROW)) {
                     IobCobChipsRow(
-                        iobUiState = IobUiState(text = "2.66 U", iobTotal = 2.66),
-                        cobUiState = CobUiState(text = COB_TEXT, carbsReq = carbsReq, cobValue = 43.0),
+                        iobUiState = IobUiState(text = IOB_TEXT, iobTotal = 2.66),
+                        cobUiState = CobUiState(text = COB_TEXT, carbsReq = carbsReq, cobValue = cobValue),
                         onIobChipClick = {}
                     )
                 }
@@ -88,6 +108,7 @@ class IobCobChipsRowTest {
 
     private companion object {
 
+        const val IOB_TEXT = "2.66 U"
         const val COB_TEXT = "43 g(6) 16req"
         val NARROW_ROW = 200.dp
     }

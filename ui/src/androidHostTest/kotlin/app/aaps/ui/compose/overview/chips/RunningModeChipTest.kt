@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -80,5 +81,31 @@ class RunningModeChipTest {
         compose.onNodeWithTag("rmChip").performClick()
 
         assertThat(clicks).isEqualTo(0)
+    }
+
+    /**
+     * AutoISF fork: the triangle is yellow while the last loop run did not allow SMBs. The colour alone
+     * is not read out, so the chip names the state instead.
+     */
+    @Test
+    fun smbTriangleSaysPausedWhenTheLastRunBlockedSmb() {
+        compose.setContent {
+            MaterialTheme {
+                RunningModeChip(mode = RM.Mode.CLOSED_LOOP, text = "Closed Loop", progress = 0f, smbEnabled = true, smbBlocked = true)
+            }
+        }
+
+        compose.onNodeWithContentDescription("SMB paused").assertIsDisplayed()
+    }
+
+    @Test
+    fun smbTriangleIsTheNormalOneWhileSmbIsAllowed() {
+        compose.setContent {
+            MaterialTheme {
+                RunningModeChip(mode = RM.Mode.CLOSED_LOOP, text = "Closed Loop", progress = 0f, smbEnabled = true, smbBlocked = false)
+            }
+        }
+
+        compose.onNodeWithContentDescription("SMB").assertIsDisplayed()
     }
 }

@@ -8,7 +8,10 @@ import app.aaps.core.data.model.SceneEndAction
 import app.aaps.core.interfaces.alerts.EatReminder
 import app.aaps.core.interfaces.alerts.EatReminderAction
 import app.aaps.core.interfaces.alerts.EatReminderState
+import app.aaps.core.interfaces.aps.APSResult
+import app.aaps.core.interfaces.aps.AutoIsfFactors
 import app.aaps.core.interfaces.aps.Loop
+import app.aaps.core.interfaces.aps.RT
 import app.aaps.core.interfaces.automation.Automation
 import app.aaps.core.interfaces.bolus.BatchExecutor
 import app.aaps.core.interfaces.bolus.WizardExecutor
@@ -78,6 +81,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -197,9 +201,38 @@ internal class MainViewModelTest {
     @AfterEach
     fun tearDown() = Dispatchers.resetMain()
 
+    /**
+     * AutoISF fork: SMB is on in preferences, but the last loop run did not allow it - the loop chip
+     * draws its triangle yellow. Only a fresh run says anything; other APS leave smbOn null.
+     */
     @Test
-    fun `default uiState exposes initial values`() {
-        // uiState is WhileSubscribed with no collector → stays at the MainUiState() initialValue.
+    fun `a fresh AutoISF run that refused SMB blocks it`() {
+        val now = 1_700_000_000_000L
+
+        assertThat(isSmbBlockedBy(autoIsfRun(now = now, runAgeMs = 60_000L, smbOn = false), now)).isTrue()
+        assertThat(isSmbBlockedBy(autoIsfRun(now = now, runAgeMs = 60_000L, smbOn = true), now)).isFalse()
+        assertThat(isSmbBlockedBy(autoIsfRun(now = now, runAgeMs = 60_000L, smbOn = null), now)).isFalse()
+    }
+
+    @Test
+    fun `a run older than fifteen minutes says nothing about SMB`() {
+        val now = 1_700_000_000_000L
+
+        assertThat(isSmbBlockedBy(autoIsfRun(now = now, runAgeMs = 16 * 60_000L, smbOn = false), now)).isFalse()
+        assertThat(isSmbBlockedBy(null, now)).isFalse()
+    }
+
+    private fun autoIsfRun(now: Long, runAgeMs: Long, smbOn: Boolean?): Loop.LastRun {
+        val request = mock<APSResult>()
+        whenever(request.rawData()).thenReturn(RT(autoIsf = AutoIsfFactors(smbOn = smbOn)))
+        return Loop.LastRun().apply {
+            lastAPSRun = now - runAgeMs
+            this.request = request
+        }
+    }
+
+    @Test
+    fun `default uiState exposes initial values`() {        // uiState is WhileSubscribed with no collector → stays at the MainUiState() initialValue.
         val state = sut.uiState.value
         assertThat(state.isSimpleMode).isTrue()
         assertThat(state.isDrawerOpen).isFalse()

@@ -111,17 +111,29 @@ class OverviewSizeSweepTest {
         assertNoProblems(sweep(expandStatus = true))
     }
 
+    @Test
+    fun `a running temp basal and its percent fit at any window size`() {
+        // The temp basal chip grew from an icon to a rate and a percent in the same row as the temp
+        // target chip, which is the one that has to give way. The worst case is the widest text.
+        assertNoProblems(sweep(expandStatus = false, tbrState = TbrState.HIGH, tbrRate = 1.2, tbrPercent = 140))
+    }
+
     private fun assertNoProblems(problems: List<String>) {
         if (problems.isNotEmpty()) throw AssertionError("${problems.size} problems:\n" + problems.joinToString("\n"))
     }
 
-    private fun sweep(expandStatus: Boolean): List<String> {
+    private fun sweep(
+        expandStatus: Boolean,
+        tbrState: TbrState = TbrState.NONE,
+        tbrRate: Double = 0.0,
+        tbrPercent: Int? = null
+    ): List<String> {
         val status = viewModels.awaitStatusItems()
         runBlocking { withTimeout(5_000) { status.uiState.first { it.cannulaStatus?.level != null } } }
         var window by mutableStateOf(Window(widthDp = 400, heightDp = 800, fontScale = 1f))
         compose.setContent {
             AtWindowSize(window) {
-                screen.Content { Overview(status = status) }
+                screen.Content { Overview(status = status, tbrState = tbrState, tbrRate = tbrRate, tbrPercent = tbrPercent) }
             }
         }
         val expandLabel = RuntimeEnvironment.getApplication().getString(CoreUiR.string.expand)
@@ -196,14 +208,20 @@ class OverviewSizeSweepTest {
     }
 
     @Composable
-    private fun Overview(status: StatusViewModel) {
+    private fun Overview(
+        status: StatusViewModel,
+        tbrState: TbrState = TbrState.NONE,
+        tbrRate: Double = 0.0,
+        tbrPercent: Int? = null
+    ) {
         OverviewScreen(
             profileName = PROFILE_NAME, isProfileModified = true, profileProgress = 0.3f,
             tempTargetText = TT_TEXT, tempTargetState = TempTargetChipState.Active,
             tempTargetProgress = 0.5f, tempTargetReason = null,
             runningMode = RM.Mode.CLOSED_LOOP, runningModeText = RM_TEXT,
             runningModeRemaining = "", runningModeProgress = 0f,
-            tbrState = TbrState.NONE, smbEnabled = true, isSimpleMode = false, calcProgress = 100,
+            tbrState = tbrState, tbrRate = tbrRate, tbrPercent = tbrPercent,
+            smbEnabled = true, isSimpleMode = false, calcProgress = 100,
             graphViewModel = viewModels.graphViewModel, chipsViewModel = viewModels.chipsViewModel,
             manageViewModel = viewModels.manageViewModel, statusViewModel = status,
             statusLightsDef = PreferenceSubScreenDef(key = "statuslights", titleResId = CoreUiR.string.statuslights),
