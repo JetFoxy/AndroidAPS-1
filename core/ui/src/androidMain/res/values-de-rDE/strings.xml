@@ -1240,4 +1240,9 @@
     <string name="scene_action_acce_weight">acce weight %1$.2f</string>
     <string name="scene_action_iobth">iobTH %1$d %%</string>
     <string name="scene_revert_autoisf">AutoISF-Einstellungen gehen auf die Werte vor der Szene zurück</string>
+    <!-- AutoISF fork: own German translations (Crowdin does not have these strings) -->
+    <string name="uel_autoisf_enabled">AUTOISF AN</string>
+    <string name="uel_autoisf_disabled">AUTOISF AUS</string>
+    <string name="uel_iobth_set">IOBTH GESETZT</string>
+    <string name="uel_acce_weight_set">ACCE WEIGHT GESETZT</string>
 </resources>

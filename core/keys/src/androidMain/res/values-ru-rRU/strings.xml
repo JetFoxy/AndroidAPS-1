@@ -467,4 +467,12 @@
     <string name="activity_monitor_step_source_phone">Телефон</string>
     <string name="activity_monitor_step_source_watch">Часы (Garmin, Wear OS)</string>
     <string name="activity_monitor_step_source_automatic">Автоматически</string>
+    <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
+    <string name="pref_title_aps_autoisf_use_activity_classifier">Использовать ActivityClassifier в AutoISF</string>
+    <string name="pref_summary_aps_autoisf_use_activity_classifier">Определять активность по шагам и пульсу. Выкл — прежний монитор активности по шагам.</string>
+    <string name="pref_title_aps_autoisf_use_activity_target_offset">Сдвигать цель при активности в AutoISF</string>
+    <string name="pref_summary_aps_autoisf_use_activity_target_offset">Разрешить ActivityClassifier повышать целевой уровень ГК при обнаруженной активности, если временная цель не активна.</string>
+    <string name="pref_title_aps_autoisf_use_dynamic_cr_in_calculations">Использовать динамический CR в расчётах AutoISF</string>
+    <string name="pref_summary_aps_autoisf_use_dynamic_cr_in_calculations">Разрешить AutoISF применять Auto CR или динамический CR к влиянию углеводов. Выкл — поведение оригинального AutoISF.</string>
+    <string name="activity_resting_hr_title">Пульс покоя (уд/мин)</string>
 </resources>
