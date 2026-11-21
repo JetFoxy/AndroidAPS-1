@@ -240,9 +240,32 @@ class DetermineBasalAutoISFTest : TestBaseWithProfile() {
         assertThat(rT.rate?.isFinite() ?: true).isTrue()
     }
 
+    /**
+     * AutoISF fork: the loop chip colours its SMB triangle from the last run's decision. A run that
+     * returns early (non-finite COB here) never reaches that decision, so it must not inherit the one
+     * from the run before - the chip would keep claiming "SMB paused" for a run that never said so.
+     */
     @Test
-    fun `non-finite COB aborts the run instead of dosing`() {
-        val rT = run(
+    fun `an aborted run clears the SMB decision of the previous run`() {
+        runWithSmb()
+        assertThat(sut.lastSmbOn).isNotNull()
+
+        run(
+            MealData(
+                carbs = 20.0,
+                mealCOB = Double.POSITIVE_INFINITY,
+                slopeFromMaxDeviation = 0.0,
+                slopeFromMinDeviation = 0.0,
+                lastBolusTime = currentTime - 3600000L,
+                lastCarbTime = currentTime - 3600000L
+            )
+        )
+
+        assertThat(sut.lastSmbOn).isNull()
+    }
+
+    @Test
+    fun `non-finite COB aborts the run instead of dosing`() {        val rT = run(
             MealData(
                 carbs = 20.0,
                 mealCOB = Double.POSITIVE_INFINITY,

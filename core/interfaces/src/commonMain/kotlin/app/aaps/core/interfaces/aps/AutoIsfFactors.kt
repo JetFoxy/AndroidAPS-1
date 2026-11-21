@@ -18,9 +18,8 @@ data class AutoIsfFactors(
     var duraIsf: Double? = null,
     var finalIsf: Double? = null,
     var iobThEffective: Double? = null,
-    /** AutoISF fork: whether this run allowed SMBs (null: not known), and if not, why - for the triangle in the loop chip. */
-    var smbOn: Boolean? = null,
-    var smbOffReason: String? = null
+    /** AutoISF fork: whether this run allowed SMBs (null: not known) - the loop chip colours its triangle by it. */
+    var smbOn: Boolean? = null
 ) {
 
     /**
@@ -34,8 +33,7 @@ data class AutoIsfFactors(
         duraIsf = duraIsf.finiteOrNull(),
         finalIsf = finalIsf.finiteOrNull(),
         iobThEffective = iobThEffective.finiteOrNull(),
-        smbOn = smbOn,
-        smbOffReason = smbOffReason
+        smbOn = smbOn
     )
 
     private fun Double?.finiteOrNull(): Double? = this?.takeIf { it.isFinite() }

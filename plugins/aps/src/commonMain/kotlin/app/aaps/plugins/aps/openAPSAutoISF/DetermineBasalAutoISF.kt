@@ -88,10 +88,8 @@ class DetermineBasalAutoISF(
     //if (profile.out_units === "mmol/L") round(value / 18, 1).toFixed(1);
     //else Math.round(value);
 
-    /** AutoISF fork: whether the last run allowed SMBs, and the reason when it did not. */
+    /** AutoISF fork: whether the last run allowed SMBs; null until a run got as far as the SMB decision. */
     var lastSmbOn: Boolean? = null
-        private set
-    var lastSmbOffReason: String? = null
         private set
 
     fun enable_smb(profile: OapsProfileAutoIsf, microBolusAllowed: Boolean, meal_data: MealData, target_bg: Double): Boolean {
@@ -229,6 +227,9 @@ class DetermineBasalAutoISF(
     ): RT {
         consoleError = mutableListOf()
         consoleError.add(activity_consoleLog)
+        // An early return (non-finite COB, eventualBG, minGuardBG) must not leave the previous run's
+        // decision standing: the loop chip would colour its triangle from a run that never decided.
+        lastSmbOn = null
         consoleLog = mutableListOf()
         var rT = RT(
             algorithm = APSResult.Algorithm.AUTO_ISF,
@@ -949,13 +950,9 @@ class DetermineBasalAutoISF(
             enableSMB = false
         }
 
-        // AutoISF fork: the SMB decision of this run, for the triangle in the loop chip of the overview
+        // AutoISF fork: the SMB decision of this run, for the triangle in the loop chip of the overview.
+        // The reason when SMB is off is already in consoleError, so only the decision is carried out.
         lastSmbOn = enableSMB
-        lastSmbOffReason = if (enableSMB) null else when (loop_wanted_smb) {
-            "blocked" -> "SMB disabled: odd target or max IOB 0"
-            "iobTH"   -> "SMB disabled: IOB above iobTH"
-            else      -> consoleError.lastOrNull { it.contains("SMB", ignoreCase = true) && it.contains("disabl", ignoreCase = true) }
-        }
 
         consoleError.add("BG projected to remain above ${convert_bg(min_bg)} for $minutesAboveMinBG minutes")
         if (minutesAboveThreshold < 240 || minutesAboveMinBG < 60) {
