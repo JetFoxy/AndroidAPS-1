@@ -240,13 +240,14 @@ internal class FillDialogViewModelTest {
      * skips it entirely — and the confirmation has already promised it. [changeInsulin] selects a different insulin
      * (there is no active one) to make that promise, or leaves it alone so no switch was ever promised.
      */
-    private suspend fun runFailingPrime(changeInsulin: Boolean, cancelled: Boolean = false): List<String> {
+    private suspend fun runFailingPrime(changeInsulin: Boolean, cancelled: Boolean = false, siteChange: Boolean = false): List<String> {
         // A non-zero constrained amount makes hasPrimeBolus true, so the switch is chained to the prime.
         whenever(masterActionExecutor.deliverFillBolus(any(), anyOrNull(), any(), any(), any())).thenAnswer { inv ->
             inv.getArgument<(MasterActionExecutor.Failure) -> Unit>(3).invoke(MasterActionExecutor.Failure("pump error", cancelled))
         }
         if (changeInsulin) sut.selectInsulin(ICfg(insulinLabel = "Fiasp", insulinEndTime = 480, insulinPeakTime = 55, concentration = 1.0))
-        sut.updateCartridgeChange(true)
+        sut.updateCartridgeChange(changeInsulin)
+        if (siteChange) sut.updateSiteChange(true)
         sut.updateInsulin(0.3)
         sut.buildConfirmationSummary()
         sut.confirmAndSave()
@@ -269,8 +270,12 @@ internal class FillDialogViewModelTest {
     fun `a failed prime says the promised insulin switch did not happen either`() = runTest {
         val seen = runFailingPrime(changeInsulin = true)
 
-        // One combined message, not two dialogs stacked on the user.
-        assertThat(seen).contains("pump error\n\nThe insulin was also not switched. If the new insulin is already in the pump, do not connect the pump, and run the insulin change again.")
+        // One combined message, not two dialogs stacked on the user. The cartridge event is chained to the same
+        // prime, so the insulin change was not recorded either.
+        assertThat(seen).contains(
+            "pump error\n\nThe site or cartridge change was also not recorded, and the insulin was not switched. " +
+                "If the new insulin is already in the pump, do not connect the pump, and run the insulin change again."
+        )
         assertThat(seen).doesNotContain("pump error")
     }
 
@@ -281,6 +286,39 @@ internal class FillDialogViewModelTest {
         // Nothing was promised, so the message must not claim an insulin switch was skipped.
         assertThat(seen).contains("pump error")
         assertThat(seen).doesNotContain("PRIME_FAILED_AND_NOT_SWITCHED")
+    }
+
+    /**
+     * A prime the pump refused never delivered anything, so the set it was priming did not work: the site change
+     * must not be recorded and must not reset the cannula age (log 1795197212039, "pump in special mode").
+     */
+    @Test
+    fun `a failed prime does not record the site change`() = runTest {
+        whenever(batchExecutor.prepare(any(), any(), any())).thenReturn(ActionProgress.Applied)
+
+        val seen = runFailingPrime(changeInsulin = false, siteChange = true)
+
+        verify(batchExecutor, never()).prepare(any(), any(), any())
+        assertThat(seen).contains("pump error\n\nThe site or cartridge change was also not recorded. Record it in Careportal once the set is in place.")
+    }
+
+    /** The events wait for the prime, so a prime that goes through records them - in the same batch as the switch. */
+    @Test
+    fun `the site change is recorded once the prime has gone through`() = runTest {
+        whenever(batchExecutor.prepare(any(), any(), any())).thenReturn(ActionProgress.Applied)
+        whenever(masterActionExecutor.deliverFillBolus(any(), anyOrNull(), any(), any(), any())).thenAnswer { inv ->
+            inv.getArgument<() -> Unit>(4).invoke()
+        }
+
+        sut.updateSiteChange(true)
+        sut.updateInsulin(0.3)
+        sut.buildConfirmationSummary()
+        sut.confirmAndSave()
+
+        val batch = argumentCaptor<List<BatchAction>>()
+        verify(batchExecutor, times(1)).prepare(batch.capture(), any(), any())
+        assertThat(batch.firstValue.filterIsInstance<BatchAction.TherapyEvent>().map { it.teType })
+            .containsExactly(TE.Type.CANNULA_CHANGE)
     }
 
     // ---------------------------------------------------------------------------------------------

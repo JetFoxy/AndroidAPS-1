@@ -356,44 +356,12 @@ class FillDialogViewModel(
         val doProfileSwitch = state.insulinChanged
         val hasPrimeBolus = state.hasPrime
 
-        // All work runs on appScope, not viewModelScope: the dialog navigates back the moment
-        // confirm is tapped, which cancels viewModelScope. The prime bolus is also launched
-        // independently so the site/insulin change logging below is never gated behind the
-        // (potentially long) prime completing — previously a prime would drop those records.
-        if (hasPrimeBolus) {
-            // Prime now rides the shared executor (one audited path): it logs the user entry, sets the
-            // PRIMING treatment + notes, and the profile switch is sequenced on prime success.
-            appScope.launch {
-                masterActionExecutor.deliverFillBolus(
-                    amount = state.insulinAfterConstraints,
-                    notes = notes,
-                    source = Sources.FillDialog,
-                    onError = { failure ->
-                        // The switch is chained to onSuccess, so a prime that did not happen silently skips it — but
-                        // the confirmation already promised it. Say so in the SAME message rather than two dialogs.
-                        // A prime dropped from the queue on purpose did not fail, so it must not carry the error title.
-                        reportAfterClose(
-                            if (failure.cancelled) CoreUiStrings.command_cancelled_title else CoreUiStrings.treatmentdeliveryerror,
-                            if (doProfileSwitch) rh.gs(CoreUiStrings.fill_prime_failed_insulin_not_switched, failure.comment) else failure.comment
-                        )
-                    },
-                    onSuccess = {
-                        // After successful prime, do profile switch if insulin changed
-                        if (doProfileSwitch) {
-                            appScope.launch {
-                                record(listOf(BatchAction.InsulinActivate(state.selectedInsulin!!)))
-                            }
-                        }
-                    }
-                )
-            }
-        }
-
-        // Everything else goes to the master in ONE batch (#5416). On a client each batch is a round trip, and a
-        // client runs one round trip at a time: a second one started meanwhile is refused at once as Busy, so with
-        // one batch per item only one of them was recorded. The master applies the insulin switch first, then the
-        // events. Both need the same client role, so one batch is never refused for the role of only one of them.
-        val actions = buildList {
+        // The site and cartridge events describe the set that was just primed, so they are recorded only once the
+        // prime has gone through - the same way the insulin switch already is. A prime the pump refuses (special
+        // mode, occlusion, a command dropped from the queue) used to leave a CANNULA_CHANGE behind and reset the
+        // cannula age for a set that was never primed (log 1795197212039: pump in special mode, the site change
+        // written 3 s before the bolus was even sent).
+        val setChangeEvents: List<BatchAction> = buildList {
             // Site change: the master persists CANNULA_CHANGE and re-derives the SITE_CHANGE audit category
             if (state.siteChange) add(
                 BatchAction.TherapyEvent(
@@ -409,10 +377,64 @@ class FillDialogViewModel(
                     source = Sources.FillDialog
                 )
             )
-            // With a prime the switch waits for it (above). A client has no prime, so there it is always here.
-            if (doProfileSwitch && !hasPrimeBolus) add(BatchAction.InsulinActivate(state.selectedInsulin!!))
         }
-        if (actions.isNotEmpty()) appScope.launch { record(actions) }
+
+        // All work runs on appScope, not viewModelScope: the dialog navigates back the moment
+        // confirm is tapped, which cancels viewModelScope.
+        if (hasPrimeBolus) {
+            // Prime now rides the shared executor (one audited path): it logs the user entry, sets the
+            // PRIMING treatment + notes, and the therapy events + profile switch are sequenced on prime success.
+            appScope.launch {
+                masterActionExecutor.deliverFillBolus(
+                    amount = state.insulinAfterConstraints,
+                    notes = notes,
+                    source = Sources.FillDialog,
+                    onError = { failure ->
+                        // The records are chained to onSuccess, so a prime that did not happen silently skips them -
+                        // but the confirmation already promised them. Say so in the SAME message rather than two
+                        // dialogs. A prime dropped from the queue on purpose did not fail, so it must not carry the
+                        // error title.
+                        reportAfterClose(
+                            if (failure.cancelled) CoreUiStrings.command_cancelled_title else CoreUiStrings.treatmentdeliveryerror,
+                            primeFailureMessage(failure, setChangeEvents.isNotEmpty(), doProfileSwitch)
+                        )
+                    },
+                    onSuccess = {
+                        val actions: List<BatchAction> = buildList {
+                            addAll(setChangeEvents)
+                            if (doProfileSwitch) add(BatchAction.InsulinActivate(state.selectedInsulin!!))
+                        }
+                        if (actions.isNotEmpty()) appScope.launch { record(actions) }
+                    }
+                )
+            }
+        } else {
+            // Everything goes to the master in ONE batch (#5416). On a client each batch is a round trip, and a
+            // client runs one round trip at a time: a second one started meanwhile is refused at once as Busy, so
+            // with one batch per item only one of them was recorded. The master applies the insulin switch first,
+            // then the events. Both need the same client role, so one batch is never refused for the role of only
+            // one of them. A client has no prime, so this is also where its events always go.
+            val actions: List<BatchAction> = buildList {
+                addAll(setChangeEvents)
+                if (doProfileSwitch) add(BatchAction.InsulinActivate(state.selectedInsulin!!))
+            }
+            if (actions.isNotEmpty()) appScope.launch { record(actions) }
+        }
+    }
+
+    /**
+     * What the user is told when a prime did not go through: the delivery error, plus what the confirmation promised
+     * and therefore did not happen. One message, never two dialogs stacked on the user.
+     */
+    private fun primeFailureMessage(
+        failure: MasterActionExecutor.Failure,
+        setChangeNotRecorded: Boolean,
+        insulinSwitchNotDone: Boolean
+    ): String = when {
+        setChangeNotRecorded && insulinSwitchNotDone -> rh.gs(CoreUiStrings.fill_prime_failed_set_and_insulin_not_recorded, failure.comment)
+        insulinSwitchNotDone                         -> rh.gs(CoreUiStrings.fill_prime_failed_insulin_not_switched, failure.comment)
+        setChangeNotRecorded                         -> rh.gs(CoreUiStrings.fill_prime_failed_set_not_recorded, failure.comment)
+        else                                         -> failure.comment
     }
 
     /**
