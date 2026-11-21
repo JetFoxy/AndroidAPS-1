@@ -2,7 +2,6 @@ package app.aaps.workflow
 
 import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.model.CA
-import app.aaps.core.data.iob.InMemoryGlucoseValue
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
