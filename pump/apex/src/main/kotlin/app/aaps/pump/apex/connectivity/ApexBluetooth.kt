@@ -148,6 +148,11 @@ class ApexBluetooth @Inject constructor(
      */
     @Volatile private var pendingPasswordRejectionMessage: Int? = null
 
+    // The rejection message never changes between attempts; re-posting it on every retry only
+    // spams the notification shade (2026-11-21 field log: 858 posts in 2h during a pump-side
+    // auth lockout). A cooldown keeps one instance on screen while retries continue silently.
+    private val passwordNoticeGate = PasswordNoticeGate()
+
     private var mtu: Int = 512
 
     private val readMutex = Any()
@@ -858,7 +863,9 @@ class ApexBluetooth @Inject constructor(
                             if (rejectionMessage != null) {
                                 aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused after a rejected password (status=$status) — pump genuinely enforces it")
                                 trace("auth.rejected.confirmed", "status=$status")
-                                notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, TextRef.AndroidRes(rejectionMessage))
+                                if (passwordNoticeGate.tryPost(SystemClock.elapsedRealtime())) {
+                                    notificationManager.post(NotificationId.WRONG_PUMP_PASSWORD, TextRef.AndroidRes(rejectionMessage))
+                                }
                             } else {
                                 aapsLogger.error(LTag.PUMPBTCOMM, "Data notification subscription refused (status=$status)")
                             }
@@ -932,9 +939,19 @@ class ApexBluetooth @Inject constructor(
                 } }
                 return
             }
-            if (!result.device.name.startsWith("APEX")) {
-                // Keep scanning — this device passed the service-UUID filter but isn't ours.
-                aapsLogger.debug(LTag.PUMPBTCOMM, "Got non-pump device (${result.device.name}) — ignoring")
+            val configuredSerial = preferences.get(ApexStringKey.SerialNumber)
+            if (!ApexScanFilter.isOurPump(result.device.name, configuredSerial)) {
+                if (result.device.name?.startsWith(ApexScanFilter.NAME_PREFIX) == true) {
+                    // Keep scanning — someone else's APEX pump passed the service-UUID filter.
+                    // The 2026-11-21 field log caught this live: a second pump APEX32310111 in
+                    // radio range captured the rediscovery after a status=147 address wipe
+                    // because matching used the name prefix only.
+                    aapsLogger.debug(LTag.PUMPBTCOMM, "Got APEX device with a different serial (${result.device.name}) — ignoring")
+                    trace("scan.reject.serial", "name=${result.device.name}")
+                } else {
+                    // Keep scanning — this device passed the service-UUID filter but isn't ours.
+                    aapsLogger.debug(LTag.PUMPBTCOMM, "Got non-pump device (${result.device.name}) — ignoring")
+                }
                 return
             }
 
