@@ -148,7 +148,8 @@ fun AutoIsfChip(
             ) {
                 Icon(
                     imageVector = IcAutoIsf,
-                    contentDescription = null,
+                    // The chip lost its "AutoISF" title, so the icon carries the name for a screen reader.
+                    contentDescription = stringResource(UiStrings.overview_autoisf_title),
                     tint = ElementType.SENSITIVITY.color(),
                     modifier = Modifier.size(AapsSpacing.chipIconSize)
                 )

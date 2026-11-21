@@ -231,6 +231,35 @@ internal class MainViewModelTest {
         }
     }
 
+    /**
+     * The basal profile steps on local half hours. In a +05:45 zone a block counted from the UTC epoch
+     * moves at :15 and :45, so the chip would follow the profile late.
+     */
+    @Test
+    fun `the half hour block follows the local clock, not UTC`() {
+        val offset = 5 * 3_600_000L + 45 * 60_000L
+        val halfHour = 30 * 60_000L
+        val now = 1_700_000_000_000L
+        val localBoundary = (now + offset).floorDiv(halfHour) * halfHour
+        val utcBoundary = localBoundary - offset
+
+        assertThat(halfHourBlock(utcBoundary - 1, offset)).isEqualTo(halfHourBlock(utcBoundary - 2 * 60_000L, offset))
+        assertThat(halfHourBlock(utcBoundary, offset)).isNotEqualTo(halfHourBlock(utcBoundary - 1, offset))
+        assertThat(halfHourBlock(utcBoundary + 60_000L, offset)).isEqualTo(halfHourBlock(utcBoundary, offset))
+    }
+
+    /** A temp basal as a percent of the profile rate, and null where that cannot be said without a crash. */
+    @Test
+    fun `the temp basal percent is null for a rate that cannot be divided`() {
+        assertThat(tbrPercentOf(rate = 1.2, profileRate = 0.85)).isEqualTo(141)
+        assertThat(tbrPercentOf(rate = 0.85, profileRate = 0.85)).isEqualTo(100)
+
+        assertThat(tbrPercentOf(rate = Double.NaN, profileRate = 0.85)).isNull()
+        assertThat(tbrPercentOf(rate = 1.2, profileRate = Double.NaN)).isNull()
+        assertThat(tbrPercentOf(rate = Double.POSITIVE_INFINITY, profileRate = 0.85)).isNull()
+        assertThat(tbrPercentOf(rate = 1.2, profileRate = 0.0)).isNull()
+    }
+
     @Test
     fun `default uiState exposes initial values`() {        // uiState is WhileSubscribed with no collector → stays at the MainUiState() initialValue.
         val state = sut.uiState.value

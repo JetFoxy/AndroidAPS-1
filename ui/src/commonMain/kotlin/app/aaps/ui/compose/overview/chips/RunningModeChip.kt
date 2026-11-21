@@ -70,7 +70,7 @@ fun RunningModeChip(
     remaining: String = "",
     sceneManaged: Boolean = false,
     smbEnabled: Boolean = false,
-    /** AutoISF fork: SMB is on but the last loop run did not allow it - the triangle is drawn hollow. */
+    /** AutoISF fork: SMB is on but the last loop run did not allow it - the triangle is yellow instead of insulin-blue. */
     smbBlocked: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit = {}

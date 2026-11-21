@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.resources.TextRefIdRegistry
@@ -67,6 +68,8 @@ class AutoIsfChipTest {
             compose.onNodeWithText("${item.label} ${item.value}").assertIsDisplayed()
         }
         compose.onAllNodesWithText("AutoISF").assertCountEquals(0)
+        // Without the title the icon is the only thing that can name the chip for a screen reader.
+        compose.onNodeWithContentDescription("AutoISF").assertIsDisplayed()
     }
 
     @Test

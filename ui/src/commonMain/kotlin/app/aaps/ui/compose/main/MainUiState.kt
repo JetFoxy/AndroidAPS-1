@@ -53,7 +53,7 @@ data class MainUiState(
     val tbrPercent: Int? = null,
     // SMB enabled in APS preferences — drives a small triangle marker on the running-mode chip
     val smbEnabled: Boolean = false,
-    /** AutoISF fork: SMB is on, but the last loop run did not allow it - the triangle is drawn hollow. */
+    /** AutoISF fork: SMB is on, but the last loop run did not allow it - the chip's triangle is yellow. */
     val smbBlocked: Boolean = false,
     // QuickWizard entries for treatment bottom sheet
     val quickWizardItems: List<QuickWizardItem> = emptyList()
