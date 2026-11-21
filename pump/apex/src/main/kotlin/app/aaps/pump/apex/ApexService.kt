@@ -46,6 +46,7 @@ import app.aaps.core.utils.toHex
 import app.aaps.pump.apex.connectivity.ApexBluetooth
 import app.aaps.pump.apex.connectivity.ApexCommandActor
 import app.aaps.pump.apex.connectivity.FirmwareVersion
+import app.aaps.pump.apex.connectivity.ReconnectThrottle
 import app.aaps.pump.apex.connectivity.PasswordAuth
 import app.aaps.pump.apex.connectivity.ProtocolVersion
 import app.aaps.pump.apex.connectivity.commands.device.Bolus
@@ -1777,11 +1778,18 @@ class ApexService : MetroService(), ApexBluetoothCallback {
         pumpSync.connectNewPump()
     }
 
-    @Volatile private var lastConnectCallTime = 0L
+    private val reconnectThrottle = ReconnectThrottle()
 
     fun startConnection() {
         trace("connect.start")
         if (apexDeviceInfo.serialNumber.isEmpty()) return trace("connect.abort.noSerial")
+        // Central pacing for EVERY connect caller — the reconnect loop, ApexPumpPlugin.connect(),
+        // the serial/fw-changed paths, the system-BT receiver. Without it the exponential backoff
+        // only governed the loop while direct callers hammered the pump: the 2026-11-21 field
+        // log shows ~870 FFC0 auth attempts at a ~8s cadence running beside a loop that had
+        // correctly backed off to its 120s cap.
+        val throttleWait = reconnectThrottle.gate(SystemClock.elapsedRealtime())
+        if (throttleWait > 0L) return trace("connect.throttled", "wait=${throttleWait}ms")
         // If the configured serial differs from the last successful connection, the stored BT
         // address belongs to a different pump. Clear it to force a fresh BLE scan so we don't
         // loop forever trying the wrong device (e.g. after serial change while service was down).
@@ -1789,7 +1797,6 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             preferences.put(ApexStringKey.BluetoothAddress, "")
         }
         linkEvent(LinkEvent.ConnectRequested)
-        lastConnectCallTime = SystemClock.elapsedRealtime()
         apexBluetooth.connect()
     }
 
@@ -1803,6 +1810,12 @@ class ApexService : MetroService(), ApexBluetoothCallback {
 
         lastDisconnect = SystemClock.uptimeMillis()
         linkEvent(if (isReconnect) LinkEvent.ReconnectRequested else LinkEvent.ManualDisconnect)
+        if (!isReconnect) {
+            // A manual action forgives the pending backoff, and the disconnect callback of the
+            // manually-closed link must not count as a reconnect failure (onDisconnect →
+            // markAttemptFailed no-ops once the throttle has no attempt in flight).
+            reconnectThrottle.reset()
+        }
         if (linkState.value is LinkState.StoppedByUser) {
             // Cancel heartbeat watchdog so it doesn't auto-reconnect during intentional disconnect
             // (e.g. after EMULATED_PUMP_SUSPEND — pump is in sleep mode, reconnecting would fail)
@@ -2042,6 +2055,7 @@ class ApexService : MetroService(), ApexBluetoothCallback {
             linkEvent(LinkEvent.HandshakeSucceeded)
             retryReconnectInFlight = false
             consecutiveHeartbeatTimeouts = 0
+            reconnectThrottle.markConnected(SystemClock.elapsedRealtime())
             apexBluetooth.markConnectSuccess()
             trace("handshake.ready", "fw=${pump.firmwareVersion}")
             aapsLogger.debug(LTag.PUMPCOMM, "Connected to pump ${apexDeviceInfo.serialNumber} (FW ${pump.firmwareVersion})")
@@ -2136,16 +2150,17 @@ class ApexService : MetroService(), ApexBluetoothCallback {
                     linkState.value.let { it is LinkState.Backoff || it is LinkState.Connecting || it is LinkState.Idle }
                 ) {
                     if (connectionStatus == ApexBluetooth.Status.DISCONNECTED) {
-                        // If last connection attempt failed quickly (< 1s), back off to avoid
-                        // flooding Android BLE stack with rapid failing GATT connections.
-                        val timeSinceLastAttempt = SystemClock.elapsedRealtime() - lastConnectCallTime
-                        if (lastConnectCallTime > 0L && timeSinceLastAttempt < 1000L) {
-                            val backoff = 5000L - timeSinceLastAttempt
-                            aapsLogger.debug(LTag.PUMPCOMM, "Quick BLE failure, backing off ${backoff}ms")
-                            delay(backoff)
+                        // Pacing lives in the shared ReconnectThrottle now — startConnection()
+                        // gates every caller, so this loop just honors the same wait instead of
+                        // keeping its own backoff bookkeeping (the old loop-local quick-fail
+                        // guard never throttled direct callers at all).
+                        val wait = reconnectThrottle.peekWait(SystemClock.elapsedRealtime())
+                        if (wait > 0L) {
+                            delay(wait)
+                        } else {
+                            aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
+                            if (!retryReconnectInFlight) startConnection()
                         }
-                        aapsLogger.debug(LTag.PUMPCOMM, "Starting connection loop")
-                        if (!retryReconnectInFlight) startConnection()
                     }
                     delay(100)
                 }
@@ -2170,6 +2185,11 @@ class ApexService : MetroService(), ApexBluetoothCallback {
     override fun onDisconnect() {
         aapsLogger.debug(LTag.PUMPCOMM, "onDisconnect")
         trace("disconnect.observed")
+        // Every failure path converges here (auth reject, scan timeout, supervision timeout,
+        // forced close); a manual close was already forgiven by disconnect()'s reset(), so this
+        // counts only real failed attempts. A drop of an established session is not counted —
+        // the throttle only tracks connection ATTEMPTS.
+        reconnectThrottle.markAttemptFailed(SystemClock.elapsedRealtime())
         linkEvent(LinkEvent.GattDisconnected(manual = linkState.value is LinkState.StoppedByUser))
         pump.inProgressBolus?.lockHistory = false
         pump.inProgressBolus?.useFallbackDose = true
