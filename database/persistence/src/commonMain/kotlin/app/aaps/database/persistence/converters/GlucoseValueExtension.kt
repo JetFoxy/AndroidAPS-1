@@ -17,6 +17,7 @@ fun GlucoseValue.fromDb(): GV =
         trendArrow = this.trendArrow.fromDb(),
         noise = this.noise,
         sourceSensor = this.sourceSensor.fromDb(),
+        noiseSigma = this.noiseSigma,
         ids = this.interfaceIDs.fromDb()
     )
 
@@ -34,5 +35,6 @@ fun GV.toDb(): GlucoseValue =
         trendArrow = this.trendArrow.toDb(),
         noise = this.noise,
         sourceSensor = this.sourceSensor.toDb(),
+        noiseSigma = this.noiseSigma,
         interfaceIDs_backing = this.ids.toDb()
     )

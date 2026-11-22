@@ -108,6 +108,109 @@ class XdripSourceWorkerTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun `When NsNoiseLevel is present then it is stored with the reading`() {
+        val timestamp = now - 60000
+        runTest {
+            whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
+            whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(true)
+            whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(PersistenceLayer.TransactionResult())
+            val bundle = BundleMock.mocked().apply {
+                putString(Intents.XDRIP_DATA_SOURCE, "G6 Native")
+                putLong(Intents.EXTRA_TIMESTAMP, timestamp)
+                putLong(Intents.EXTRA_SENSOR_STARTED_AT, timestamp)
+                putDouble(Intents.EXTRA_BG_ESTIMATE, 150.0)
+                putDouble(Intents.EXTRA_RAW, 150.0)
+                putString(Intents.EXTRA_BG_SLOPE_NAME, "FortyFiveDown")
+                putString(Intents.EXTRA_NS_NOISE_LEVEL, "3")
+            }
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
+
+            val result = worker.doWork()
+
+            Assertions.assertEquals(ListenableWorker.Result.success(), result)
+            val expectedGv = GV(
+                timestamp = timestamp,
+                value = 150.0,
+                raw = 150.0,
+                noise = 3.0,
+                trendArrow = TrendArrow.FORTY_FIVE_DOWN,
+                sourceSensor = SourceSensor.DEXCOM_G6
+            )
+            verify(persistenceLayer).insertCgmSourceData(Sources.Xdrip, listOf(expectedGv), emptyList(), timestamp)
+        }
+    }
+
+    @Test
+    fun `When noise extras are present then sigma is stored with the reading`() {
+        val timestamp = now - 60000
+        runTest {
+            whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
+            whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(true)
+            whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(PersistenceLayer.TransactionResult())
+            val bundle = BundleMock.mocked().apply {
+                putString(Intents.XDRIP_DATA_SOURCE, "G6 Native")
+                putLong(Intents.EXTRA_TIMESTAMP, timestamp)
+                putLong(Intents.EXTRA_SENSOR_STARTED_AT, timestamp)
+                putDouble(Intents.EXTRA_BG_ESTIMATE, 150.0)
+                putDouble(Intents.EXTRA_RAW, 150.0)
+                putString(Intents.EXTRA_BG_SLOPE_NAME, "FortyFiveDown")
+                putString(Intents.EXTRA_NS_NOISE_LEVEL, "3")
+                putDouble(Intents.EXTRA_NOISE, 100.0)
+                putDouble(Intents.EXTRA_NOISE_SIGMA_MGDL, 5.5)
+            }
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
+
+            val result = worker.doWork()
+
+            Assertions.assertEquals(ListenableWorker.Result.success(), result)
+            val expectedGv = GV(
+                timestamp = timestamp,
+                value = 150.0,
+                raw = 150.0,
+                noise = 3.0,
+                noiseSigma = 5.5,
+                trendArrow = TrendArrow.FORTY_FIVE_DOWN,
+                sourceSensor = SourceSensor.DEXCOM_G6
+            )
+            verify(persistenceLayer).insertCgmSourceData(Sources.Xdrip, listOf(expectedGv), emptyList(), timestamp)
+        }
+    }
+
+    @Test
+    fun `When only the variance extra is present then sigma is derived from it`() {
+        val timestamp = now - 60000
+        runTest {
+            whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)
+            whenever(preferences.get(BooleanKey.BgSourceCreateSensorChange)).thenReturn(true)
+            whenever(persistenceLayer.insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(PersistenceLayer.TransactionResult())
+            val bundle = BundleMock.mocked().apply {
+                putString(Intents.XDRIP_DATA_SOURCE, "G6 Native")
+                putLong(Intents.EXTRA_TIMESTAMP, timestamp)
+                putLong(Intents.EXTRA_SENSOR_STARTED_AT, timestamp)
+                putDouble(Intents.EXTRA_BG_ESTIMATE, 150.0)
+                putDouble(Intents.EXTRA_RAW, 150.0)
+                putString(Intents.EXTRA_BG_SLOPE_NAME, "FortyFiveDown")
+                putDouble(Intents.EXTRA_NOISE, 100.0)
+            }
+            whenever(dataInbox.drain(eq(XdripInbox))).thenReturn(listOf(bundle))
+
+            val result = worker.doWork()
+
+            Assertions.assertEquals(ListenableWorker.Result.success(), result)
+            val expectedGv = GV(
+                timestamp = timestamp,
+                value = 150.0,
+                raw = 150.0,
+                noise = null,
+                noiseSigma = 10.0,
+                trendArrow = TrendArrow.FORTY_FIVE_DOWN,
+                sourceSensor = SourceSensor.DEXCOM_G6
+            )
+            verify(persistenceLayer).insertCgmSourceData(Sources.Xdrip, listOf(expectedGv), emptyList(), timestamp)
+        }
+    }
+
+    @Test
     fun `When inbox is empty then return success with no-data marker`() {
         runTest {
             whenever(xdripSourcePlugin.isEnabled()).thenReturn(true)

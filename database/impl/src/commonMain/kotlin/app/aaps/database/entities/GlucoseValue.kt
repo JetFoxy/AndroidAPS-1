@@ -37,7 +37,8 @@ data class GlucoseValue(
     var value: Double,
     var trendArrow: TrendArrow,
     var noise: Double?,
-    var sourceSensor: SourceSensor
+    var sourceSensor: SourceSensor,
+    var noiseSigma: Double? = null
 ) : TraceableDBEntry, DBEntryWithTime {
 
     fun contentEqualsTo(other: GlucoseValue): Boolean =
@@ -48,7 +49,8 @@ data class GlucoseValue(
             value == other.value &&
             trendArrow == other.trendArrow &&
             noise == other.noise &&
-            sourceSensor == other.sourceSensor
+            sourceSensor == other.sourceSensor &&
+            noiseSigma == other.noiseSigma
 
     enum class TrendArrow {
         NONE,

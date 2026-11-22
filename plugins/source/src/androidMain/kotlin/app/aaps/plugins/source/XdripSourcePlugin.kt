@@ -50,6 +50,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.abs
 import kotlin.math.round
+import kotlin.math.sqrt
 
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @IntKey(400)
@@ -182,7 +183,11 @@ class XdripSourcePlugin(
                 timestamp = bundle.getLong(Intents.EXTRA_TIMESTAMP, 0),
                 value = corrected,
                 raw = if (corrected != received && receivedRaw == 0.0) received else receivedRaw,
-                noise = null,
+                noise = xdripNoiseLevel(bundle.getString(Intents.EXTRA_NS_NOISE_LEVEL)),
+                noiseSigma = xdripNoiseSigma(
+                    bundle.getDouble(Intents.EXTRA_NOISE_SIGMA_MGDL, Double.NaN),
+                    bundle.getDouble(Intents.EXTRA_NOISE, Double.NaN)
+                ),
                 trendArrow = TrendArrow.fromString(bundle.getString(Intents.EXTRA_BG_SLOPE_NAME)),
                 sourceSensor = SourceSensor.fromString(bundle.getString(Intents.XDRIP_DATA_SOURCE) ?: "")
             )
@@ -219,3 +224,10 @@ class XdripSourcePlugin(
 }
 
 object XdripInbox : Inbox<Bundle>("xdrip-bg", XdripSourcePlugin.XdripSourceWorker::class.java)
+
+internal fun xdripNoiseLevel(raw: String?): Double? =
+    raw?.trim()?.toDoubleOrNull()?.takeIf { it in 0.0..4.0 }
+
+internal fun xdripNoiseSigma(sigmaMgdl: Double, varianceMgdl2: Double): Double? =
+    sigmaMgdl.takeIf { it.isFinite() && it > 0.0 }
+        ?: varianceMgdl2.takeIf { it.isFinite() && it > 0.0 }?.let { sqrt(it) }

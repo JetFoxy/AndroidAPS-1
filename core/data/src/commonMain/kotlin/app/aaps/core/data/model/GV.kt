@@ -15,5 +15,6 @@ data class GV(
     var value: Double,
     var trendArrow: TrendArrow,
     var noise: Double?,
-    var sourceSensor: SourceSensor
+    var sourceSensor: SourceSensor,
+    var noiseSigma: Double? = null
 ) : HasIDs, TimeStamped

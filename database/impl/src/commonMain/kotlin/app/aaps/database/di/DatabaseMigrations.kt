@@ -478,6 +478,13 @@ internal val migration32to33 = object : Migration(32, 33) {
         }
     }
 
+internal val migration42to43 = object : Migration(42, 43) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `$TABLE_GLUCOSE_VALUES` ADD COLUMN `noiseSigma` REAL")
+        dropCustomIndexes(connection)
+    }
+}
+
 internal val databaseMigrations: Array<Migration> = arrayOf(
     migration22to23,
     migration23to24,
@@ -499,4 +506,5 @@ internal val databaseMigrations: Array<Migration> = arrayOf(
     migration39to40,
     migration40to41,
     migration41to42,
+    migration42to43,
 )
