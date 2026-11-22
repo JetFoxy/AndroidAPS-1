@@ -26,9 +26,12 @@ object LumipodHistoryWalk {
     /**
      * The indices to read this poll, oldest first, inclusive of [newest].
      *
-     * @param lastRead the last successfully decoded record index (`startHistoryIndex`); null when
-     * nothing was ever read — the pointer is then seeded with just the newest record, so a fresh
-     * pod does not replay its whole log.
+     * @param lastRead the last successfully decoded record index (`startHistoryIndex`). Null
+     * happens only when the pod state itself is absent — unpaired, where `getPumpStatus` has
+     * already returned; through the wired path the reachable "nothing read yet" value is 0, which
+     * walks from 1 (the pump counts from 1), and pairing usually seeds the pointer with the
+     * advert's newest (`LumipodPairFragment`). The null branch stays as a defensive seed: read
+     * just the newest record, so a fresh pod never replays its whole log.
      * @param newest the advertised newest history index (`historyIndex`); null or non-positive
      * means no advertisement with a usable counter has been seen (index 0 is no log at all, the
      * pump counts from 1 — same rule as `decodeData`), so nothing can be walked yet.

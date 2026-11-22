@@ -140,6 +140,24 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
         )
     }
 
+    @Test
+    fun `a routine fill rewind is not logged at warn either`() {
+        // (4,8,0) rewinding is a RECOVER-event but not a fault: it happens at every reservoir change,
+        // and a WARN every fill trains the operator that WARN does not mean a problem. Faults are all
+        // in the ALERT set, so the WARN gate is the alert gate; fill-kind recoveries stay at DEBUG.
+        val logger = org.mockito.kotlin.mock<app.aaps.core.interfaces.logging.AAPSLogger>()
+        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, rh, bus, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 40, medicine = 0, type = 8, index = 1703, port = 4, level = 0, parm = 0)
+        )
+
+        verify(logger, never()).warn(
+            org.mockito.kotlin.eq(app.aaps.core.interfaces.logging.LTag.PUMPCOMM),
+            org.mockito.kotlin.any()
+        )
+    }
+
     // --- P.E3 completion (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): equil's shared alarm
     // table resolves only seven triples — battery-empty (5,0,2) and button-error (5,2,2) (and the
     // reservoir/battery-low warnings) are not among them, so those alarms never reached

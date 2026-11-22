@@ -103,12 +103,15 @@ class CmdHistoryGet(
         }
         currentIndex = index
         equilManager.setLastDataTime(System.currentTimeMillis())
-        // P.E2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): alert/recover-grade pump events
+        // P.E2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): alert-grade pump events
         // (occlusion, motor error, empties, ...) are logged loudly with their official 2.4.2 name,
         // so a delivery-stopping event is findable in the logs even before any notification wiring
-        // runs. Ordinary records keep the debug toString below.
+        // runs. The WARN gate is the alert gate, not the RECOVER set: rewinding/priming are
+        // recoveries of the fill kind, not faults, and a WARN at every reservoir change would train
+        // the operator that WARN does not mean a problem. Ordinary records keep the debug toString
+        // below.
         val event = LumipodAlarmEvent.eventOf(recordPort, type, level)
-        if (LumipodAlarmTable.isUserFacingAlarm(recordPort, type, level) || event in LumipodAlarmEvent.RECOVER_EVENTS) {
+        if (LumipodAlarmTable.isUserFacingAlarm(recordPort, type, level)) {
             aapsLogger.warn(
                 LTag.PUMPCOMM,
                 "Lumipod pump event index=$index ${LumipodAlarmEvent.nameOf(event) ?: "0x" + event.toString(16)} " +

@@ -383,17 +383,21 @@ class LumipodPumpPlugin @Inject constructor(
      * at all — rather than only the official app's own dialog — is still unverified on hardware.
      */
     private suspend fun clearPumpAlarm() {
-        val recordIndex = lastPumpAlarm?.eventIndex
-        val recordPort = lastPumpAlarm?.port
-        val recordType = lastPumpAlarm?.type
-        val recordLevel = lastPumpAlarm?.level
+        // One read of the volatile: the alarm subscriber runs on another scope, and five separate
+        // field reads could mix two events into one ack. EventEquilAlarm's ack fields are vals, so
+        // a single reference snapshot is a consistent record.
+        val alarm = lastPumpAlarm
+        val recordIndex = alarm?.eventIndex
+        val recordPort = alarm?.port
+        val recordType = alarm?.type
+        val recordLevel = alarm?.level
         val eventIndex: Int
         val event: Int
         val eventValue: Int
         if (recordIndex != null && recordPort != null && recordType != null && recordLevel != null) {
             eventIndex = recordIndex
             event = LumipodAlarmEvent.eventOf(recordPort, recordType, recordLevel)
-            eventValue = lastPumpAlarm?.parm ?: 0
+            eventValue = alarm?.parm ?: 0
         } else {
             eventIndex = equilManager.equilState?.historyIndex ?: run {
                 notificationManager.post(NotificationId.EQUIL_ALARM, rh.gs(app.aaps.pump.equil.R.string.equil_error))
@@ -629,6 +633,15 @@ class LumipodPumpPlugin @Inject constructor(
             // CmdHistoryGet at the pod-state index, which freezes while connected, so events recorded
             // after the connect-time advert harvest — an occlusion, most importantly — were read only
             // by luck. The pointer itself advances in CmdHistoryGet on each successful decode.
+            //
+            // Concurrency note: CommandQueue.customCommand dedups same-class commands and each call
+            // awaits its command's completion, so these reads go out strictly one at a time and at
+            // most ONE history read is ever ahead of a bolus. Two overlapping polls can rarely
+            // double-issue or bounce one enqueue (a command's completion lands before
+            // resetPerforming) — the record is then skipped or duplicated for that poll only and the
+            // next poll replans from the last-read pointer. Do not "optimize" this loop into a
+            // batched or awaited enqueue: both re-open the bolus-blocking window this walk was
+            // designed not to have.
             for (walkIndex in LumipodHistoryWalk.indicesToRead(equilManager.getStartHistoryIndex(), equilManager.getHistoryIndex())) {
                 commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, rh, rxBus, equilManager, lumipodOperationalState))
             }
