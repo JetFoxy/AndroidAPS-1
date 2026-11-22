@@ -111,4 +111,83 @@ class SibionicsGattClientTest {
         assertTrue(listener.events.contains("packet:-86,85"))
         assertTrue(listener.events.contains("battery:64"))
     }
+
+    private class CountingOps(private val refusals: Int) : SibionicsGattClient.Ops {
+        var writeAttempts = 0
+        var connectCount = 0
+        override fun connect(): Boolean { connectCount++; return true }
+        override fun disconnect() = Unit
+        override fun discoverServices(): Boolean = true
+        override fun enableNotifications(): Boolean = true
+        override fun write(bytes: ByteArray): Boolean { writeAttempts++; return writeAttempts > refusals }
+        override fun readBattery(): Boolean = true
+        override fun close() = Unit
+    }
+
+    @Test
+    fun aRefusedWriteIsRetriedUntilTheStackAcceptsIt() {
+        val retries = ArrayDeque<() -> Unit>()
+        val ops = CountingOps(refusals = 2)
+        val listener = RecordingListener()
+        val client = SibionicsGattClient("SIBI:test", ops, listener) { _, block -> retries.addLast(block) }
+        client.connect(0)
+        client.onEvent(SibionicsGattClient.Event.ConnectionState(client.generation, 2))
+        client.onEvent(SibionicsGattClient.Event.Services(0))
+        client.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        assertTrue(client.write(byteArrayOf(1)))
+        assertEquals(1, ops.writeAttempts)
+
+        retries.removeFirst().invoke()
+        assertEquals(2, ops.writeAttempts)
+        retries.removeFirst().invoke()
+        assertEquals(3, ops.writeAttempts)
+
+        client.onEvent(SibionicsGattClient.Event.WriteResult(0))
+        assertTrue(listener.events.contains("writeResult:true"))
+    }
+
+    @Test
+    fun aFailedWriteResultIsRetriedBeforeTheQueueMovesOn() {
+        val retries = ArrayDeque<() -> Unit>()
+        val ops = FakeOps()
+        val listener = RecordingListener()
+        val client = SibionicsGattClient("SIBI:test", ops, listener) { _, block -> retries.addLast(block) }
+        client.connect(0)
+        client.onEvent(SibionicsGattClient.Event.ConnectionState(client.generation, 2))
+        client.onEvent(SibionicsGattClient.Event.Services(0))
+        client.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        client.write(byteArrayOf(1))
+        client.write(byteArrayOf(2))
+        client.onEvent(SibionicsGattClient.Event.WriteResult(1))
+        assertEquals(1, ops.events.count { it.startsWith("write:") })
+
+        retries.removeFirst().invoke()
+        assertEquals(2, ops.events.count { it.startsWith("write:") })
+        assertFalse(listener.events.contains("writeResult:true"))
+
+        client.onEvent(SibionicsGattClient.Event.WriteResult(0))
+        assertTrue(listener.events.contains("writeResult:true"))
+        assertEquals(3, ops.events.count { it.startsWith("write:") })
+    }
+
+    @Test
+    fun afterTwelveRetriesTheFailureIsReported() {
+        val retries = ArrayDeque<() -> Unit>()
+        val ops = CountingOps(refusals = Int.MAX_VALUE)
+        val listener = RecordingListener()
+        val client = SibionicsGattClient("SIBI:test", ops, listener) { _, block -> retries.addLast(block) }
+        client.connect(0)
+        client.onEvent(SibionicsGattClient.Event.ConnectionState(client.generation, 2))
+        client.onEvent(SibionicsGattClient.Event.Services(0))
+        client.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        client.write(byteArrayOf(1))
+        var guard = 0
+        while (retries.isNotEmpty() && guard++ < 100) retries.removeFirst().invoke()
+
+        assertEquals(1 + SibionicsGattClient.WRITE_RETRY_MAX_ATTEMPTS, ops.writeAttempts)
+        assertTrue(listener.events.contains("writeResult:false"))
+    }
 }

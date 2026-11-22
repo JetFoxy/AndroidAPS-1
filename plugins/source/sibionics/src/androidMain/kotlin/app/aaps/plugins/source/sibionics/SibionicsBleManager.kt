@@ -114,6 +114,16 @@ internal class SibionicsBleManager(
     private var journalBackfillTurn = false
     private var connectionRequestedBackfillPage = false
 
+    /** Consecutive connections on which the sensor served a page ahead of the requested index. */
+    private var unrequestedPageConnections = 0
+    private var unrequestedPageSeenThisConnection = false
+    private var unrequestedPageCountedThisConnection = false
+    private var unrequestedPageFirstIndex = -1
+
+    /** A data-request was written on this link; only then can an ahead-page be "unrequested". */
+    @Volatile
+    private var dataRequestSentThisConnection = false
+
     /** The exact state could not be restored; a complete journal is needed before rebuilding. */
     private var backfillRebuildPending = false
 
@@ -129,6 +139,11 @@ internal class SibionicsBleManager(
 
     private val gattListener = object : SibionicsGattClient.Listener {
         override fun onConnected() {
+            handler.removeCallbacks(connectCallbackTimeoutRunnable)
+            scheduleSetupStageTimeout()
+            unrequestedPageSeenThisConnection = false
+            unrequestedPageCountedThisConnection = false
+            dataRequestSentThisConnection = false
             restartDownloadPending = false
             connectionRequestedBackfillPage = false
             dispatcher.beginSession()
@@ -136,6 +151,7 @@ internal class SibionicsBleManager(
         }
 
         override fun onServicesReady() {
+            handler.removeCallbacks(setupStageTimeoutRunnable)
             if (pendingResetCommand) {
                 pendingResetCommand = false
                 if (!writeResetCommand("pending")) {
@@ -167,10 +183,11 @@ internal class SibionicsBleManager(
 
         override fun onDisconnected(status: Int) {
             dispatcher.invalidateSession()
+            clearProtocolTimeouts()
             resetBatterySession()
             resetAwaitingDisconnect = false
             listener.onDisconnected()
-            if (!stopped) handler.postDelayed({ if (!stopped) transport.connect(0) }, RECONNECT_DELAY_MS)
+            reconnect(RECONNECT_DELAY_MS)
         }
 
         override fun onError(message: String) = listener.onError(message)
@@ -306,6 +323,7 @@ internal class SibionicsBleManager(
 
     fun start() {
         stopped = false
+        scheduleConnectCallbackTimeout(0L)
         transport.connect(0)
     }
 
@@ -424,7 +442,10 @@ internal class SibionicsBleManager(
         if (writeResetCommand("user")) return true
         pendingResetCommand = true
         listener.onStatus("reset-queued")
-        if (!transport.isConnected) transport.connect(0)
+        if (!transport.isConnected) {
+            scheduleConnectCallbackTimeout(0L)
+            transport.connect(0)
+        }
         return true
     }
 
@@ -460,18 +481,37 @@ internal class SibionicsBleManager(
     }
 
     private fun beginHandshake() {
-        if (protocolMode == SibionicsConstants.ProtocolMode.V120) {
-            phase = Phase.AUTHENTICATING
-            listener.onStatus("Authenticating")
-            sendAuthPacket()
-        } else {
-            phase = Phase.HANDSHAKE
-            listener.onStatus("Probing")
-            write(
-                SibionicsProtocol.buildChineseDataRequest(nextDataRequestIndex().coerceAtLeast(1), macBytes()),
-                "probe",
-            )
+        when (protocolMode) {
+            SibionicsConstants.ProtocolMode.V120 -> {
+                phase = Phase.AUTHENTICATING
+                listener.onStatus("Authenticating")
+                sendAuthPacket()
+            }
+
+            SibionicsConstants.ProtocolMode.CHINESE -> {
+                phase = Phase.HANDSHAKE
+                listener.onStatus("Requesting data")
+                writeChineseDataRequest()
+                scheduleChineseDataTimeout()
+            }
+
+            SibionicsConstants.ProtocolMode.UNKNOWN -> {
+                // The probe decides the protocol: an AA55 answer confirms Chinese, the V120 auth
+                // marker switches the link. Without an answer the timeout assumes V120.
+                phase = Phase.HANDSHAKE
+                listener.onStatus("Probing")
+                writeChineseDataRequest()
+                scheduleChineseProbeTimeout()
+            }
         }
+    }
+
+    private fun writeChineseDataRequest() {
+        dataRequestSentThisConnection = true
+        write(
+            SibionicsProtocol.buildChineseDataRequest(nextDataRequestIndex().coerceAtLeast(1), macBytes()),
+            "data-request",
+        )
     }
 
     private fun sendAuthPacket() {
@@ -483,22 +523,21 @@ internal class SibionicsBleManager(
             else listener.onError("No usable Sibionics key")
             return
         }
+        phase = Phase.AUTHENTICATING
         write(SibionicsProtocol.buildAuthPacket(macBytes(), key), "auth")
+        scheduleAuthTimeout()
     }
 
     private fun macBytes(): ByteArray? = SibionicsConstants.macBytes(record.address)
 
     private fun handlePacket(bytes: ByteArray) {
+        if (phase == Phase.STREAMING) scheduleStreamingTimeout()
         // The V120 auth marker is unmistakable even when the sensor was first seen as Chinese
         // hardware. Switching here keeps the following handshake on the V120 parser, otherwise
         // the EU/Hematonix variants would authenticate and then parse the ACK with the wrong
         // decoder and never stream.
         if (SibionicsProtocol.parseV120(bytes) is SibionicsProtocol.ParseResult.V120AuthRequired) {
-            if (protocolMode != SibionicsConstants.ProtocolMode.V120) {
-                protocolMode = SibionicsConstants.ProtocolMode.V120
-                registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
-            }
-            sendAuthPacket()
+            switchToV120("auth marker")
             return
         }
         val parsed = if (protocolMode == SibionicsConstants.ProtocolMode.V120 ||
@@ -509,48 +548,92 @@ internal class SibionicsBleManager(
             SibionicsProtocol.parseChinese(bytes)
         }
         when (parsed) {
-            is SibionicsProtocol.ParseResult.V120AuthRequired -> sendAuthPacket()
+            is SibionicsProtocol.ParseResult.V120AuthRequired -> switchToV120("auth marker")
             is SibionicsProtocol.ParseResult.Handshake -> handleHandshake(parsed.response)
             is SibionicsProtocol.ParseResult.V120Data -> {
                 if (protocolMode != SibionicsConstants.ProtocolMode.V120) {
                     registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
                     protocolMode = SibionicsConstants.ProtocolMode.V120
                 }
+                handler.removeCallbacks(handshakeTimeoutRunnable)
+                phase = Phase.STREAMING
                 val now = clock()
                 emitEntries(parsed.entries.map {
                     val current = it.eventTimeMs in
                         (now - CURRENT_FRESH_MS)..(now + MAX_FUTURE_DRIFT_MS)
                     Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), current)
                 })
+                scheduleStreamingTimeout()
             }
 
-            is SibionicsProtocol.ParseResult.ChineseData -> emitEntries(parsed.entries.map {
-                Sample(it.index, it.eventTimeMs(nowMs = clock()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
-            })
+            is SibionicsProtocol.ParseResult.ChineseData -> {
+                if (protocolMode != SibionicsConstants.ProtocolMode.CHINESE) {
+                    registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.CHINESE)
+                    protocolMode = SibionicsConstants.ProtocolMode.CHINESE
+                }
+                handler.removeCallbacks(chineseProbeTimeoutRunnable)
+                handler.removeCallbacks(chineseDataTimeoutRunnable)
+                phase = Phase.STREAMING
+                emitEntries(parsed.entries.map {
+                    Sample(it.index, it.eventTimeMs(nowMs = clock()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
+                })
+                scheduleChinesePoll()
+                scheduleStreamingTimeout()
+            }
 
-            is SibionicsProtocol.ParseResult.ChineseEcho -> Unit
+            is SibionicsProtocol.ParseResult.ChineseEcho -> {
+                if (protocolMode == SibionicsConstants.ProtocolMode.UNKNOWN) {
+                    registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.CHINESE)
+                    protocolMode = SibionicsConstants.ProtocolMode.CHINESE
+                }
+                handler.removeCallbacks(chineseProbeTimeoutRunnable)
+                handler.removeCallbacks(chineseDataTimeoutRunnable)
+                if (phase != Phase.STREAMING) scheduleChineseDataTimeout()
+            }
+
             is SibionicsProtocol.ParseResult.ChecksumError -> listener.onStatus("Checksum error")
             is SibionicsProtocol.ParseResult.Unknown -> Unit
         }
     }
 
+    private fun switchToV120(reason: String) {
+        handler.removeCallbacks(chineseProbeTimeoutRunnable)
+        handler.removeCallbacks(chineseDataTimeoutRunnable)
+        handler.removeCallbacks(authTimeoutRunnable)
+        if (protocolMode != SibionicsConstants.ProtocolMode.V120) {
+            protocolMode = SibionicsConstants.ProtocolMode.V120
+            registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
+        }
+        keyGroupIndex = 0
+        listener.onStatus("switch-v120-$reason")
+        phase = Phase.AUTHENTICATING
+        sendAuthPacket()
+    }
+
     private fun handleHandshake(response: SibionicsProtocol.ResponseType) {
         when (response) {
             SibionicsProtocol.ResponseType.AUTH_ACCEPTED -> {
+                handler.removeCallbacks(authTimeoutRunnable)
                 phase = Phase.ACTIVATING
                 write(SibionicsProtocol.buildActivationPacket(), "activation")
+                scheduleHandshakeTimeout()
             }
 
             SibionicsProtocol.ResponseType.TIME_SYNC_NEEDED -> {
                 write(SibionicsProtocol.buildTimeSyncPacket(), "time-sync")
+                scheduleHandshakeTimeout()
             }
 
             SibionicsProtocol.ResponseType.DATA_REQUESTED,
             SibionicsProtocol.ResponseType.STREAMING_READY,
             -> {
+                handler.removeCallbacks(handshakeTimeoutRunnable)
                 phase = Phase.STREAMING
                 listener.onStatus("Streaming")
+                dataRequestSentThisConnection = true
                 write(SibionicsProtocol.buildDataRequestPacket(nextDataRequestIndex()), "data-request")
+                if (protocolMode == SibionicsConstants.ProtocolMode.CHINESE) scheduleChinesePoll()
+                scheduleStreamingTimeout()
             }
         }
     }
@@ -567,6 +650,18 @@ internal class SibionicsBleManager(
     private fun emitEntries(samples: List<Sample>) {
         if (restartDownloadPending) { listener.onStatus("drop-restart-download-pending"); return }
         if (!handleSessionRestart(samples)) return
+        if (samples.isEmpty()) return
+        val pageStart = samples.minOf { it.index }
+        if (lastIndex > 0 && dataRequestSentThisConnection && pageStart > lastIndex) {
+            // A data-request that never reached the sensor leaves it streaming from its own
+            // cursor, so the page is ahead of what was asked for. The exact state behind the
+            // cursor is untouched: drop the page and ask for the same index again.
+            markUnrequestedPage(pageStart)
+            listener.onStatus("drop-unrequested-${pageStart}-$lastIndex")
+            noteUnrequestedPage()
+            return
+        }
+        unrequestedPageConnections = 0
         // Every page is journal input, including pages behind the cursor: a backfill fetches
         // exactly those, and the journal de-duplicates by index.
         samples.forEach { sample ->
@@ -696,6 +791,9 @@ internal class SibionicsBleManager(
 
     private fun reconnect(delayMs: Long) {
         if (stopped) return
+        clearProtocolTimeouts()
+        dataRequestSentThisConnection = false
+        scheduleConnectCallbackTimeout(delayMs)
         resetBatterySession()
         transport.close()
         transport.connect(delayMs)
@@ -739,6 +837,9 @@ internal class SibionicsBleManager(
         journalBackfillTurn = false
         connectionRequestedBackfillPage = false
         backfillRebuildPending = false
+        unrequestedPageConnections = 0
+        unrequestedPageSeenThisConnection = false
+        unrequestedPageCountedThisConnection = false
         registry.saveStartTimeMs(record.sensorId, 0L)
         registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
         registry.clearResetMaintenanceState(record.sensorId)
@@ -757,6 +858,178 @@ internal class SibionicsBleManager(
         return false
     }
 
+    private fun markUnrequestedPage(index: Int) {
+        if (!unrequestedPageSeenThisConnection) unrequestedPageFirstIndex = index
+        unrequestedPageSeenThisConnection = true
+    }
+
+    /**
+     * Called once per batch that served a page ahead of the requested index. The page itself was
+     * dropped, so the link is re-requested shortly; only a sensor that keeps refusing the cursor
+     * for [UNREQUESTED_PAGE_MAX_CONNECTIONS] consecutive connections justifies throwing the exact
+     * state away and replaying the session from the first minute.
+     */
+    private fun noteUnrequestedPage() {
+        if (!unrequestedPageSeenThisConnection || unrequestedPageCountedThisConnection) return
+        unrequestedPageCountedThisConnection = true
+        unrequestedPageConnections++
+        if (SibionicsSessionPolicy.shouldAbandonExactStateForUnrequestedPages(
+                consecutiveUnrequestedConnections = unrequestedPageConnections,
+                maxAttempts = UNREQUESTED_PAGE_MAX_CONNECTIONS,
+            )
+        ) {
+            unrequestedPageConnections = 0
+            beginAlgorithmRehydration("sensor would not serve idx=$lastIndex")
+            scheduleReRequest(RECONNECT_DELAY_MS)
+            return
+        }
+        listener.onStatus(
+            "unrequested-page-${unrequestedPageFirstIndex}-vs-$lastIndex-attempt-$unrequestedPageConnections",
+        )
+        scheduleReRequest(BACKLOG_RECONNECT_DELAY_MS)
+    }
+
+    private fun scheduleReRequest(delayMs: Long) {
+        if (stopped) return
+        handler.removeCallbacks(reRequestRunnable)
+        handler.postDelayed(reRequestRunnable, delayMs)
+    }
+
+    private val reRequestRunnable = Runnable { reconnect(0L) }
+
+    /**
+     * Mirrors the reference rehydration: the exact state is reset and the sensor is asked for the
+     * session from its first minute, so the core replays the whole sequence in order.
+     */
+    private fun beginAlgorithmRehydration(reason: String) {
+        journalBackfillFromIndex = -1
+        journalBackfillTurn = false
+        connectionRequestedBackfillPage = false
+        backfillRebuildPending = false
+        unrequestedPageConnections = 0
+        algorithm.reset()
+        lastIndex = 1
+        registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
+        listener.onStatus("rehydrate-from-1-$reason")
+    }
+
+    private fun scheduleConnectCallbackTimeout(delayMs: Long) {
+        handler.removeCallbacks(connectCallbackTimeoutRunnable)
+        handler.postDelayed(connectCallbackTimeoutRunnable, delayMs + CONNECT_CALLBACK_TIMEOUT_MS)
+    }
+
+    private fun scheduleSetupStageTimeout() {
+        handler.removeCallbacks(setupStageTimeoutRunnable)
+        handler.postDelayed(setupStageTimeoutRunnable, SETUP_STAGE_TIMEOUT_MS)
+    }
+
+    private fun scheduleAuthTimeout() {
+        handler.removeCallbacks(authTimeoutRunnable)
+        handler.postDelayed(authTimeoutRunnable, AUTH_TIMEOUT_MS)
+    }
+
+    private fun scheduleHandshakeTimeout() {
+        handler.removeCallbacks(handshakeTimeoutRunnable)
+        handler.postDelayed(handshakeTimeoutRunnable, HANDSHAKE_TIMEOUT_MS)
+    }
+
+    private fun scheduleChineseProbeTimeout() {
+        handler.removeCallbacks(chineseProbeTimeoutRunnable)
+        handler.postDelayed(chineseProbeTimeoutRunnable, CHINESE_PROBE_TIMEOUT_MS)
+    }
+
+    private fun scheduleChineseDataTimeout() {
+        handler.removeCallbacks(chineseDataTimeoutRunnable)
+        handler.postDelayed(chineseDataTimeoutRunnable, CHINESE_DATA_TIMEOUT_MS)
+    }
+
+    private fun scheduleChinesePoll(delayMs: Long = CHINESE_POLL_INTERVAL_MS) {
+        handler.removeCallbacks(chinesePollRunnable)
+        handler.postDelayed(chinesePollRunnable, delayMs)
+    }
+
+    private fun scheduleStreamingTimeout() {
+        handler.removeCallbacks(streamingTimeoutRunnable)
+        handler.postDelayed(streamingTimeoutRunnable, STREAMING_TIMEOUT_MS)
+    }
+
+    private fun clearProtocolTimeouts() {
+        handler.removeCallbacks(connectCallbackTimeoutRunnable)
+        handler.removeCallbacks(setupStageTimeoutRunnable)
+        handler.removeCallbacks(authTimeoutRunnable)
+        handler.removeCallbacks(handshakeTimeoutRunnable)
+        handler.removeCallbacks(chineseProbeTimeoutRunnable)
+        handler.removeCallbacks(chineseDataTimeoutRunnable)
+        handler.removeCallbacks(chinesePollRunnable)
+        handler.removeCallbacks(streamingTimeoutRunnable)
+    }
+
+    private val connectCallbackTimeoutRunnable = Runnable {
+        if (!stopped && !transport.isConnected) {
+            listener.onStatus("connect-callback-timeout")
+            reconnect(0L)
+        }
+    }
+
+    private val setupStageTimeoutRunnable = Runnable {
+        if (!stopped && transport.isConnected && phase == Phase.IDLE) {
+            listener.onStatus("gatt-setup-timeout")
+            reconnect(SETUP_STAGE_RETRY_DELAY_MS)
+        }
+    }
+
+    /** The sensor never acknowledged the auth: walk the variant key groups, then re-link. */
+    private val authTimeoutRunnable = Runnable {
+        if (stopped || phase != Phase.AUTHENTICATING) return@Runnable
+        val order = SibionicsVariantLock.keyOrder(record.variant)
+        keyGroupIndex++
+        if (keyGroupIndex >= order.size) {
+            keyGroupIndex = 0
+            listener.onStatus("Auth failed")
+            reconnect(RECONNECT_DELAY_MS)
+            return@Runnable
+        }
+        sendAuthPacket()
+    }
+
+    /** No ACK after activation or time sync: restart the handshake from auth. */
+    private val handshakeTimeoutRunnable = Runnable {
+        if (!stopped && phase == Phase.ACTIVATING) {
+            listener.onStatus("Handshake timeout")
+            sendAuthPacket()
+        }
+    }
+
+    /** An unanswered probe is the Chinese firmware refusing AA55: assume V120 and authenticate. */
+    private val chineseProbeTimeoutRunnable = Runnable {
+        if (!stopped && phase == Phase.HANDSHAKE) switchToV120("Chinese probe timeout")
+    }
+
+    private val chineseDataTimeoutRunnable = Runnable {
+        if (!stopped && protocolMode == SibionicsConstants.ProtocolMode.CHINESE) {
+            writeChineseDataRequest()
+            scheduleChineseDataTimeout()
+        }
+    }
+
+    private val chinesePollRunnable = Runnable {
+        if (stopped || protocolMode != SibionicsConstants.ProtocolMode.CHINESE) return@Runnable
+        if (batteryPurpose != null) {
+            scheduleChinesePoll(CHINESE_POLL_RETRY_DELAY_MS)
+        } else {
+            writeChineseDataRequest()
+            scheduleChinesePoll()
+        }
+    }
+
+    /** A link that stays up but stops delivering readings would otherwise never reconnect. */
+    private val streamingTimeoutRunnable = Runnable {
+        if (!stopped && phase == Phase.STREAMING && clock() - latestReadingTimeMs > STREAMING_TIMEOUT_MS) {
+            listener.onStatus("Streaming timeout")
+            reconnect(RECONNECT_DELAY_MS)
+        }
+    }
+
     companion object {
         const val RECONNECT_DELAY_MS = 8_000L
         const val BACKLOG_RECONNECT_DELAY_MS = 1_500L
@@ -768,6 +1041,17 @@ internal class SibionicsBleManager(
         const val MAX_FUTURE_DRIFT_MS = 10L * 60L * 1000L
         const val JOURNAL_BACKFILL_RECONNECT_DELAY_MS = 1_000L
         const val JOURNAL_BACKFILL_PAGE_SETTLE_MS = 5_000L
+        const val CONNECT_CALLBACK_TIMEOUT_MS = 20_000L
+        const val SETUP_STAGE_TIMEOUT_MS = 15_000L
+        const val SETUP_STAGE_RETRY_DELAY_MS = 500L
+        const val AUTH_TIMEOUT_MS = 5_000L
+        const val CHINESE_PROBE_TIMEOUT_MS = 5_000L
+        const val CHINESE_DATA_TIMEOUT_MS = 30_000L
+        const val HANDSHAKE_TIMEOUT_MS = 15_000L
+        const val STREAMING_TIMEOUT_MS = 180_000L
+        const val CHINESE_POLL_INTERVAL_MS = 60_000L
+        const val CHINESE_POLL_RETRY_DELAY_MS = 1_000L
+        const val UNREQUESTED_PAGE_MAX_CONNECTIONS = 8
 
         fun create(
             context: Context,

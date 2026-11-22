@@ -73,6 +73,9 @@ internal class SibionicsGattClient(
     private var connected = false
     private var servicesReady = false
     private var inFlight = false
+    private var inFlightBytes: ByteArray? = null
+    private var writeAttempts = 0
+    private var retryScheduled = false
     private val writeQueue = ArrayDeque<ByteArray>()
 
     fun connect(delayMillis: Long) {
@@ -80,6 +83,9 @@ internal class SibionicsGattClient(
         connected = false
         servicesReady = false
         inFlight = false
+        inFlightBytes = null
+        writeAttempts = 0
+        retryScheduled = false
         writeQueue.clear()
         if (delayMillis <= 0) {
             if (!ops.connect()) listener.onError("Sibionics connect failed")
@@ -97,6 +103,9 @@ internal class SibionicsGattClient(
         servicesReady = false
         writeQueue.clear()
         inFlight = false
+        inFlightBytes = null
+        writeAttempts = 0
+        retryScheduled = false
         ops.disconnect()
         listener.onDisconnected(0)
     }
@@ -106,17 +115,26 @@ internal class SibionicsGattClient(
         connected = false
         servicesReady = false
         writeQueue.clear()
+        inFlight = false
+        inFlightBytes = null
+        writeAttempts = 0
+        retryScheduled = false
         ops.close()
     }
 
+    /**
+     * Queues a command for the single-in-flight writer. A refusal from the GATT stack is retried
+     * at [WRITE_RETRY_DELAY_MS] instead of being dropped: the stack answers BUSY while the link is
+     * still settling, and the sensor drives the handshake, so the command must not be lost.
+     */
     fun write(bytes: ByteArray): Boolean {
         if (!servicesReady) return false
         if (inFlight) {
             writeQueue.addLast(bytes)
             return true
         }
-        inFlight = true
-        return ops.write(bytes)
+        startWrite(bytes)
+        return true
     }
 
     fun readBattery(): Boolean = if (connected) ops.readBattery() else false
@@ -153,13 +171,10 @@ internal class SibionicsGattClient(
 
             is Event.WriteResult -> {
                 if (!inFlight) return
-                inFlight = false
-                listener.onWriteResult(event.status == BluetoothGatt.GATT_SUCCESS)
-                if (event.status == BluetoothGatt.GATT_SUCCESS && writeQueue.isNotEmpty()) {
-                    inFlight = true
-                    ops.write(writeQueue.removeFirst())
-                } else if (event.status != BluetoothGatt.GATT_SUCCESS) {
-                    writeQueue.clear()
+                if (event.status == BluetoothGatt.GATT_SUCCESS) {
+                    completeWrite()
+                } else {
+                    scheduleWriteRetry()
                 }
             }
 
@@ -169,7 +184,55 @@ internal class SibionicsGattClient(
         }
     }
 
+    private fun startWrite(bytes: ByteArray) {
+        inFlight = true
+        inFlightBytes = bytes
+        writeAttempts = 0
+        if (!ops.write(bytes)) scheduleWriteRetry()
+    }
+
+    private fun completeWrite() {
+        inFlight = false
+        inFlightBytes = null
+        writeAttempts = 0
+        listener.onWriteResult(true)
+        if (writeQueue.isNotEmpty()) startWrite(writeQueue.removeFirst())
+    }
+
+    /**
+     * Re-issues the pending command after a refusal or a failed write. [WRITE_RETRY_MAX_ATTEMPTS]
+     * retries mirror the reference driver; only afterwards is the queue dropped and the failure
+     * reported, because a lost handshake command stalls the session until the next reconnect.
+     */
+    private fun scheduleWriteRetry() {
+        if (retryScheduled) return
+        if (writeAttempts >= WRITE_RETRY_MAX_ATTEMPTS) {
+            inFlight = false
+            inFlightBytes = null
+            writeAttempts = 0
+            writeQueue.clear()
+            listener.onWriteResult(false)
+            return
+        }
+        retryScheduled = true
+        val requested = generation
+        scheduler(WRITE_RETRY_DELAY_MS) {
+            if (requested != generation) return@scheduler
+            retryScheduled = false
+            if (!inFlight) return@scheduler
+            val bytes = inFlightBytes ?: return@scheduler
+            writeAttempts++
+            if (!ops.write(bytes)) scheduleWriteRetry()
+        }
+    }
+
     companion object {
+
+        /** Delay between write retries while the GATT stack answers BUSY. */
+        const val WRITE_RETRY_DELAY_MS = 150L
+
+        /** Retries before a command is abandoned and the failure is reported. */
+        const val WRITE_RETRY_MAX_ATTEMPTS = 12
 
         /**
          * The KMP/Android binding exposes `BluetoothGattCharacteristic.value` as a String here,
