@@ -74,4 +74,12 @@
     <string name="lumipod_percent_tbr_not_supported">Percent temp basal not supported</string>
     <string name="lumipod_invalid_input">Invalid input</string>
     <string name="lumipod_bolus_unknown_lost_link">Lumipod: bolus outcome UNKNOWN — pump link dropped before confirming delivery. Insulin may have been partially or fully delivered. Check the pump display/history before bolusing again — do not assume this attempt delivered nothing.</string>
+
+    <!-- Pump alarm texts for the official 2.4.2 ALERT_TYPE events that equil's shared alarm table
+         cannot resolve (those keep equil's own localized strings). Texts follow the official app. -->
+    <string name="lumipod_alert_reservoir_low">Reservoir low</string>
+    <string name="lumipod_alert_battery_low">Pump battery low!</string>
+    <string name="lumipod_alert_battery_empty">Out of battery — delivery stopped!</string>
+    <string name="lumipod_alert_button_error">Pump button malfunction!</string>
+    <string name="lumipod_alert_about_to_auto_off">The pump is about to switch itself off</string>
 </resources>

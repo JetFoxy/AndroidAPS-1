@@ -1,5 +1,7 @@
 package app.aaps.pump.lumipod.manager
 
+import app.aaps.pump.lumipod.R
+
 /**
  * Pump-side event codes from the official app's `PumpEventType`, needed by
  * [app.aaps.pump.lumipod.manager.command.CmdEventConfirmSet] (PLAN P.7 — acknowledging the
@@ -255,4 +257,23 @@ object LumipodAlarmEvent {
 
     /** Official constant name of a packed event code, or null when the 2.4.2 table does not know it. */
     fun nameOf(event: Int): String? = EVENT_NAMES[event]
+
+    /**
+     * P.E3 completion (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): alert-grade events that
+     * **equil's shared alarm table cannot resolve** get their user-facing text from here, so the
+     * Lumipod driver can raise them itself (battery-empty `(5,0,2)`, button-error `(5,2,2)`, the
+     * reservoir/battery-low warnings, about-to-auto-off). Codes the shared table does resolve keep
+     * equil's own localized strings — [CmdHistoryGet] checks `getEquilError(...).isNotEmpty()`
+     * first and never reaches this map for them. Texts follow the official 2.4.2 app.
+     */
+    private val EVENT_TEXTS: Map<Int, Int> = mapOf(
+        WARNING_PUMP_RESERVOIR_LOW to R.string.lumipod_alert_reservoir_low,
+        WARNING_PUMP_CAPACITY_LOW to R.string.lumipod_alert_battery_low,
+        ALARM_PUMP_CAPACITY_EMPTY to R.string.lumipod_alert_battery_empty,
+        ALARM_PUMP_BUTTON_ERROR to R.string.lumipod_alert_button_error,
+        NOTIFICATION_PUMP_ABOUT_TO_AUTO_OFF to R.string.lumipod_alert_about_to_auto_off
+    )
+
+    /** String resource of the official alert text for a packed event code, or null when unlisted. */
+    fun textResOf(event: Int): Int? = EVENT_TEXTS[event]
 }

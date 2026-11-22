@@ -630,7 +630,7 @@ class LumipodPumpPlugin @Inject constructor(
             // after the connect-time advert harvest — an occlusion, most importantly — were read only
             // by luck. The pointer itself advances in CmdHistoryGet on each successful decode.
             for (walkIndex in LumipodHistoryWalk.indicesToRead(equilManager.getStartHistoryIndex(), equilManager.getHistoryIndex())) {
-                commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, equilManager, lumipodOperationalState))
+                commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, rh, rxBus, equilManager, lumipodOperationalState))
             }
             // PLAN N.1: CmdDeviceInfoGet intentionally NOT queued here. It accounted for all 135
             // BAD_DECRYPT errors in the N.0 baseline window and failed 100% of the time (3 retries

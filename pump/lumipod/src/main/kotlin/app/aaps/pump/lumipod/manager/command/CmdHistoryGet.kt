@@ -2,9 +2,13 @@ package app.aaps.pump.lumipod.manager.command
 
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.data.time.T
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.equil.database.EquilHistoryRecord
+import app.aaps.pump.equil.events.EventEquilAlarm
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.lumipod.manager.LumipodAlarmEvent
 import app.aaps.pump.lumipod.manager.LumipodAlarmTable
@@ -19,6 +23,8 @@ class CmdHistoryGet(
     aapsLogger: AAPSLogger,
     preferences: Preferences,
     private val dateUtil: DateUtil,
+    private val rh: ResourceHelper,
+    private val rxBus: RxBus,
     equilManager: EquilManager,
     operationalState: LumipodOperationalState
 ) : LumipodOperationalCmd(System.currentTimeMillis(), aapsLogger, preferences, equilManager, operationalState) {
@@ -108,6 +114,19 @@ class CmdHistoryGet(
                 "Lumipod pump event index=$index ${LumipodAlarmEvent.nameOf(event) ?: "0x" + event.toString(16)} " +
                     "(port=$recordPort type=$type level=$level parm=$parm)"
             )
+        }
+        // P.E3 completion (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): equil's shared alarm
+        // table resolves only seven triples, and battery-empty (5,0,2), button-error (5,2,2) (also
+        // the reservoir/battery-low warnings, about-to-auto-off) are not among them — decodeHistory
+        // raised nothing for those, the subscriber's ALERT gate never saw them, and a pod that had
+        // stopped for them stayed silent in AAPS. Raise here, from the Lumipod driver, with the
+        // official 2.4.2 text. A triple the shared table does resolve keeps equil's (localized)
+        // text and equil's own raise — the empty-check prevents double-raising it.
+        if (index > 0 && LumipodAlarmTable.isUserFacingAlarm(recordPort, type, level) && equilManager.getEquilError(recordPort, type, level).isNullOrEmpty()) {
+            val tips = LumipodAlarmEvent.textResOf(event)?.let { rh.gs(it) }
+                ?: (LumipodAlarmEvent.nameOf(event) ?: "Lumipod event 0x${event.toString(16)}")
+            val recent = System.currentTimeMillis() - timestamp < T.mins(EquilManager.ALARM_SOUND_MAX_AGE_MINUTES).msecs()
+            rxBus.send(EventEquilAlarm(tips, sound = recent, port = recordPort, type = type, level = level, parm = parm, eventIndex = index))
         }
         aapsLogger.debug(LTag.PUMPCOMM, toString())
     }

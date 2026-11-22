@@ -1,13 +1,16 @@
 package app.aaps.pump.lumipod.manager.command
 
 import app.aaps.pump.equil.manager.EquilManager
+import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import app.aaps.shared.tests.TestBaseWithProfile
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import app.aaps.pump.lumipod.manager.LumipodOperationalState
 
 /**
@@ -29,6 +32,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
     private lateinit var equilManager: EquilManager
 
     private val operationalState = LumipodOperationalState()
+    private val bus = mock<RxBus>()
 
     /**
      * `[seq][marker x3]` header (contents irrelevant) followed by a 20-byte history record body:
@@ -51,7 +55,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
 
     @Test
     fun `parseOperationalResponse never writes live reservoir or battery, even for a fresh record`() {
-        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638))
 
@@ -63,7 +67,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
     fun `a rewind-phase record with medicine zero still never reaches setCurrentInsulin`() {
         // K.3.10: type 7/8 records carry medicine = 0 for 25-70 s after every fill. PLAN N.3's
         // "not enough insulin" defect only existed because that zero used to be written through.
-        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 0, type = 8, index = 1638))
 
@@ -73,7 +77,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
 
     @Test
     fun `history is still decoded for event sync when currentIndex is nonzero`() {
-        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638))
 
@@ -82,7 +86,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
 
     @Test
     fun `history decode is skipped when currentIndex is zero`() {
-        val cmd = CmdHistoryGet(0, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(0, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1))
 
@@ -95,7 +99,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
 
     @Test
     fun `toString reports the record's port byte`() {
-        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(
             historyPlaintext(battery = 40, medicine = 145, type = 2, index = 1638, port = 4, level = 2, parm = 2)
@@ -107,7 +111,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
     @Test
     fun `an alert-grade event record is logged at warn with its official name`() {
         val logger = org.mockito.kotlin.mock<app.aaps.core.interfaces.logging.AAPSLogger>()
-        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(
             historyPlaintext(battery = 40, medicine = 145, type = 2, index = 1638, port = 4, level = 2, parm = 2)
@@ -124,7 +128,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
     @Test
     fun `an ordinary record is not logged at warn`() {
         val logger = org.mockito.kotlin.mock<app.aaps.core.interfaces.logging.AAPSLogger>()
-        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, equilManager, operationalState)
+        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, rh, bus, equilManager, operationalState)
 
         cmd.parseOperationalResponse(
             historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638, port = 4, level = 0, parm = 0)
@@ -133,6 +137,66 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
         verify(logger, never()).warn(
             org.mockito.kotlin.eq(app.aaps.core.interfaces.logging.LTag.PUMPCOMM),
             org.mockito.kotlin.any()
+        )
+    }
+
+    // --- P.E3 completion (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): equil's shared alarm
+    // table resolves only seven triples — battery-empty (5,0,2) and button-error (5,2,2) (and the
+    // reservoir/battery-low warnings) are not among them, so those alarms never reached
+    // EventEquilAlarm and a pod that stopped for them stayed silent in AAPS. The Lumipod driver
+    // raises them itself, with the official 2.4.2 text. ---
+
+    @Test
+    fun `a battery-empty record raises the alarm the shared equil table cannot`() {
+        whenever(equilManager.getEquilError(5, 0, 2)).thenReturn("")
+        whenever(rh.gs(app.aaps.pump.lumipod.R.string.lumipod_alert_battery_empty)).thenReturn("Out of battery - delivery stopped!")
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 5, medicine = 145, type = 0, index = 1700, port = 5, level = 2, parm = 2)
+        )
+
+        val captor = org.mockito.kotlin.argumentCaptor<app.aaps.core.interfaces.rx.events.Event>()
+        verify(bus).send(captor.capture())
+        val alarm = captor.firstValue as app.aaps.pump.equil.events.EventEquilAlarm
+        org.junit.jupiter.api.Assertions.assertEquals("Out of battery - delivery stopped!", alarm.tips)
+        org.junit.jupiter.api.Assertions.assertEquals(5, alarm.port)
+        org.junit.jupiter.api.Assertions.assertEquals(0, alarm.type)
+        org.junit.jupiter.api.Assertions.assertEquals(2, alarm.level)
+        org.junit.jupiter.api.Assertions.assertEquals(2, alarm.parm)
+        org.junit.jupiter.api.Assertions.assertEquals(1700, alarm.eventIndex)
+        // the plaintext helper's record date (2026-08-30) is always in the past: a walked-backlog
+        // replay must arrive silent, exactly like equil's own late-alarm handling
+        org.junit.jupiter.api.Assertions.assertFalse(alarm.sound)
+    }
+
+    @Test
+    fun `a record the shared equil table resolves is not raised twice`() {
+        whenever(equilManager.getEquilError(4, 2, 2)).thenReturn("Detected infusion blockage")
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 40, medicine = 145, type = 2, index = 1701, port = 4, level = 2, parm = 2)
+        )
+
+        verify(bus, never()).send(org.mockito.kotlin.any())
+    }
+
+    @Test
+    fun `a button-error record raises with its official text`() {
+        whenever(equilManager.getEquilError(5, 2, 2)).thenReturn("")
+        whenever(rh.gs(app.aaps.pump.lumipod.R.string.lumipod_alert_button_error)).thenReturn("Pump button malfunction!")
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, rh, bus, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 90, medicine = 100, type = 2, index = 1702, port = 5, level = 2, parm = 0)
+        )
+
+        val captor = org.mockito.kotlin.argumentCaptor<app.aaps.core.interfaces.rx.events.Event>()
+        verify(bus).send(captor.capture())
+        org.junit.jupiter.api.Assertions.assertEquals(
+            "Pump button malfunction!",
+            (captor.firstValue as app.aaps.pump.equil.events.EventEquilAlarm).tips
         )
     }
 }
