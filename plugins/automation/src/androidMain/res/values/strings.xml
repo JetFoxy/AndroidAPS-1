@@ -103,6 +103,12 @@
     <string name="cobcompared">COB %1$s %2$.0f</string>
     <string name="triggerHeartRate">Heart Rate</string>
     <string name="triggerHeartRateDesc">HR %1$s %2$.0f</string>
+    <string name="triggerNoiseLabel">CGM noise level (0-4)</string>
+    <string name="triggerNoiseDesc">noise level %1$s %2$.0f</string>
+    <string name="triggerNoiseSigmaLabel">CGM noise sigma</string>
+    <string name="triggerNoiseSigmaDescMgdl">noise sigma %1$s %2$.1f mg/dL</string>
+    <string name="triggerNoiseSigmaDescMmol">noise sigma %1$s %2$.2f mmol/L</string>
+    <string name="triggerNoiseSigmaNotAvailable">noise sigma is not available</string>
     <string name="triggerSensorAgeLabel">Sensor age</string>
     <string name="triggerSensorAgeDesc">Sensor age %1$s %2$.1f hour</string>
     <string name="triggerCannulaAgeLabel">Cannula age</string>

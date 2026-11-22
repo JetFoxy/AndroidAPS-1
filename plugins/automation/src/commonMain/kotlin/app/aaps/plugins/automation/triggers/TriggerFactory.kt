@@ -75,6 +75,8 @@ class TriggerFactory(
         TriggerWifiSsid::class.simpleName           -> triggerWifiSsid()
         TriggerStepsCount::class.simpleName         -> TriggerStepsCount(deps)
         TriggerBgAcceWeight::class.simpleName       -> TriggerBgAcceWeight(deps)
+        TriggerNoise::class.simpleName              -> TriggerNoise(deps)
+        TriggerNoiseSigma::class.simpleName         -> TriggerNoiseSigma(deps)
         TriggerIobTH::class.simpleName              -> TriggerIobTH(deps)
         TriggerAutomationState::class.simpleName    -> triggerAutomationState()
         TriggerCycleDay::class.simpleName           -> TriggerCycleDay(deps)

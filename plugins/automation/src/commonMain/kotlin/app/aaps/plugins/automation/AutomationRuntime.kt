@@ -65,6 +65,8 @@ import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
 import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
+import app.aaps.plugins.automation.triggers.TriggerNoise
+import app.aaps.plugins.automation.triggers.TriggerNoiseSigma
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
 import app.aaps.plugins.automation.triggers.TriggerPumpBatteryAge
@@ -776,6 +778,8 @@ class AutomationRuntime(
             TriggerReservoirLevel(triggerDeps),
             TriggerStepsCount(triggerDeps),
             TriggerBgAcceWeight(triggerDeps),
+            TriggerNoise(triggerDeps),
+            TriggerNoiseSigma(triggerDeps),
             triggerFactory.triggerAutomationState(),
             TriggerCycleDay(triggerDeps),
             TriggerCyclePhase(triggerDeps)

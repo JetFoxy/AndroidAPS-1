@@ -45,6 +45,8 @@ import app.aaps.plugins.automation.triggers.TriggerInsulinAge
 import app.aaps.plugins.automation.triggers.TriggerIob
 import app.aaps.plugins.automation.triggers.TriggerIobTH
 import app.aaps.plugins.automation.triggers.TriggerLocation
+import app.aaps.plugins.automation.triggers.TriggerNoise
+import app.aaps.plugins.automation.triggers.TriggerNoiseSigma
 import app.aaps.plugins.automation.triggers.TriggerPodChange
 import app.aaps.plugins.automation.triggers.TriggerProfilePercent
 import app.aaps.plugins.automation.triggers.TriggerPumpBatteryAge
@@ -89,6 +91,8 @@ fun TriggerEditor(
             is TriggerHeartRate          -> TriggerHeartRateEditor(trigger, onChange, tick)
             is TriggerAutosensValue      -> TriggerAutosensValueEditor(trigger, onChange, tick)
             is TriggerBgAcceWeight       -> TriggerBgAcceWeightEditor(trigger, onChange, tick)
+            is TriggerNoise              -> TriggerNoiseEditor(trigger, onChange, tick)
+            is TriggerNoiseSigma         -> TriggerNoiseSigmaEditor(trigger, onChange, tick)
             is TriggerBolusAgo           -> TriggerBolusAgoEditor(trigger, onChange, tick)
             is TriggerCannulaAge         -> TriggerCannulaAgeEditor(trigger, onChange, tick)
             is TriggerInsulinAge         -> TriggerInsulinAgeEditor(trigger, onChange, tick)
@@ -292,6 +296,48 @@ fun TriggerBgAcceWeightEditor(t: TriggerBgAcceWeight, onChange: () -> Unit, tick
             valueRange = 0.0..1.0,
             step = 0.05,
             decimalPlaces = 2,
+            compact = true
+        )
+    }
+}
+
+@Composable
+fun TriggerNoiseEditor(t: TriggerNoise, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelRef = null,
+            value = t.noiseLevel.value,
+            onValueChange = { t.noiseLevel.value = it; onChange() },
+            valueRange = 0.0..4.0,
+            step = 1.0,
+            decimalPlaces = 0,
+            compact = true
+        )
+    }
+}
+
+@Composable
+fun TriggerNoiseSigmaEditor(t: TriggerNoiseSigma, onChange: () -> Unit, tick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    val isMmol = t.units == GlucoseUnit.MMOL
+    CompareRow(
+        comparator = t.comparator.value,
+        onComparatorChange = { t.comparator.value = it; onChange() },
+        label = ""
+    ) {
+        NumberInputRow(
+            labelRef = null,
+            value = t.sigma.value,
+            onValueChange = { t.sigma.value = it; onChange() },
+            valueRange = if (isMmol) 0.0..TriggerNoiseSigma.MMOL_MAX else 0.0..TriggerNoiseSigma.MGDL_MAX,
+            step = if (isMmol) 0.01 else 0.1,
+            decimalPlaces = if (isMmol) 2 else 1,
+            unitLabel = if (isMmol) CoreUiStrings.units_mmol else CoreUiStrings.units_mgdl,
             compact = true
         )
     }
