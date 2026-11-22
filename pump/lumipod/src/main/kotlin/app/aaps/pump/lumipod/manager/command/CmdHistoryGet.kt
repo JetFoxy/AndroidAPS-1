@@ -6,6 +6,8 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.equil.database.EquilHistoryRecord
 import app.aaps.pump.equil.manager.EquilManager
+import app.aaps.pump.lumipod.manager.LumipodAlarmEvent
+import app.aaps.pump.lumipod.manager.LumipodAlarmTable
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -29,6 +31,7 @@ class CmdHistoryGet(
     private var largeRate = ""
     private var timestamp = 0L
     private var index = 0
+    private var recordPort = 0
     private var type = 0
     private var level = 0
     private var parm = 0
@@ -69,6 +72,7 @@ class CmdHistoryGet(
         rate = (plaintext[14].toInt() and 0xff) or ((plaintext[15].toInt() and 0xff) shl 8)
         largeRate = byteArrayOf(plaintext[16], plaintext[17]).joinToString("") { "%02x".format(it) }
         index = (plaintext[18].toInt() and 0xff) or ((plaintext[19].toInt() and 0xff) shl 8)
+        recordPort = plaintext[20].toInt() and 0xff
         type = plaintext[21].toInt() and 0xff
         level = plaintext[22].toInt() and 0xff
         parm = plaintext[23].toInt() and 0xff
@@ -81,14 +85,35 @@ class CmdHistoryGet(
         // construction and needs no catching up. This also keeps `medicine == 0` on rewind-phase
         // records (type 7/8, K.3.10) from ever reaching currentInsulin (closes PLAN N.3).
         // CmdHistoryGet's job here is only the event log via decodeHistory below.
-        if (currentIndex != 0) equilManager.decodeHistory(plaintext)
+        if (currentIndex != 0) {
+            equilManager.decodeHistory(plaintext)
+            // P.E1 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the last-read pointer advances
+            // on a successful decode, by the record's own index — mirroring equil's
+            // setStartHistoryIndex(historyGet.currentIndex) — never by the advertisement, which
+            // stops while the pod is connected and froze the old single-read poll. Index 0 is no
+            // record at all (the pump counts from 1): advancing onto it would send the next walk
+            // back to index 1 and re-read the whole log every poll.
+            if (index > 0) equilManager.setStartHistoryIndex(index)
+        }
         currentIndex = index
         equilManager.setLastDataTime(System.currentTimeMillis())
+        // P.E2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): alert/recover-grade pump events
+        // (occlusion, motor error, empties, ...) are logged loudly with their official 2.4.2 name,
+        // so a delivery-stopping event is findable in the logs even before any notification wiring
+        // runs. Ordinary records keep the debug toString below.
+        val event = LumipodAlarmEvent.eventOf(recordPort, type, level)
+        if (LumipodAlarmTable.isUserFacingAlarm(recordPort, type, level) || event in LumipodAlarmEvent.RECOVER_EVENTS) {
+            aapsLogger.warn(
+                LTag.PUMPCOMM,
+                "Lumipod pump event index=$index ${LumipodAlarmEvent.nameOf(event) ?: "0x" + event.toString(16)} " +
+                    "(port=$recordPort type=$type level=$level parm=$parm)"
+            )
+        }
         aapsLogger.debug(LTag.PUMPCOMM, toString())
     }
 
     override fun toString(): String =
-        "CmdHistoryGet{battery=$battery, medicine=$medicine, rate=$rate, largeRate=$largeRate, date=${dateUtil.dateAndTimeAndSecondsString(timestamp)}, index=$index, type=$type, level=$level, parm=$parm}"
+        "CmdHistoryGet{battery=$battery, medicine=$medicine, rate=$rate, largeRate=$largeRate, date=${dateUtil.dateAndTimeAndSecondsString(timestamp)}, index=$index, port=$recordPort, type=$type, level=$level, parm=$parm}"
 
     override fun getEventType(): EquilHistoryRecord.EventType? = null
 }

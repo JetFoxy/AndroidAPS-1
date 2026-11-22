@@ -35,7 +35,7 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
      * `[CMD_DATA][SUBTYPE_DEVICE_INFO][YY][MM][DD][HH][MM][SS][battery][medicine][rate lo][rate hi]
      * [largeRate lo][largeRate hi][index lo][index hi][port][type][level][parm]`.
      */
-    private fun historyPlaintext(battery: Int, medicine: Int, type: Int, index: Int): ByteArray =
+    private fun historyPlaintext(battery: Int, medicine: Int, type: Int, index: Int, port: Int = 0, level: Int = 0, parm: Int = 0): ByteArray =
         ByteArray(4) + byteArrayOf(
             LumipodOperationalCodec.CMD_DATA, LumipodOperationalCodec.SUBTYPE_DEVICE_INFO,
             26, 8, 30, 12, 0, 0,               // date: 2026-08-30 12:00:00
@@ -43,10 +43,10 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
             0, 0,                               // rate
             0, 0,                               // largeRate
             (index and 0xff).toByte(), ((index shr 8) and 0xff).toByte(),
-            0,                                   // port (unused by CmdHistoryGet)
+            port.toByte(),                      // [20] port — the byte toString used to swallow (P.7 confusion)
             type.toByte(),
-            0,                                   // level
-            0                                    // parm
+            level.toByte(),
+            parm.toByte()
         )
 
     @Test
@@ -87,5 +87,52 @@ class CmdHistoryGetTest : TestBaseWithProfile() {
         cmd.parseOperationalResponse(historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1))
 
         verify(equilManager, never()).decodeHistory(any())
+    }
+
+    // --- P.E2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the record's port byte must be
+    // visible in toString (its omission is what made the P.7 record layout look uncomposable), and
+    // alert/recover-grade events must be logged loudly with their official 2.4.2 name. ---
+
+    @Test
+    fun `toString reports the record's port byte`() {
+        val cmd = CmdHistoryGet(1637, aapsLogger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 40, medicine = 145, type = 2, index = 1638, port = 4, level = 2, parm = 2)
+        )
+
+        org.junit.jupiter.api.Assertions.assertTrue(cmd.toString().contains("port=4"), cmd.toString())
+    }
+
+    @Test
+    fun `an alert-grade event record is logged at warn with its official name`() {
+        val logger = org.mockito.kotlin.mock<app.aaps.core.interfaces.logging.AAPSLogger>()
+        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 40, medicine = 145, type = 2, index = 1638, port = 4, level = 2, parm = 2)
+        )
+
+        val msg = org.mockito.kotlin.argumentCaptor<String>()
+        verify(logger).warn(
+            org.mockito.kotlin.eq(app.aaps.core.interfaces.logging.LTag.PUMPCOMM),
+            msg.capture()
+        )
+        org.junit.jupiter.api.Assertions.assertTrue(msg.firstValue.contains("ALARM_PUMP_OCCLUSION"), msg.firstValue)
+    }
+
+    @Test
+    fun `an ordinary record is not logged at warn`() {
+        val logger = org.mockito.kotlin.mock<app.aaps.core.interfaces.logging.AAPSLogger>()
+        val cmd = CmdHistoryGet(1637, logger, preferences, dateUtil, equilManager, operationalState)
+
+        cmd.parseOperationalResponse(
+            historyPlaintext(battery = 40, medicine = 145, type = 0, index = 1638, port = 4, level = 0, parm = 0)
+        )
+
+        verify(logger, never()).warn(
+            org.mockito.kotlin.eq(app.aaps.core.interfaces.logging.LTag.PUMPCOMM),
+            org.mockito.kotlin.any()
+        )
     }
 }

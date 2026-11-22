@@ -59,6 +59,7 @@ import app.aaps.pump.lumipod.manager.LumipodAlarmEvent
 import app.aaps.pump.lumipod.manager.LumipodAlarmTable
 import app.aaps.pump.lumipod.manager.LumipodCommandOwner
 import app.aaps.pump.lumipod.manager.LumipodCommandOwnerTimeoutException
+import app.aaps.pump.lumipod.manager.LumipodHistoryWalk
 import app.aaps.pump.lumipod.manager.LumipodIdentity
 import app.aaps.pump.lumipod.manager.LumipodOperationalState
 import app.aaps.pump.lumipod.manager.LumipodReservoirAlarm
@@ -169,6 +170,16 @@ class LumipodPumpPlugin @Inject constructor(
     private val connectionHeldForFill = AtomicBoolean(false)
     @Volatile private var activeBolus: ActiveBolus? = null
 
+    /**
+     * P.E4 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the newest user-facing pump alarm
+     * this session saw, kept so [clearPumpAlarm] can acknowledge the real event
+     * (eventIndex/event/eventValue straight off its history record) instead of the reservoir-low
+     * hardcode. Volatile: written from the alarm subscriber's scope, read from the preference
+     * button's. Session-scoped on purpose — after a restart no alarm has been seen yet and the
+     * fallback below still gives the button its old meaning.
+     */
+    @Volatile private var lastPumpAlarm: EventEquilAlarm? = null
+
     // The pump reliably redelivers round-3's response a second time ~150-300ms after the first
     // (confirmed live to sometimes take up to ~170ms to fully arrive chunk-by-chunk). If baseCmd
     // has already switched to the next command by the time that redelivery lands, it's mistaken
@@ -229,16 +240,30 @@ class LumipodPumpPlugin @Inject constructor(
         rxBus.toFlow(EventEquilAlarm::class)
             .collectResilient(newScope, aapsLogger, LTag.PUMP) { eventEquilAlarm ->
                 // doc/LUMIPOD_ALARM_TABLE_AUDIT_PLAN_2026-09-03.md: some (port, type, level) triples
-                // in equil's shared alarm table don't mean the same thing on Lumipod hardware. This
-                // AAPS version's EventEquilAlarm carries only the resolved message string, not that
-                // triple -- passing nulls makes the table a deliberate no-op (see its kdoc) instead
-                // of guessing, so behaviour matches equil's own unfiltered handling until the triple
-                // is available on the event again.
-                if (!LumipodAlarmTable.isKnownFalsePositive(null, null, null)) {
+                // in equil's shared alarm table don't mean the same thing on Lumipod hardware, and a
+                // null triple (an alarm not raised from a history record) stays unclassifiable —
+                // both filters below are deliberate no-ops for it. P.E2 of
+                // doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md re-attached the record's raw
+                // triple to this event, so the audit filters work on real data again.
+                if (!LumipodAlarmTable.isKnownFalsePositive(eventEquilAlarm.port, eventEquilAlarm.type, eventEquilAlarm.level)) {
+                    // P.E3: the official 2.4.2 app popups its ALERT_TYPE events no matter what it is
+                    // doing at that moment. Occlusion typically builds up while basal runs — the old
+                    // bolus-performing-only gate let the pod stop delivery with no notice, no sound
+                    // and no status change. Records outside the ALERT set are ordinary notifications
+                    // on the official app too; they surface in the logs (see CmdHistoryGet), not as
+                    // popups.
+                    if (LumipodAlarmTable.isUserFacingAlarm(eventEquilAlarm.port, eventEquilAlarm.type, eventEquilAlarm.level)) {
+                        notificationManager.dismiss(NotificationId.EQUIL_ALARM)
+                        // An old record replayed late by the P.E1 history walk must not blare
+                        // (sound=false, exactly like equil's own subscriber).
+                        notificationManager.post(
+                            NotificationId.EQUIL_ALARM, eventEquilAlarm.tips,
+                            sound = if (eventEquilAlarm.sound) AlarmSound.ALARM else null
+                        )
+                        lastPumpAlarm = eventEquilAlarm
+                    }
                     commandQueue.performing()?.let {
                         if (it.commandType == Command.CommandType.BOLUS) {
-                            notificationManager.dismiss(NotificationId.EQUIL_ALARM)
-                            notificationManager.post(NotificationId.EQUIL_ALARM, eventEquilAlarm.tips, sound = AlarmSound.ALARM)
                             stopBolusDelivering()
                         }
                     }
@@ -346,27 +371,41 @@ class LumipodPumpPlugin @Inject constructor(
      * regression, not a convenience. See [CmdEventConfirmSet]'s kdoc for the wire-level safety
      * argument (why this must go out on `PORT_CONFIG`, never `PORT_CONTROL`).
      *
-     * [eventIndex]/`event`/`eventValue` are a first hypothesis, **not** a recovered record
-     * layout. In the official app all three come from the alarm's history record
-     * (eventPort/eventType/eventLevel/eventValue), but this driver's [CmdHistoryGet] parse does
-     * not line up with those four fields — byte `[20]` of the record is unparsed, and the logged
-     * alarm record 1705 (`type=1, level=1, parm=0`) does not compose into `0x040101` under any
-     * obvious mapping (doc/LUMIPOD_OPERATIONAL_PORT_FIX_2026-08-10.md § "P.7 SOLVED"). Until a
-     * real history scan settles that layout (deliberately out of scope for P.7), this button
-     * acknowledges "the most recent reservoir-low warning" against the pump's current
-     * `historyIndex`, with `eventValue = 0`. All three are trivially easy to change once
-     * hardware disagrees, and whether acknowledging clears the LED at all — rather than only the
-     * official app's own dialog — is likewise unverified.
+     * P.E4 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the record layout is a fact now,
+     * not a hypothesis — [CmdHistoryGet] reads port/type/level straight from bytes `[20..22]` and
+     * the eventValue from `[23]`, matching the official 2.4.2 app's PumpEventType exactly (P.7's
+     * "uncomposable" record 1705 was a logging artifact of the old toString, resolved in the
+     * plan). So when an alarm has been seen this session, the button acknowledges **that**
+     * event: eventIndex/event/eventValue all from its history record, the exact triple
+     * `SET_EVENT_CONFIRMED` carries in the official app. Before any alarm has arrived, the old
+     * fallback stands (most recent reservoir-low against the current historyIndex, eventValue 0)
+     * so the button keeps a sensible no-alarm-seen meaning. Whether acknowledging clears the LED
+     * at all — rather than only the official app's own dialog — is still unverified on hardware.
      */
     private suspend fun clearPumpAlarm() {
-        val eventIndex = equilManager.equilState?.historyIndex ?: run {
-            notificationManager.post(NotificationId.EQUIL_ALARM, rh.gs(app.aaps.pump.equil.R.string.equil_error))
-            return
+        val recordIndex = lastPumpAlarm?.eventIndex
+        val recordPort = lastPumpAlarm?.port
+        val recordType = lastPumpAlarm?.type
+        val recordLevel = lastPumpAlarm?.level
+        val eventIndex: Int
+        val event: Int
+        val eventValue: Int
+        if (recordIndex != null && recordPort != null && recordType != null && recordLevel != null) {
+            eventIndex = recordIndex
+            event = LumipodAlarmEvent.eventOf(recordPort, recordType, recordLevel)
+            eventValue = lastPumpAlarm?.parm ?: 0
+        } else {
+            eventIndex = equilManager.equilState?.historyIndex ?: run {
+                notificationManager.post(NotificationId.EQUIL_ALARM, rh.gs(app.aaps.pump.equil.R.string.equil_error))
+                return
+            }
+            event = LumipodAlarmEvent.WARNING_PUMP_RESERVOIR_LOW
+            eventValue = 0
         }
         val command = CmdEventConfirmSet(
             eventIndex = eventIndex,
-            event = LumipodAlarmEvent.WARNING_PUMP_RESERVOIR_LOW,
-            eventValue = 0,
+            event = event,
+            eventValue = eventValue,
             aapsLogger = aapsLogger,
             preferences = preferences,
             equilManager = equilManager,
@@ -584,8 +623,14 @@ class LumipodPumpPlugin @Inject constructor(
         // queue worker's own polling, so awaiting another customCommand here directly would
         // deadlock against the same worker that must process it.
         pluginScope.launch {
-            equilManager.getHistoryIndex()?.let { index ->
-                commandQueue.customCommand(CmdHistoryGet(index, aapsLogger, preferences, dateUtil, equilManager, lumipodOperationalState))
+            // P.E1 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): walk the backlog like equil
+            // does (EquilManager.loadEquilHistory), oldest first, at most
+            // LumipodHistoryWalk.MAX_PER_POLL records per status poll. The old single read fired one
+            // CmdHistoryGet at the pod-state index, which freezes while connected, so events recorded
+            // after the connect-time advert harvest — an occlusion, most importantly — were read only
+            // by luck. The pointer itself advances in CmdHistoryGet on each successful decode.
+            for (walkIndex in LumipodHistoryWalk.indicesToRead(equilManager.getStartHistoryIndex(), equilManager.getHistoryIndex())) {
+                commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, equilManager, lumipodOperationalState))
             }
             // PLAN N.1: CmdDeviceInfoGet intentionally NOT queued here. It accounted for all 135
             // BAD_DECRYPT errors in the N.0 baseline window and failed 100% of the time (3 retries

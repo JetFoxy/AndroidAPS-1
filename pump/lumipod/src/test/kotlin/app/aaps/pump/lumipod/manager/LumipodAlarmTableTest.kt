@@ -58,4 +58,49 @@ class LumipodAlarmTableTest {
         assertFalse(LumipodAlarmTable.isKnownFalsePositive(4, null, 0))
         assertFalse(LumipodAlarmTable.isKnownFalsePositive(4, 8, null))
     }
+
+    // --- isUserFacingAlarm: the official 2.4.2 ALERT_TYPE set as the notification gate ---
+
+    @Test
+    fun `every delivery-stopping alarm is user facing regardless of what is running`() {
+        // The headline case: occlusion on basal must reach the user, not only during a bolus.
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 2, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 3, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 1, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(5, 0, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(5, 1, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 6, 2))
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(5, 2, 2))
+    }
+
+    @Test
+    fun `warnings the official app alerts on are user facing`() {
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 1, 1)) // reservoir low
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(5, 0, 1)) // battery low
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 6, 1)) // about to auto off
+        assertTrue(LumipodAlarmTable.isUserFacingAlarm(4, 6, 0)) // about to auto off notification
+    }
+
+    @Test
+    fun `the two audited false positives are never user facing`() {
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 8, 0)) // fill/rewind
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 3, 0)) // pump-back
+    }
+
+    @Test
+    fun `ordinary notifications are not user facing`() {
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 0, 0)) // rate changed
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 7, 0)) // priming
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 5, 0)) // deliver suspend
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 12, 0)) // suspend 15
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 9, 0)) // more-unknown
+    }
+
+    @Test
+    fun `unknown triples and null components are not user facing`() {
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(9, 9, 9))
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(null, 2, 2))
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, null, 2))
+        assertFalse(LumipodAlarmTable.isUserFacingAlarm(4, 2, null))
+    }
 }

@@ -56,4 +56,21 @@ object LumipodAlarmTable {
         if (port == null || type == null || level == null) return false
         return Triple(port, type, level) in KNOWN_WRONG_TRIPLES
     }
+
+    /**
+     * P.E3 gate (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): true when `(port, type, level)`
+     * is one of the official 2.4.2 `ALERT_TYPE` events — the set the official app shows as a
+     * popup alert, **regardless of what the pump or the app is doing at that moment**. This is
+     * what lets an occlusion on basal reach the user, which the bolus-performing-only gate of the
+     * old `EventEquilAlarm` subscriber never did. The two [isKnownFalsePositive] triples
+     * (`(4,8,0)` fill, `(4,3,0)` pump-back) are excluded even though `(4,3,0)` still resolves in
+     * equil's shared alarm table; ordinary notifications (rate change, priming, suspend, ...) are
+     * not user-facing on the official app either. Null components stay unclassifiable — same
+     * conservative rule as [isKnownFalsePositive].
+     */
+    fun isUserFacingAlarm(port: Int?, type: Int?, level: Int?): Boolean {
+        if (port == null || type == null || level == null) return false
+        if (isKnownFalsePositive(port, type, level)) return false
+        return LumipodAlarmEvent.eventOf(port, type, level) in LumipodAlarmEvent.ALERT_EVENTS
+    }
 }
