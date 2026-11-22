@@ -304,7 +304,9 @@ class EquilManagerTest : TestBaseWithProfile() {
 
         equilManager.decodeHistory(historyRecord(1700, now - 2 * minute, 4, 2, 2))
 
-        assertEquals(listOf(EventEquilAlarm("Blockage", sound = true)), alarms)
+        // P.E2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the alarm carries its record's
+        // full wire triple and event index, not only the resolved string.
+        assertEquals(listOf(EventEquilAlarm("Blockage", sound = true, port = 4, type = 2, level = 2, parm = 0, eventIndex = 1700)), alarms)
         verify(equilHistoryRecordDao).insert(argThat<EquilHistoryRecord> { type == EquilHistoryRecord.EventType.EQUIL_ALARM && note == "Blockage" })
     }
 
@@ -315,7 +317,7 @@ class EquilManagerTest : TestBaseWithProfile() {
 
         equilManager.decodeHistory(historyRecord(1700, now - 120 * minute, 4, 2, 2))
 
-        assertEquals(listOf(EventEquilAlarm("Blockage", sound = false)), alarms)
+        assertEquals(listOf(EventEquilAlarm("Blockage", sound = false, port = 4, type = 2, level = 2, parm = 0, eventIndex = 1700)), alarms)
     }
 
     @Test
