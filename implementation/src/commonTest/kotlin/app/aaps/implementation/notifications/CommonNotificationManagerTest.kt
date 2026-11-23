@@ -160,6 +160,24 @@ class CommonNotificationManagerTest {
     }
 
     @Test
+    fun `an explicit custom sound wins over the stored mapping`() = runTest {
+        customSounds.set(NotificationId.TOAST_ALARM, "mapped.m4a")
+        val sut = createSut()
+
+        sut.postWithCustomSound(
+            id = NotificationId.TOAST_ALARM,
+            text = "x",
+            level = NotificationLevel.URGENT,
+            validMinutes = 0,
+            sound = AlarmSound.ALARM,
+            customSound = "explicit.m4a"
+        )
+
+        assertEquals("explicit.m4a", platform.lastShown?.customSound)
+        assertEquals("explicit.m4a", platform.audibleCustomSound)
+    }
+
+    @Test
     fun `a stored file is attached to the posted notification`() = runTest {
         customSounds.set(NotificationId.TOAST_ALARM, "mine.m4a")
         val sut = createSut()

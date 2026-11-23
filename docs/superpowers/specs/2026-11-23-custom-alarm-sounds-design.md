@@ -91,6 +91,13 @@ test. Row labels are the enum names prettified (`PUMP_ERROR` → `Pump error`): 
 per-notification display name, and 28 new localized strings would be worse than an honest English
 label.
 
+**D5b. The automation "Notification" action can carry its own sound.**
+Automation messages are posted by `ActionNotification` as `AUTOMATION_MESSAGE` (IMPORTANT, silent),
+and one id is shared by every automation, so the per-id screen cannot express "this automation has
+this sound". The action therefore stores its own choice in its JSON (`sound`: empty, `alarm`, or a
+stored file name) and posts through `NotificationManager.postWithCustomSound`, raising the level to
+URGENT only when a sound was chosen. The file picker is shared with the alarm-sounds screen.
+
 **D6. Preview goes through the same player.**
 `AlarmSoundPlayer.play(AlarmSound.ALARM, OWNER_PREVIEW, customSound = name)`, stopped by the button
 or on leaving the screen. No notification is posted and no alarm state is touched.

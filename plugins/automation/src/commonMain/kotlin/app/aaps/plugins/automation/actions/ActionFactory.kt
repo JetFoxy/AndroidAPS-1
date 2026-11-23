@@ -1,6 +1,7 @@
 package app.aaps.plugins.automation.actions
 
 import app.aaps.core.interfaces.alerts.ReminderScheduler
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.autotune.Autotune
 import app.aaps.core.interfaces.configuration.Config
@@ -64,7 +65,8 @@ class ActionFactory(
     private val exportPasswordDataStore: ExportPasswordDataStore,
     private val configBuilder: ConfigBuilder,
     private val uel: UserEntryLogger,
-    private val automationStateInterface: AutomationStateInterface
+    private val automationStateInterface: AutomationStateInterface,
+    private val userAlarmSoundFiles: UserAlarmSoundFiles
 ) {
 
     /** A new, empty instance of every action type, for the "choose an action" list. */
@@ -82,7 +84,7 @@ class ActionFactory(
     fun actionDisableScene() = ActionDisableScene(aapsLogger, rh, pumpEnactResultProvider, sceneApi, sceneIconResolver)
     fun actionDummy() = ActionDummy(aapsLogger, rh, pumpEnactResultProvider)
     fun actionEnableScene() = ActionEnableScene(aapsLogger, rh, pumpEnactResultProvider, sceneApi, sceneIconResolver)
-    fun actionNotification() = ActionNotification(aapsLogger, rh, pumpEnactResultProvider, rxBus, notificationManager, persistenceLayer, dateUtil)
+    fun actionNotification() = ActionNotification(aapsLogger, rh, pumpEnactResultProvider, rxBus, notificationManager, persistenceLayer, dateUtil, userAlarmSoundFiles)
     fun actionProfileSwitch() = ActionProfileSwitch(aapsLogger, rh, pumpEnactResultProvider, profileRepository, profileFunction, dateUtil)
     fun actionProfileSwitchPercent() = ActionProfileSwitchPercent(aapsLogger, rh, pumpEnactResultProvider, profileFunction, triggerDeps)
     fun actionRunAutotune() = ActionRunAutotune(aapsLogger, rh, pumpEnactResultProvider, rh, autotunePlugin, profileFunction, activePlugin, preferences)

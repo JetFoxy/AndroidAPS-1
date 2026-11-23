@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.core.ui.compose.alerts.AlarmSoundFilePicker
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsTopAppBar
 import app.aaps.core.ui.compose.metroViewModel
@@ -48,9 +49,10 @@ fun AlarmSoundsScreen(
     DisposableEffect(Unit) { onDispose { viewModel.onStopPreview() } }
 
     AlarmSoundFilePicker(
-        target = state.pickerTarget,
-        onPicked = { id, uri ->
-            if (uri == null) viewModel.onPickerDismissed()
+        active = state.pickerTarget != null,
+        onPicked = { uri ->
+            val id = state.pickerTarget
+            if (id == null || uri == null) viewModel.onPickerDismissed()
             else scope.launch { viewModel.pick(id, uri) }
         },
         onDismissed = viewModel::onPickerDismissed

@@ -66,7 +66,8 @@ ActionsTestBase : TestBaseWithProfile() {
             triggerDeps, aapsLogger, text, { pumpEnactResultProvider() }, rxBus, dateUtil, mock<ReminderScheduler>(),
             config, persistenceLayer, profileFunction, profileRepository, profileUtil, glucoseStatusProvider,
             notificationManager, activePlugin, preferences, sceneApi, sceneIconResolver, smsCommunicator,
-            autotunePlugin, importExportPrefs, exportPasswordDataStore, configBuilder, uel, automationStateInterface
+            autotunePlugin, importExportPrefs, exportPasswordDataStore, configBuilder, uel, automationStateInterface,
+            mock()
         )
     }
 

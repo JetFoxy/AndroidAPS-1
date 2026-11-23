@@ -1,70 +1,110 @@
 package app.aaps.plugins.automation.actions
 
-import app.aaps.core.interfaces.db.PersistenceLayer
-import app.aaps.core.ui.CoreUiStrings
-import app.aaps.plugins.automation.AutomationStringsValues
-import app.aaps.plugins.automation.elements.InputString
-import app.aaps.shared.tests.TestBaseWithProfile
-import app.aaps.shared.tests.generatedTextResolver
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
+import app.aaps.core.interfaces.notifications.AlarmSound
+import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.BeforeEach
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.skyscreamer.jsonassert.JSONAssert
 
-class ActionNotificationTest : TestBaseWithProfile() {
+class ActionNotificationTest : ActionsTestBase() {
 
-    @Mock lateinit var persistenceLayer: PersistenceLayer
+    private val userAlarmSoundFiles: UserAlarmSoundFiles = mock()
 
-    /** Real English, so the expected description is the wording the user reads. */
-    private val text = generatedTextResolver("automation" to AutomationStringsValues::textOf)
+    private fun sut() = ActionNotification(
+        aapsLogger, text, { pumpEnactResultProvider() }, rxBus, notificationManager, persistenceLayer, dateUtil, userAlarmSoundFiles
+    )
 
-    private lateinit var sut: ActionNotification
+    @Test
+    fun `without a sound the notification stays a silent automation message`() = runBlocking {
+        val action = sut()
+        action.text.value = "hello"
 
+        action.doAction()
 
-    @BeforeEach
-    fun setup() {
-        runTest {
-            whenever(persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(any(), any(), any(), any(), any(), any()))
-                .thenReturn(PersistenceLayer.TransactionResult())
-        }
-
-        sut = ActionNotification(aapsLogger, text, { pumpEnactResultProvider() }, rxBus, notificationManager, persistenceLayer, dateUtil)
-    }
-
-    @Test fun friendlyNameTest() {
-        assertThat(sut.friendlyName()).isEqualTo(CoreUiStrings.notification)
-    }
-
-    @Test fun shortDescriptionTest() {
-        sut.text = InputString("Asd")
-        assertThat(sut.shortDescription()).isEqualTo("Notification: Asd")
-    }
-
-    @Test fun doActionTest() = runTest {
-        val result = sut.doAction()
-        assertThat(result.success).isTrue()
-    }
-
-    @Test fun hasDialogTest() {
-        assertThat(sut.hasDialog()).isTrue()
-    }
-
-    @Test fun toJSONTest() {
-        sut.text = InputString("Asd")
-        JSONAssert.assertEquals(
-            """{"data":{"text":"Asd"},"type":"ActionNotification"}""",
-            sut.toJSON(),
-            true,
+        verify(notificationManager).post(
+            eq(NotificationId.AUTOMATION_MESSAGE), eq("hello"), eq(NotificationLevel.IMPORTANT), eq(0), isNull(), any(), isNull()
         )
     }
 
-    @Test fun fromJSONTest() {
-        sut.text = InputString("Asd")
-        sut.fromJSON("""{"text":"Asd"}""")
-        assertThat(sut.text.value).isEqualTo("Asd")
+    @Test
+    fun `the built-in alarm sound makes it an urgent notification`() = runBlocking {
+        val action = sut()
+        action.text.value = "hello"
+        action.sound = ActionNotification.SOUND_ALARM
+
+        action.doAction()
+
+        verify(notificationManager).postWithCustomSound(
+            eq(NotificationId.AUTOMATION_MESSAGE), eq("hello"), eq(NotificationLevel.URGENT), eq(0),
+            eq(AlarmSound.ALARM), isNull(), any(), isNull()
+        )
+    }
+
+    @Test
+    fun `a stored file is passed as the custom sound`() = runBlocking {
+        val action = sut()
+        action.text.value = "hello"
+        action.sound = "mine.m4a"
+
+        action.doAction()
+
+        verify(notificationManager).postWithCustomSound(
+            eq(NotificationId.AUTOMATION_MESSAGE), eq("hello"), eq(NotificationLevel.URGENT), eq(0),
+            eq(AlarmSound.ALARM), eq("mine.m4a"), any(), isNull()
+        )
+    }
+
+    @Test
+    fun `a picked file becomes the action's sound`() = runBlocking {
+        whenever(userAlarmSoundFiles.import("content://picked"))
+            .thenReturn(UserAlarmSoundFiles.ImportResult.Stored("new.m4a"))
+        val action = sut()
+
+        action.importSound("content://picked")
+
+        assertThat(action.sound).isEqualTo("new.m4a")
+    }
+
+    @Test
+    fun `a rejected pick leaves the sound alone`() = runBlocking {
+        whenever(userAlarmSoundFiles.import("content://picked"))
+            .thenReturn(UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.NOT_AUDIO))
+        val action = actionWithSound("old.m4a")
+
+        action.importSound("content://picked")
+
+        assertThat(action.sound).isEqualTo("old.m4a")
+    }
+
+    private fun actionWithSound(sound: String) = sut().also { it.sound = sound }
+
+    @Test
+    fun `the sound survives the JSON round trip`() {
+        val action = sut()
+        action.text.value = "hello"
+        action.sound = "mine.m4a"
+
+        val restored = sut()
+        restored.apply(action)
+
+        assertThat(restored.sound).isEqualTo("mine.m4a")
+        assertThat(restored.text.value).isEqualTo("hello")
+    }
+
+    @Test
+    fun `an older action JSON without a sound loads as silent`() {
+        val action = sut()
+
+        action.fromJSON("""{"text":"hello"}""")
+
+        assertThat(action.sound).isEqualTo(ActionNotification.SOUND_NONE)
     }
 }

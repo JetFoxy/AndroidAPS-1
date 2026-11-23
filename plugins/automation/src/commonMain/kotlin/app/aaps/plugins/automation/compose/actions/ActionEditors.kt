@@ -2,10 +2,17 @@ package app.aaps.plugins.automation.compose.actions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.aaps.core.data.configuration.Constants
@@ -13,6 +20,8 @@ import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.Scene
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.NumberInputRow
+import app.aaps.core.ui.compose.alerts.AlarmSoundFilePicker
+import app.aaps.core.ui.compose.alerts.alarmSoundFilePickingSupported
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.plugins.automation.AutomationStrings
 import app.aaps.plugins.automation.actions.Action
@@ -39,6 +48,7 @@ import app.aaps.plugins.automation.compose.elements.InputStringEditor
 import app.aaps.plugins.automation.compose.elements.InputWeekDayEditor
 import app.aaps.plugins.automation.compose.elements.LabelWithElementRow
 import app.aaps.plugins.automation.elements.InputPercent
+import kotlinx.coroutines.launch
 
 @Composable
 fun ActionEditor(
@@ -108,6 +118,60 @@ fun ActionNotificationEditor(a: ActionNotification, onChange: () -> Unit) {
         onValueChange = { a.text.value = it; onChange() },
         label = stringResource(AutomationStrings.message_short)
     )
+    var picking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlarmSoundFilePicker(
+        active = picking,
+        onPicked = { uri ->
+            picking = false
+            if (uri != null) scope.launch {
+                when (a.importSound(uri)) {
+                    is app.aaps.core.interfaces.alerts.UserAlarmSoundFiles.ImportResult.Stored -> {
+                        failed = false
+                        onChange()
+                    }
+
+                    else -> failed = true
+                }
+            }
+        },
+        onDismissed = {
+            picking = false
+            failed = true
+        }
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = when {
+                a.sound == ActionNotification.SOUND_NONE  -> stringResource(AutomationStrings.notification_sound_none)
+                a.sound == ActionNotification.SOUND_ALARM -> stringResource(AutomationStrings.notification_sound_alarm)
+                a.soundExists()                          -> a.sound
+                else                                     -> stringResource(AutomationStrings.notification_sound_missing, a.sound)
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (alarmSoundFilePickingSupported()) {
+                OutlinedButton(onClick = { picking = true }) {
+                    Text(stringResource(AutomationStrings.notification_sound_choose))
+                }
+            }
+            OutlinedButton(onClick = { a.sound = ActionNotification.SOUND_ALARM; failed = false; onChange() }) {
+                Text(stringResource(AutomationStrings.notification_sound_alarm))
+            }
+            OutlinedButton(onClick = { a.sound = ActionNotification.SOUND_NONE; failed = false; onChange() }) {
+                Text(stringResource(AutomationStrings.notification_sound_none))
+            }
+        }
+        if (failed) {
+            Text(
+                text = stringResource(AutomationStrings.notification_sound_failed),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
 }
 
 @Composable
