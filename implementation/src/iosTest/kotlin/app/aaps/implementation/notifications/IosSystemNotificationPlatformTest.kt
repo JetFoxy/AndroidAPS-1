@@ -54,8 +54,10 @@ class IosSystemNotificationPlatformTest {
     private class RecordingAlarmPlayer : AlarmSoundPlayer {
 
         val calls = mutableListOf<String>()
+        var lastCustomSound: String? = null
 
-        override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long) {
+        override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long, customSound: String?) {
+            lastCustomSound = customSound
             calls.add("play:${sound.name}")
         }
 
@@ -260,6 +262,13 @@ class IosSystemNotificationPlatformTest {
         platform.setAudibleAlarm(8, AlarmSound.ALARM)
 
         assertEquals(listOf("play:ERROR", "play:ALARM"), alarmPlayer.calls)
+    }
+
+    @Test
+    fun `a custom sound reaches the player even though iOS ignores it`() {
+        platform.setAudibleAlarm(7, AlarmSound.ERROR, "mine.m4a")
+
+        assertEquals("mine.m4a", alarmPlayer.lastCustomSound)
     }
 
     @Test

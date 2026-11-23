@@ -209,7 +209,7 @@ class IosSystemNotificationPlatform(
             alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_INTERNAL)
             aapsLogger.debug(LTag.NOTIFICATION, "Alarm audio stopped")
         } else {
-            alarmSoundPlayer.play(sound, AlarmSoundPlayer.OWNER_INTERNAL)
+            alarmSoundPlayer.play(sound, AlarmSoundPlayer.OWNER_INTERNAL, customSound = customSound)
             aapsLogger.debug(LTag.NOTIFICATION, "Alarm audio owner is now $instanceKey ($sound)")
         }
     }

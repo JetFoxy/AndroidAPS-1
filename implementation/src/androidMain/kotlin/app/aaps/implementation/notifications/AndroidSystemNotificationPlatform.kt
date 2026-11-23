@@ -122,7 +122,7 @@ class AndroidSystemNotificationPlatform(
         // Called again with the same key means "keep playing" - restarting would reset the ramp.
         if (instanceKey != soundingKey) {
             soundingKey = instanceKey
-            alarmSoundPlayer().play(sound, AlarmSoundPlayer.OWNER_INTERNAL)
+            alarmSoundPlayer().play(sound, AlarmSoundPlayer.OWNER_INTERNAL, customSound = customSound)
         }
     }
 

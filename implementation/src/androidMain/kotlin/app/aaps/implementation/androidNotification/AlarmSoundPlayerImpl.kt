@@ -55,29 +55,31 @@ class AlarmSoundPlayerImpl(
     // --- main-looper-confined state ---
     private var player: MediaPlayer? = null
     private var currentSound: AlarmSound? = null
+    private var currentCustomSound: String? = null
     private var currentOwner: String? = null
     private var currentVolumeLevel = 0
 
     // Stable reference so a deferred start can be cancelled by doStop() during the channel-sound guard.
     private val startRunnable = Runnable { startMediaPlayer() }
 
-    override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long) {
-        handler.post { doPlay(sound, ownerTag, postedAtElapsedRealtime) }
+    override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long, customSound: String?) {
+        handler.post { doPlay(sound, ownerTag, postedAtElapsedRealtime, customSound) }
     }
 
     override fun stop(ownerTag: String) {
         handler.post { if (currentOwner == ownerTag) doStop() }
     }
 
-    private fun doPlay(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long) {
+    private fun doPlay(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long, customSound: String?) {
         // Idempotent: a re-request of the exact same sound by the same owner while it's already
         // playing is a no-op. This lets ErrorActivity call play() when it foregrounds on top of an
         // alarm that AlarmNotificationManager already started (same OWNER_FULLSCREEN) without a
         // stop/restart audio glitch.
-        if (player != null && currentOwner == ownerTag && currentSound == sound) return
+        if (player != null && currentOwner == ownerTag && currentSound == sound && currentCustomSound == customSound) return
 
         doStop()
         currentSound = sound
+        currentCustomSound = customSound
         currentOwner = ownerTag
 
         // Only the full-screen path passes postedAt > 0 (it has an accompanying channel one-shot to
@@ -110,6 +112,7 @@ class AlarmSoundPlayerImpl(
         }
         player = null
         currentOwner = null
+        currentCustomSound = null
     }
 
     private fun startMediaPlayer() {

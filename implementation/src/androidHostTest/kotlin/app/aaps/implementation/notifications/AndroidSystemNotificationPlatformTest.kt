@@ -200,4 +200,28 @@ class AndroidSystemNotificationPlatformTest {
         ShadowLooper.idleMainLooper()
         assertThat(dismissed).isEqualTo(42)
     }
+
+    @Test
+    fun `a custom sound is forwarded to the player`() {
+        sut.setAudibleAlarm(42, AlarmSound.ALARM, "x.m4a")
+
+        verify(alarmSoundPlayer).play(AlarmSound.ALARM, AlarmSoundPlayer.OWNER_INTERNAL, 0L, "x.m4a")
+    }
+
+    @Test
+    fun `a repeated alarm key does not restart the custom sound`() {
+        sut.setAudibleAlarm(42, AlarmSound.ALARM, "x.m4a")
+        sut.setAudibleAlarm(42, AlarmSound.ALARM, "x.m4a")
+
+        verify(alarmSoundPlayer, org.mockito.kotlin.times(1)).play(AlarmSound.ALARM, AlarmSoundPlayer.OWNER_INTERNAL, 0L, "x.m4a")
+    }
+
+    @Test
+    fun `silence stops the player`() {
+        sut.setAudibleAlarm(42, AlarmSound.ALARM, "x.m4a")
+
+        sut.setAudibleAlarm(null, null, null)
+
+        verify(alarmSoundPlayer).stop(AlarmSoundPlayer.OWNER_INTERNAL)
+    }
 }

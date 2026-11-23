@@ -73,7 +73,8 @@ class IosAlarmSoundPlayer(
      * one-shot channel sound before starting the loop, and an iOS notification posted by
      * `IosSystemNotificationPlatform` deliberately carries no sound.
      */
-    override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long) {
+    override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long, customSound: String?) {
+        if (customSound != null) aapsLogger.debug(LTag.NOTIFICATION, "Custom alarm sound $customSound is not supported on iOS, using $sound")
         scope.launch { doPlay(sound, ownerTag) }
     }
 

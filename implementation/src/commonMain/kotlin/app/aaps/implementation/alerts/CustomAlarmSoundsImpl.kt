@@ -37,7 +37,7 @@ class CustomAlarmSoundsImpl(
         if (current.isEmpty()) preferences.put(StringKey.AlarmCustomSounds, "")
         else preferences.put(
             StringKey.AlarmCustomSounds,
-            buildJsonObject { current.toSortedMap().forEach { (key, value) -> put(key, value) } }.toString()
+            buildJsonObject { current.entries.sortedBy { it.key }.forEach { (key, value) -> put(key, value) } }.toString()
         )
     }
 
