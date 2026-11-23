@@ -28,9 +28,10 @@ import kotlinx.coroutines.launch
 class AlarmSoundsViewModel(
     private val customSounds: CustomAlarmSounds,
     private val userAlarmSoundFiles: UserAlarmSoundFiles,
-    private val alarmSoundPlayer: AlarmSoundPlayer,
-    private val filesSupported: Boolean = alarmSoundFilePickingSupported()
+    private val alarmSoundPlayer: AlarmSoundPlayer
 ) : ViewModel() {
+
+    internal var filesSupported: Boolean = alarmSoundFilePickingSupported()
 
     data class Row(
         val id: NotificationId,

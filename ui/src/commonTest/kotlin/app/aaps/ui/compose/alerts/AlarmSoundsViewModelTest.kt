@@ -125,7 +125,8 @@ class AlarmSoundsViewModelTest {
 
     @Test
     fun `choosing a file is refused where picking is unsupported`() {
-        val vm = AlarmSoundsViewModel(sounds, files, player, filesSupported = false)
+        val vm = viewModel()
+        vm.filesSupported = false
         vm.onOpen()
 
         vm.onChoose(NotificationId.PUMP_ERROR)
