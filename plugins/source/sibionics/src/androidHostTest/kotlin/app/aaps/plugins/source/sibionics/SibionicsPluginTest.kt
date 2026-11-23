@@ -1,8 +1,12 @@
 package app.aaps.plugins.source.sibionics
 
 import android.content.Context
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TrendArrow
+import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -13,24 +17,96 @@ import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.whenever
 
 class SibionicsPluginTest {
 
-    private fun plugin(prefs: FakePreferences): SibionicsPlugin =
+    private fun plugin(
+        prefs: FakePreferences,
+        persistenceLayer: PersistenceLayer = mock(PersistenceLayer::class.java),
+        config: Config = mock(Config::class.java),
+    ): SibionicsPlugin =
         SibionicsPlugin(
             mock(Context::class.java),
             mock(AAPSLogger::class.java),
             mock(TextResolver::class.java),
             prefs.prefs,
-            mock(Config::class.java),
+            config,
             mock(NotificationManager::class.java),
-            mock(PersistenceLayer::class.java),
+            persistenceLayer,
             mock(ActivePlugin::class.java),
         )
+
+    private fun sensorChange(timestamp: Long): TE =
+        TE(timestamp = timestamp, type = TE.Type.SENSOR_CHANGE, glucoseUnit = GlucoseUnit.MGDL)
+
+    @Test
+    fun aComputedSessionStartIsWrittenAsASensorChange() {
+        val persistence = mock(PersistenceLayer::class.java)
+        val startMs = 1_700_000_000_000L
+        runBlocking { whenever(persistence.getTherapyEventDataFromToTime(any(), any())).thenReturn(emptyList()) }
+
+        plugin(FakePreferences(), persistence).let { plugin ->
+            runBlocking { plugin.ensureSensorChange("SIBI:test", startMs) }
+        }
+
+        val captor = argumentCaptor<TE>()
+        runBlocking {
+            verify(persistence).insertPumpTherapyEventIfNewByTimestamp(
+                captor.capture(),
+                any(),
+                eq(Action.CAREPORTAL),
+                eq(Sources.Sibionics),
+                anyOrNull(),
+                any(),
+            )
+        }
+        assertEquals(startMs, captor.firstValue.timestamp)
+        assertEquals(TE.Type.SENSOR_CHANGE, captor.firstValue.type)
+    }
+
+    @Test
+    fun anExistingSensorChangeNearTheComputedStartIsNotDuplicated() {
+        val persistence = mock(PersistenceLayer::class.java)
+        val startMs = 1_700_000_000_000L
+        runBlocking {
+            whenever(persistence.getTherapyEventDataFromToTime(any(), any()))
+                .thenReturn(listOf(sensorChange(startMs + 60_000L)))
+        }
+
+        plugin(FakePreferences(), persistence).let { plugin ->
+            runBlocking { plugin.ensureSensorChange("SIBI:test", startMs) }
+        }
+
+        runBlocking {
+            verify(persistence, never()).insertPumpTherapyEventIfNewByTimestamp(any(), any(), any(), any(), anyOrNull(), any())
+        }
+    }
+
+    @Test
+    fun aFollowerDoesNotWriteSensorChanges() {
+        val persistence = mock(PersistenceLayer::class.java)
+        val config = mock(Config::class.java)
+        whenever(config.AAPSCLIENT).thenReturn(true)
+
+        plugin(FakePreferences(), persistence, config).let { plugin ->
+            runBlocking { plugin.ensureSensorChange("SIBI:test", 1_700_000_000_000L) }
+        }
+
+        verifyNoInteractions(persistence)
+    }
 
     @Test
     fun emittedMgdlValuesReachGlucoseValuesWithoutAnotherConversion() {

@@ -20,11 +20,13 @@ class SibionicsBleManagerProtocolTest {
     private class RecordingListener : SibionicsBleManager.Listener {
         val readings = mutableListOf<SibionicsBleManager.EmittedReading>()
         val statuses = mutableListOf<String>()
+        val sessionStarts = mutableListOf<Long>()
         override fun onReadings(values: List<SibionicsBleManager.EmittedReading>) { readings += values }
         override fun onStatus(status: String) { statuses += status }
         override fun onBattery(percent: Int?) = Unit
         override fun onError(message: String) { statuses += "error:$message" }
         override fun onDisconnected() = Unit
+        override fun onSessionStart(startMs: Long) { sessionStarts += startMs }
     }
 
     private class Fixture {
@@ -156,6 +158,8 @@ class SibionicsBleManagerProtocolTest {
         assertEquals(1, f.listener.readings[1].index)
         assertEquals(2, f.registry.loadLastIndex(f.record.sensorId))
         assertTrue(f.registry.loadStartTimeMs(f.record.sensorId) > previousStart)
+        assertEquals(2, f.listener.sessionStarts.size)
+        assertTrue(f.listener.sessionStarts[1] > f.listener.sessionStarts[0])
         f.manager.stop()
     }
 
@@ -300,6 +304,7 @@ class SibionicsBleManagerProtocolTest {
         assertEquals(2, f.listener.readings[0].index)
         assertTrue(f.listener.readings[0].glucoseMgdl > 0f)
         assertEquals(180f, f.listener.readings[0].rawMgdl, 0.001f)
+        assertEquals(seconds * 1000L - 2 * 60_000L, f.listener.sessionStarts.single())
         f.manager.stop()
     }
 }

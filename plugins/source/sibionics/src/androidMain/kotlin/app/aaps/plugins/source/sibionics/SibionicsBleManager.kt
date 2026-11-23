@@ -43,6 +43,9 @@ internal class SibionicsBleManager(
 
         /** A reset command reached the transmitter. */
         fun onResetSent() = Unit
+
+        /** The driver established the start of a sensor session (first minute of the index). */
+        fun onSessionStart(startMs: Long) = Unit
     }
 
     data class EmittedReading(
@@ -697,6 +700,7 @@ internal class SibionicsBleManager(
             if (startTimeMs <= 0L) {
                 startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
                 registry.saveStartTimeMs(record.sensorId, startTimeMs)
+                listener.onSessionStart(startTimeMs)
             }
             val stockMmol = if (sample.index <= 1) {
                 algorithm.reset()

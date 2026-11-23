@@ -2,9 +2,13 @@ package app.aaps.plugins.source.sibionics
 
 import android.content.Context
 import app.aaps.core.data.model.GV
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
+import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -32,6 +36,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.IntKey
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /** Native Sibionics BG source: owns the driver lifecycle and inserts values into AAPS. */
@@ -44,7 +49,7 @@ class SibionicsPlugin(
     aapsLogger: AAPSLogger,
     rh: TextResolver,
     private val prefs: Preferences,
-    config: Config,
+    private val config: Config,
     private val aapsNotifications: NotificationManager,
     private val persistenceLayer: PersistenceLayer,
     private val activePlugin: ActivePlugin,
@@ -103,6 +108,9 @@ class SibionicsPlugin(
         manager?.stop()
         manager = null
         applyAdvancedSettings(record.sensorId)
+        // A session restored from the registry never fires onSessionStart again; make sure the
+        // AAPS careportal already knows it so SAGE and the calibration session window are right.
+        pluginScope.launch { ensureSensorChange(record.sensorId, registry.loadStartTimeMs(record.sensorId)) }
         warnAboutDuplicateSiAppSource()
         val listener = SibionicsPluginListener(
             notifications = aapsNotifications,
@@ -121,7 +129,7 @@ class SibionicsPlugin(
                 registry.postponeReset(record.sensorId, until)
                 registry.markResetReminderShown(record.sensorId, System.currentTimeMillis())
             },
-        )
+            onSessionStarted = { startMs -> pluginScope.launch { ensureSensorChange(record.sensorId, startMs) } },        )
         driverListener = listener
         manager = SibionicsBleManager.create(
             context = context,
@@ -273,6 +281,41 @@ class SibionicsPlugin(
                 sourceSensor = SourceSensor.SIBIONICS_NATIVE,
             )
         }
+
+    /**
+     * The driver derives the session start from the sensor's own index, which is the timestamp
+     * AAPS needs for SAGE and for the calibration session window. The entry is written once per
+     * session and never next to a change the user already logged himself.
+     */
+    internal suspend fun ensureSensorChange(sensorId: String, startMs: Long) {
+        if (config.AAPSCLIENT || startMs <= 0L) return
+        if (startMs > System.currentTimeMillis() + MAX_SESSION_START_FUTURE_MS) return
+        val nearby = persistenceLayer.getTherapyEventDataFromToTime(
+            from = startMs - SENSOR_CHANGE_PROXIMITY_MS,
+            to = startMs + SENSOR_CHANGE_PROXIMITY_MS,
+        ).any { it.type == TE.Type.SENSOR_CHANGE }
+        if (nearby) return
+        persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
+            therapyEvent = TE(
+                timestamp = startMs,
+                type = TE.Type.SENSOR_CHANGE,
+                glucoseUnit = GlucoseUnit.MGDL,
+            ),
+            action = Action.CAREPORTAL,
+            source = Sources.Sibionics,
+            note = null,
+            listValues = listOf(
+                ValueWithUnit.Timestamp(startMs),
+                ValueWithUnit.TEType(TE.Type.SENSOR_CHANGE),
+            ),
+        )
+        aapsLogger.debug(LTag.BGSOURCE) { "Sibionics: recorded SENSOR_CHANGE at $startMs (sensor $sensorId)" }
+    }
+
+    private companion object {
+        const val SENSOR_CHANGE_PROXIMITY_MS = 60L * 60L * 1000L
+        const val MAX_SESSION_START_FUTURE_MS = 5L * 60L * 1000L
+    }
 }
 
 /**

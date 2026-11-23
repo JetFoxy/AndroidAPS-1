@@ -23,6 +23,7 @@ internal class SibionicsPluginListener(
     private val onBatteryLevel: (Int) -> Unit,
     private val onResetNow: () -> Unit,
     private val onPostponeReset: (Long) -> Unit,
+    private val onSessionStarted: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : SibionicsBleManager.Listener {
 
@@ -88,4 +89,6 @@ internal class SibionicsPluginListener(
     override fun onResetSent() {
         notifications.dismiss(NotificationId.SIBIONICS_RESET_REMINDER)
     }
+
+    override fun onSessionStart(startMs: Long) = onSessionStarted(startMs)
 }
