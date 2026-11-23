@@ -231,9 +231,11 @@ class PrefsFormatCodec(
                 PrefMetadata(encryptionDescription, secure, issues.takeIf { it.isNotEmpty() }?.joinToString("\n"))
         }
 
-        val files = container["alarmSounds"]?.jsonObject?.entries?.mapNotNull { (name, value) ->
-            runCatching { name to value.jsonPrimitive.content }.getOrNull()
-        }?.toMap() ?: emptyMap()
+        val files = if (metadata[PrefsMetadataKeyImpl.ENCRYPTION]?.status == PrefsStatusImpl.ERROR) emptyMap() else runCatching<Map<String, String>> {
+            container["alarmSounds"]?.jsonObject?.entries?.mapNotNull { (name, value) ->
+                runCatching { name to value.jsonPrimitive.content }.getOrNull()
+            }?.toMap() ?: emptyMap()
+        }.getOrElse { emptyMap() }
 
         return Prefs(entries, metadata, files)
     }

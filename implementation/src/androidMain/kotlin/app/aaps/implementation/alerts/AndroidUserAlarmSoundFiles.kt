@@ -29,15 +29,18 @@ fun interface SoundFileProbe {
 @Inject
 class AndroidSoundFileProbe : SoundFileProbe {
 
-    override fun durationMs(file: File): Long = try {
+    override fun durationMs(file: File): Long {
         val retriever = android.media.MediaMetadataRetriever()
-        retriever.setDataSource(file.path)
-        val hasAudio = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
-        val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1L
-        retriever.release()
-        if (hasAudio) duration else -1L
-    } catch (_: Exception) {
-        -1L
+        return try {
+            retriever.setDataSource(file.path)
+            val hasAudio = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+            val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1L
+            if (hasAudio) duration else -1L
+        } catch (_: Exception) {
+            -1L
+        } finally {
+            retriever.release()
+        }
     }
 }
 
@@ -102,7 +105,7 @@ class AndroidUserAlarmSoundFiles(
 
     internal fun store(temp: File, extension: String): UserAlarmSoundFiles.ImportResult {
         if (!temp.exists()) return UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
-        if (temp.length() > MAX_STORED_BYTES) {
+        if (temp.length() > MAX_IMPORT_BYTES) {
             temp.delete()
             return UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
         }

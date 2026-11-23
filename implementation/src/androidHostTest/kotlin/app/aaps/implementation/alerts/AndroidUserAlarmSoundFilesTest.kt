@@ -53,6 +53,15 @@ class AndroidUserAlarmSoundFilesTest {
     }
 
     @Test
+    fun `a large valid wav can be imported`() {
+        val temp = java.io.File(dir().apply { mkdirs() }, "big.tmp").apply { writeBytes(ByteArray(3 * 1024 * 1024)) }
+
+        val result = sut.store(temp, "wav")
+
+        assertThat(result is UserAlarmSoundFiles.ImportResult.Stored).isTrue()
+    }
+
+    @Test
     fun `a file without an audio track is rejected`() {
         probeDurationMs = -1
         val temp = tempFile()

@@ -28,6 +28,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlin.math.ln
 import kotlin.math.pow
 import java.io.File
+import java.io.FileDescriptor
 
 /**
  * Activity-less, foreground-service-less alarm audio player. Extracted from the old
@@ -55,6 +56,9 @@ class AlarmSoundPlayerImpl(
 
     private val handler = Handler(Looper.getMainLooper())
     private val notificationManager get() = context.getSystemService(NotificationManager::class.java)
+    private val playbackSource = AlarmSoundPlaybackSource(context, userAlarmSoundFiles) { error ->
+        aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: cannot use the alarm sound source", error)
+    }
 
     // --- main-looper-confined state ---
     private var player: MediaPlayer? = null
@@ -123,7 +127,6 @@ class AlarmSoundPlayerImpl(
 
     private fun startMediaPlayer(forceBuiltIn: Boolean = false) {
         val soundRes = currentSound?.rawRes ?: return
-        val customName = currentCustomSound?.takeIf { !forceBuiltIn && userAlarmSoundFiles.exists(it) }
 
         val overrideDnd = preferences.get(BooleanKey.AlertOverrideDoNotDisturb)
         if (DoNotDisturbRule.staysQuiet(overrideDnd, notificationManager.currentInterruptionFilter)) {
@@ -142,24 +145,14 @@ class AlarmSoundPlayerImpl(
                 MediaPlayer()
             }
             mp.setAudioAttributes(audioAttrs)
-            if (customName != null) {
-                val file = File(context.filesDir, "${CustomAlarmSounds.DIR}/$customName")
-                try {
-                    mp.setDataSource(file.path)
-                } catch (ex: Exception) {
-                    aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: cannot play $customName, using the built-in sound", ex)
-                    mp.release()
-                    startMediaPlayer(forceBuiltIn = true)
-                    return
-                }
-            } else {
-                val afd = context.resources.openRawResourceFd(soundRes) ?: run {
-                    aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: unable to open raw resource $soundRes")
-                    mp.release()
-                    return
-                }
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
+            val target = object : AlarmSoundMediaTarget {
+                override fun setFile(path: String) = mp.setDataSource(path)
+                override fun setDescriptor(fd: FileDescriptor, offset: Long, length: Long) = mp.setDataSource(fd, offset, length)
+            }
+            val source = playbackSource.setSource(target, soundRes, currentCustomSound, forceBuiltIn)
+            if (!source.ok) {
+                mp.release()
+                return
             }
             mp.isLooping = true
             if (preferences.get(BooleanKey.AlertIncreaseVolume)) {
@@ -177,13 +170,14 @@ class AlarmSoundPlayerImpl(
             }
             mp.setOnErrorListener { _, what, extra ->
                 aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: MediaPlayer error what=$what extra=$extra")
-                if (customName != null) {
-                    mp.release()
-                    if (player === mp) player = null
-                    startMediaPlayer(forceBuiltIn = true)
-                } else {
-                    doStop()
+                if (!shouldRetryAfterError(player === mp, currentOwner != null, source.usedCustom)) {
+                    if (player === mp) doStop()
+                    return@setOnErrorListener true
                 }
+                handler.removeCallbacks(volumeRamp)
+                mp.release()
+                player = null
+                startMediaPlayer(forceBuiltIn = true)
                 true
             }
             // Assign before prepareAsync so doStop() can find it during the Preparing state.
