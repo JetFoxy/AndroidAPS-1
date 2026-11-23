@@ -67,6 +67,11 @@ class AlarmSoundPlayerImpl(
     private var currentOwner: String? = null
     private var currentVolumeLevel = 0
 
+    @Volatile
+    private var sounding = false
+
+    override fun isSounding(): Boolean = sounding
+
     // Stable reference so a deferred start can be cancelled by doStop() during the channel-sound guard.
     private val startRunnable = Runnable { startMediaPlayer() }
 
@@ -89,6 +94,7 @@ class AlarmSoundPlayerImpl(
         currentSound = sound
         currentCustomSound = customSound
         currentOwner = ownerTag
+        sounding = true
 
         // Only the full-screen path passes postedAt > 0 (it has an accompanying channel one-shot to
         // wait out). For the internal path postedAt == 0, so skip the blocking MediaMetadataRetriever
@@ -123,6 +129,7 @@ class AlarmSoundPlayerImpl(
         player = null
         currentOwner = null
         currentCustomSound = null
+        sounding = false
     }
 
     private fun startMediaPlayer(forceBuiltIn: Boolean = false) {

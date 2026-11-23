@@ -55,8 +55,7 @@ class AndroidUserAlarmSoundFiles(
 
     companion object {
 
-        private const val MAX_IMPORT_BYTES = 8 * 1024 * 1024
-        private const val MAX_STORED_BYTES = 2 * 1024 * 1024
+        private const val MAX_FILE_BYTES = 8 * 1024 * 1024
         private const val MAX_BACKUP_BYTES = 8 * 1024 * 1024
         private val SAFE_NAME = Regex("[A-Za-z0-9._-]+")
         private val EXTENSIONS = setOf("mp3", "m4a", "aac", "ogg", "wav")
@@ -89,7 +88,7 @@ class AndroidUserAlarmSoundFiles(
                         val read = stream.read(buffer)
                         if (read < 0) break
                         count += read
-                        if (count > MAX_IMPORT_BYTES) return@withContext UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
+                        if (count > MAX_FILE_BYTES) return@withContext UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.TOO_LARGE)
                         out.write(buffer, 0, read)
                     }
                 }
@@ -105,9 +104,9 @@ class AndroidUserAlarmSoundFiles(
 
     internal fun store(temp: File, extension: String): UserAlarmSoundFiles.ImportResult {
         if (!temp.exists()) return UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
-        if (temp.length() > MAX_IMPORT_BYTES) {
+        if (temp.length() > MAX_FILE_BYTES) {
             temp.delete()
-            return UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
+            return UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.TOO_LARGE)
         }
         val durationMs = probe.durationMs(temp)
         if (durationMs <= 0) {
@@ -157,7 +156,14 @@ class AndroidUserAlarmSoundFiles(
                 aapsLogger.error(LTag.CORE, "Cannot read alarm sound $name for backup", e)
                 continue
             }
-            if (bytes.isEmpty() || bytes.size > MAX_STORED_BYTES || total + bytes.size > MAX_BACKUP_BYTES) continue
+            if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
+                aapsLogger.warn(LTag.CORE, "Alarm sound $name is too large for the backup, skipped")
+                continue
+            }
+            if (total + bytes.size > MAX_BACKUP_BYTES) {
+                aapsLogger.warn(LTag.CORE, "Alarm sound backup is full, $name skipped")
+                continue
+            }
             total += bytes.size
             result[name] = Base64.Default.encode(bytes)
         }
@@ -169,7 +175,11 @@ class AndroidUserAlarmSoundFiles(
             val file = fileOf(name) ?: continue
             try {
                 val bytes = Base64.Default.decode(encoded)
-                if (bytes.isNotEmpty() && bytes.size <= MAX_STORED_BYTES) file.writeBytes(bytes)
+                if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
+                    aapsLogger.warn(LTag.CORE, "Alarm sound $name from the backup has an unexpected size, skipped")
+                } else {
+                    file.writeBytes(bytes)
+                }
             } catch (e: Exception) {
                 aapsLogger.error(LTag.CORE, "Cannot restore alarm sound $name from backup", e)
             }

@@ -1,6 +1,7 @@
 package app.aaps.ui.compose.alerts
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import app.aaps.core.interfaces.alerts.CustomAlarmSounds
 import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.notifications.AlarmSound
@@ -13,10 +14,13 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
@@ -24,7 +28,8 @@ import kotlinx.coroutines.flow.update
 class AlarmSoundsViewModel(
     private val customSounds: CustomAlarmSounds,
     private val userAlarmSoundFiles: UserAlarmSoundFiles,
-    private val alarmSoundPlayer: AlarmSoundPlayer
+    private val alarmSoundPlayer: AlarmSoundPlayer,
+    private val filesSupported: Boolean = alarmSoundFilePickingSupported()
 ) : ViewModel() {
 
     data class Row(
@@ -42,17 +47,34 @@ class AlarmSoundsViewModel(
         val note: Note? = null
     )
 
-    enum class Note { NOT_AUDIO, TOO_LONG, UNREADABLE, NOT_SUPPORTED, STORED }
+    enum class Note { NOT_AUDIO, TOO_LONG, TOO_LARGE, UNREADABLE, NOT_SUPPORTED, STORED, ALARM_ACTIVE }
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    private var noteJob: Job? = null
+
+    private fun showNote(note: Note) {
+        _uiState.update { it.copy(note = note) }
+        noteJob?.cancel()
+        noteJob = viewModelScope.launch {
+            delay(NOTE_MS)
+            _uiState.update { if (it.note == note) it.copy(note = null) else it }
+        }
+    }
 
     fun onOpen() {
         userAlarmSoundFiles.cleanup(customSounds.referencedFiles())
         refresh()
     }
 
-    fun onChoose(id: NotificationId) = _uiState.update { it.copy(pickerTarget = id, note = null) }
+    fun onChoose(id: NotificationId) {
+        if (!filesSupported) {
+            showNote(Note.NOT_SUPPORTED)
+            return
+        }
+        _uiState.update { it.copy(pickerTarget = id, note = null) }
+    }
 
     fun onPickerDismissed() = _uiState.update { it.copy(pickerTarget = null) }
 
@@ -66,12 +88,14 @@ class AlarmSoundsViewModel(
             is UserAlarmSoundFiles.ImportResult.Rejected -> when (result.reason) {
                 UserAlarmSoundFiles.Reason.NOT_AUDIO -> Note.NOT_AUDIO
                 UserAlarmSoundFiles.Reason.TOO_LONG -> Note.TOO_LONG
+                UserAlarmSoundFiles.Reason.TOO_LARGE -> Note.TOO_LARGE
                 UserAlarmSoundFiles.Reason.UNREADABLE -> Note.UNREADABLE
             }
 
             UserAlarmSoundFiles.ImportResult.NotSupported -> Note.NOT_SUPPORTED
         }
-        _uiState.update { it.copy(pickerTarget = null, note = note) }
+        _uiState.update { it.copy(pickerTarget = null) }
+        showNote(note)
         refresh()
     }
 
@@ -83,6 +107,10 @@ class AlarmSoundsViewModel(
     fun onNoteShown() = _uiState.update { it.copy(note = null) }
 
     fun onTest(id: NotificationId) {
+        if (alarmSoundPlayer.isSounding()) {
+            showNote(Note.ALARM_ACTIVE)
+            return
+        }
         if (_uiState.value.previewing != null) alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_PREVIEW)
         val row = _uiState.value.rows.firstOrNull { it.id == id }
         alarmSoundPlayer.play(
@@ -100,6 +128,10 @@ class AlarmSoundsViewModel(
 
     override fun onCleared() {
         if (_uiState.value.previewing != null) alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_PREVIEW)
+    }
+
+    private companion object {
+        const val NOTE_MS = 4_000L
     }
 
     private fun refresh() {

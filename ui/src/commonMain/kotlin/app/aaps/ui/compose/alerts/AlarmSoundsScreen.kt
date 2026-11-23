@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsTopAppBar
 import app.aaps.core.ui.compose.metroViewModel
@@ -80,10 +81,9 @@ fun AlarmSoundsScreen(
                     Text(
                         text = stringResource(note.messageRef),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = if (note.isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    LaunchedEffect(note) { viewModel.onNoteShown() }
                 }
             }
             val grouped = state.rows.groupBy { it.category }
@@ -143,11 +143,16 @@ private fun AlarmSoundRow(
     }
 }
 
-private val AlarmSoundsViewModel.Note.messageRef: app.aaps.core.keys.interfaces.TextRef
+private val AlarmSoundsViewModel.Note.messageRef: TextRef
     get() = when (this) {
         AlarmSoundsViewModel.Note.NOT_AUDIO -> UiStrings.alarm_sounds_note_not_audio
         AlarmSoundsViewModel.Note.TOO_LONG -> UiStrings.alarm_sounds_note_too_long
+        AlarmSoundsViewModel.Note.TOO_LARGE -> UiStrings.alarm_sounds_note_too_large
         AlarmSoundsViewModel.Note.UNREADABLE -> UiStrings.alarm_sounds_note_unreadable
         AlarmSoundsViewModel.Note.NOT_SUPPORTED -> UiStrings.alarm_sounds_note_not_supported
         AlarmSoundsViewModel.Note.STORED -> UiStrings.alarm_sounds_note_stored
+        AlarmSoundsViewModel.Note.ALARM_ACTIVE -> UiStrings.alarm_sounds_note_alarm_active
     }
+
+private val AlarmSoundsViewModel.Note.isFailure: Boolean
+    get() = this != AlarmSoundsViewModel.Note.STORED && this != AlarmSoundsViewModel.Note.ALARM_ACTIVE

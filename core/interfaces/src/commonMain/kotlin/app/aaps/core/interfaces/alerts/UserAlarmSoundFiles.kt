@@ -20,5 +20,5 @@ interface UserAlarmSoundFiles {
         data object NotSupported : ImportResult
     }
 
-    enum class Reason { NOT_AUDIO, TOO_LONG, UNREADABLE }
+    enum class Reason { NOT_AUDIO, TOO_LONG, TOO_LARGE, UNREADABLE }
 }

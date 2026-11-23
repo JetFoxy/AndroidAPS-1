@@ -62,6 +62,25 @@ class AndroidUserAlarmSoundFilesTest {
     }
 
     @Test
+    fun `a large imported file is included in the backup`() {
+        val temp = java.io.File(dir().apply { mkdirs() }, "big.tmp").apply { writeBytes(ByteArray(3 * 1024 * 1024)) }
+        val stored = sut.store(temp, "wav") as UserAlarmSoundFiles.ImportResult.Stored
+
+        val exported = sut.exportFiles(setOf(stored.fileName))
+
+        assertThat(exported.keys).containsExactly(stored.fileName)
+    }
+
+    @Test
+    fun `a file over the import limit is rejected as too large`() {
+        val temp = java.io.File(dir().apply { mkdirs() }, "huge.tmp").apply { writeBytes(ByteArray(9 * 1024 * 1024)) }
+
+        assertThat(sut.store(temp, "wav")).isEqualTo(
+            UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.TOO_LARGE)
+        )
+    }
+
+    @Test
     fun `a file without an audio track is rejected`() {
         probeDurationMs = -1
         val temp = tempFile()

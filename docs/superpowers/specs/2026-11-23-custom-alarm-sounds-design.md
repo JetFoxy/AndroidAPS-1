@@ -21,11 +21,12 @@ is building.
 
 Settings → Alerts → **Alarm sounds** lists every alarm that carries sound, grouped by category.
 *Choose file* opens the system file picker; the picked file is copied into AAPS private storage and
-immediately used for that alarm. *Test* plays the choice once without posting a notification;
-*Stop* ends the preview. *Reset* goes back to the built-in sound. A file with no audio track, longer
-than 60 s or unreadable is rejected with a short message and the previous choice stays. Exported
-settings carry the chosen files (`alarmSounds` in the backup JSON), so a backup/restore brings them
-back; on a different device a missing file simply falls back to the built-in sound.
+immediately used for that alarm. *Stop* ends the preview; while a real alarm is sounding, *Test* is refused with a note instead of
+preempting it. *Reset* goes back to the built-in sound. A file with no audio track, longer than
+60 s, larger than 8 MB or unreadable is rejected with a short message that clears itself after a few
+seconds, and the previous choice stays. Exported settings carry the chosen files (`alarmSounds` in
+the backup JSON), so a backup/restore brings them back; on a different device a missing file simply
+falls back to the built-in sound.
 
 ## 2. How sound flows today
 
@@ -104,11 +105,14 @@ that is still playing is harmless on Android (the player holds an open fd).
 
 **D9. User files travel in the settings backup.**
 `Prefs` gains an optional `files: Map<String, String>` (name → base64) section, written into the
-same encrypted JSON by `PrefsFormatCodec`. Export collects exactly the files referenced by
-`CustomAlarmSounds.referencedFiles()`; import restores them to `filesDir/alarm_sounds/` before the
-settings are used. The field is optional and additive: old backups still load and older readers
-ignore the new field. Per-file 2 MB / total 8 MB caps keep the archive sane; oversized files are
-skipped with a warning and the alarm falls back to its built-in sound.
+same backup JSON by `PrefsFormatCodec` as a top-level `alarmSounds` object. The whole file is
+HMAC-authenticated, so the bytes cannot be edited; they are not encrypted with the password (only
+the settings blob is), which is an accepted trade-off — alarm audio is not secret. A backup whose
+integrity status is ERROR restores no files. Export collects exactly the files referenced by
+`CustomAlarmSounds.referencedFiles()`; import restores them to `filesDir/alarm_sounds/`. Caps:
+8 MB per file and 8 MB total per backup, the same ceiling as import, so anything importable is
+backup-able; files that do not fit are skipped with a warning log. The field is optional and
+additive: old backups still load and older readers ignore it.
 
 ## 6. Flow
 

@@ -53,6 +53,13 @@ interface AlarmSoundPlayer {
     /** Stop and release playback **only if** [ownerTag] is the current owner. No-op otherwise. */
     fun stop(ownerTag: String)
 
+    /**
+     * True while any owner's playback is live. Lets a caller that must not preempt a sounding alarm
+     * (a preview started from settings) stay silent instead. Default false for players that cannot
+     * answer.
+     */
+    fun isSounding(): Boolean = false
+
     companion object {
 
         /** Owner tag for the full-screen [ErrorActivity] alarm path. */

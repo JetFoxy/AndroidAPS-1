@@ -16,6 +16,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,11 @@ class IosAlarmSoundPlayer(
     private var player: AVAudioPlayer? = null
     private var currentOwner: String? = null
     private var rampJob: Job? = null
+
+    @Volatile
+    private var sounding = false
+
+    override fun isSounding(): Boolean = sounding
 
     /**
      * [postedAtElapsedRealtime] is ignored: it exists so Android can wait out a notification's own
@@ -123,6 +129,7 @@ class IosAlarmSoundPlayer(
 
         player = created
         currentOwner = ownerTag
+        sounding = true
         aapsLogger.debug(LTag.NOTIFICATION, "Alarm ${sound.name} playing for $ownerTag, ramping=$ramping")
         if (ramping) rampJob = scope.launch { runRamp(created) }
     }
@@ -133,6 +140,7 @@ class IosAlarmSoundPlayer(
         player?.stop()
         player = null
         currentOwner = null
+        sounding = false
         // The session is left active on purpose: deactivating it on every alarm would interrupt
         // whatever else the phone is playing twice per alarm instead of once.
     }

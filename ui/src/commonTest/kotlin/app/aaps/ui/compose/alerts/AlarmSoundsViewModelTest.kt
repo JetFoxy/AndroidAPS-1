@@ -6,10 +6,29 @@ import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.AlarmSoundPlayer
 import app.aaps.core.interfaces.notifications.NotificationId
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 
 class AlarmSoundsViewModelTest {
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private class FakeSounds : CustomAlarmSounds {
 
@@ -54,6 +73,7 @@ class AlarmSoundsViewModelTest {
         var plays = 0
         var lastCustom: String? = null
         var stops = 0
+        var sounding = false
 
         override fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long, customSound: String?) {
             plays++
@@ -63,6 +83,8 @@ class AlarmSoundsViewModelTest {
         override fun stop(ownerTag: String) {
             stops++
         }
+
+        override fun isSounding(): Boolean = sounding
     }
 
     private val sounds = FakeSounds()
@@ -72,6 +94,45 @@ class AlarmSoundsViewModelTest {
     private fun viewModel() = AlarmSoundsViewModel(sounds, files, player)
 
     private fun row(state: AlarmSoundsViewModel.UiState, id: NotificationId) = state.rows.single { it.id == id }
+
+    @Test
+    fun `a note clears itself after a few seconds`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        files.nextImport = UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.TOO_LONG)
+        val vm = viewModel()
+        vm.onOpen()
+
+        vm.pick(NotificationId.PUMP_ERROR, "content://picked")
+        assertThat(vm.uiState.value.note).isEqualTo(AlarmSoundsViewModel.Note.TOO_LONG)
+
+        advanceTimeBy(4_100)
+        runCurrent()
+
+        assertThat(vm.uiState.value.note).isNull()
+    }
+
+    @Test
+    fun `a preview does not preempt a sounding alarm`() {
+        player.sounding = true
+        val vm = viewModel()
+        vm.onOpen()
+
+        vm.onTest(NotificationId.PUMP_ERROR)
+
+        assertThat(player.plays).isEqualTo(0)
+        assertThat(vm.uiState.value.note).isEqualTo(AlarmSoundsViewModel.Note.ALARM_ACTIVE)
+    }
+
+    @Test
+    fun `choosing a file is refused where picking is unsupported`() {
+        val vm = AlarmSoundsViewModel(sounds, files, player, filesSupported = false)
+        vm.onOpen()
+
+        vm.onChoose(NotificationId.PUMP_ERROR)
+
+        assertThat(vm.uiState.value.pickerTarget).isNull()
+        assertThat(vm.uiState.value.note).isEqualTo(AlarmSoundsViewModel.Note.NOT_SUPPORTED)
+    }
 
     @Test
     fun `rows are grouped by category and ordered by name`() {
