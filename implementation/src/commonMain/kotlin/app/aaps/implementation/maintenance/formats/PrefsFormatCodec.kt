@@ -108,6 +108,9 @@ class PrefsFormatCodec(
             put("metadata", meta)
             put("security", buildJsonObject { security.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
             put(PrefsMetadataKeyImpl.FILE_FORMAT.key, JsonPrimitive(PrefsFormatKey.FORMAT_KEY_ENC))
+            if (prefs.files.isNotEmpty()) {
+                put("alarmSounds", buildJsonObject { prefs.files.entries.sortedBy { it.key }.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
+            }
             if (encrypted) put("content", JsonPrimitive(encodedContent)) else put("content", content)
         }
 
@@ -228,7 +231,11 @@ class PrefsFormatCodec(
                 PrefMetadata(encryptionDescription, secure, issues.takeIf { it.isNotEmpty() }?.joinToString("\n"))
         }
 
-        return Prefs(entries, metadata)
+        val files = container["alarmSounds"]?.jsonObject?.entries?.mapNotNull { (name, value) ->
+            runCatching { name to value.jsonPrimitive.content }.getOrNull()
+        }?.toMap() ?: emptyMap()
+
+        return Prefs(entries, metadata, files)
     }
 
     /** The metadata alone, for listing files without decrypting any of them. */

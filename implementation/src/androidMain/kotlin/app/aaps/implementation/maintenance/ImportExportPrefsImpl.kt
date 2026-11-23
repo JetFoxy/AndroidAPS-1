@@ -15,6 +15,8 @@ import app.aaps.core.data.time.T
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.InterfacesStrings
+import app.aaps.core.interfaces.alerts.CustomAlarmSounds
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.di.ApplicationScope
@@ -115,7 +117,9 @@ class ImportExportPrefsImpl(
     private val userEntryPresentationHelper: UserEntryPresentationHelper,
     private val storage: Storage,
     private val cryptoUtil: CryptoUtil,
-    private val applier: PreferenceImportApplier
+    private val applier: PreferenceImportApplier,
+    private val customAlarmSounds: CustomAlarmSounds,
+    private val userAlarmSoundFiles: UserAlarmSoundFiles
 ) : ImportExportPrefs {
 
     private var pendingExportFile: DocumentFile? = null
@@ -395,7 +399,11 @@ class ImportExportPrefsImpl(
                 else
                     aapsLogger.warn(LTag.CORE, "Not exportable key: $key $value")
             }
-            val prefs = Prefs(entries, prepareMetadata(context))
+            val prefs = Prefs(
+                entries,
+                prepareMetadata(context),
+                userAlarmSoundFiles.exportFiles(customAlarmSounds.referencedFiles())
+            )
             encryptedPrefsFormat.savePreferences(newFile, prefs, password)
             resultOk = true // Assuming export was executed successfully (or it would have thrown an exception)
 

@@ -2,6 +2,7 @@ package app.aaps.implementation.maintenance
 
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -74,7 +75,8 @@ class PreferenceImportApplier(
     private val dateUtil: DateUtil,
     private val migrations: PreferenceMigrations,
     private val insulinMigration: InsulinMigration,
-    private val insulinManager: InsulinManager
+    private val insulinManager: InsulinManager,
+    private val userAlarmSoundFiles: UserAlarmSoundFiles
 ) {
 
     /** Works out what would change, and writes nothing. For the confirm screen. */
@@ -99,6 +101,7 @@ class PreferenceImportApplier(
         val legacyInsulins = legacyInsulinsOf(migrated)
         migrations.migrate(migrated)
         val outcome = run(migrated.asTextMap(), keepPumpSettings, write = true)
+        userAlarmSoundFiles.restoreFromBackup(prefs.files)
         // After the write, so nothing the file carried can replace the catalogue afterwards.
         val added = legacyInsulins.map { insulinManager.seedFromMigration(it).insulinLabel }
         if (added.isNotEmpty()) aapsLogger.info(LTag.CORE, "Import: insulin from the v3 backup added to the list: $added")

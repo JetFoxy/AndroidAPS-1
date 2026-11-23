@@ -117,6 +117,34 @@ class PrefsFormatCodecTest {
     }
 
     @Test
+    fun `user alarm sounds survive a backup round trip`() {
+        val files = mapOf("mine.m4a" to "YWJj")
+
+        val written = sut.encode(Prefs(mapOf("a" to "1"), emptyMap(), files), "passphrase")
+        val read = sut.decode(written, "passphrase")
+
+        assertEquals(files, read.files)
+        assertEquals(mapOf("a" to "1"), read.values)
+    }
+
+    @Test
+    fun `a file without user sounds keeps the current layout`() {
+        val written = sut.encode(Prefs(mapOf("a" to "1"), emptyMap()), "passphrase")
+
+        assertTrue("alarmSounds" !in written)
+    }
+
+    @Test
+    fun `a malformed user sound entry is skipped without failing the import`() {
+        val written = sut.encode(Prefs(emptyMap(), emptyMap(), mapOf("mine.m4a" to "YWJj")), "passphrase")
+        val broken = written.replace("\"mine.m4a\": \"YWJj\"", "\"mine.m4a\": {}")
+
+        val read = sut.decode(broken, "passphrase")
+
+        assertTrue(read.files.isEmpty())
+    }
+
+    @Test
     fun `a file this reader wrote can be read back`() {
         val prefs = Prefs(mapOf("units" to "mmol", "age" to "adult"), emptyMap())
 
