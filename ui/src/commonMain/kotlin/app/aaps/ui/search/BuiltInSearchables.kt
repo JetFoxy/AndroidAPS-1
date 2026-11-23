@@ -17,7 +17,9 @@ import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.keys.interfaces.withChangeGuard
+import app.aaps.core.keys.interfaces.withCompose
 import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.ui.compose.ComposeScreenContent
 import app.aaps.core.ui.compose.icons.IcBolus
 import app.aaps.core.ui.compose.icons.IcCalculator
 import app.aaps.core.ui.compose.icons.IcCannulaChange
@@ -32,6 +34,8 @@ import app.aaps.core.ui.compose.icons.Pump
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.search.SearchableItem
 import app.aaps.core.ui.search.SearchableProvider
+import app.aaps.ui.compose.alerts.AlarmSoundsScreen
+import app.aaps.ui.keys.UiIntentKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
@@ -190,7 +194,10 @@ class BuiltInSearchables(
             BooleanKey.AlertCarbsRequired,
             BooleanKey.AlertUrgentAsAndroidNotification,
             BooleanKey.AlertIncreaseVolume,
-            BooleanKey.AlertOverrideDoNotDisturb
+            BooleanKey.AlertOverrideDoNotDisturb,
+            UiIntentKey.AlarmSounds.withCompose(
+                ComposeScreenContent { onBack -> AlarmSoundsScreen(onBack = onBack) }
+            )
         ),
         icon = Icons.Default.Notifications
     )
