@@ -85,6 +85,7 @@ activity_target|UnitDoubleKey|true
 actual_basal_profile|MedtrumStringNonKey|true
 age|StringKey|true
 aisf_exercise_mode|BooleanKey|true
+alarm_custom_sounds|StringKey|true
 alarm_setting|MedtrumStringKey|true
 alert_override_dnd|BooleanKey|true
 allow_hardware_pump|BooleanNonKey|true
