@@ -1,7 +1,7 @@
 # Custom alarm sounds — design
 
 **Date:** 2026-11-23
-**Status:** draft, awaiting approval
+**Status:** implemented on `feature/alerts/custom-alarm-sounds` (off `4.0-apex-integration`)
 **Branch:** `feature/alerts/custom-alarm-sounds` off `4.0-apex-integration`
 **Upstream context:** PR #5446 and #5397 (CGM alarms + the Trio sound library), #5086;
 issues #275, #1540, #2487 are the long-open "let me pick my own sound" requests.
@@ -16,6 +16,16 @@ have no upstream implementation.
 
 We want the uncovered half — a user file per alarm — without moving away from the shape upstream
 is building.
+
+## How to use it
+
+Settings → Alerts → **Alarm sounds** lists every alarm that carries sound, grouped by category.
+*Choose file* opens the system file picker; the picked file is copied into AAPS private storage and
+immediately used for that alarm. *Test* plays the choice once without posting a notification;
+*Stop* ends the preview. *Reset* goes back to the built-in sound. A file with no audio track, longer
+than 60 s or unreadable is rejected with a short message and the previous choice stays. Exported
+settings carry the chosen files (`alarmSounds` in the backup JSON), so a backup/restore brings them
+back; on a different device a missing file simply falls back to the built-in sound.
 
 ## 2. How sound flows today
 
@@ -220,7 +230,9 @@ Shared constants (`CustomAlarmSounds` companion): `DIR = "alarm_sounds"`, `MAX_S
 
 After #5446 lands, a CGM alarm has two places to choose a sound. Rule: **our file wins over their
 key**, and our row says so. If the double UI becomes confusing, add `"custom"` to their
-`cgmAlarmSoundEntries` and drop the CGM rows from our screen — one edit in one file.
+`cgmAlarmSoundEntries` (in `core/keys/.../StringKey.kt`) and drop the CGM rows from our screen's list
+(the `NotificationCategory.CGM` filter) — one edit in one file. Our stored mapping is keyed by
+`NotificationId`, so it needs no CGM-specific change for that merge.
 
 ## 11. Failure behaviour
 
