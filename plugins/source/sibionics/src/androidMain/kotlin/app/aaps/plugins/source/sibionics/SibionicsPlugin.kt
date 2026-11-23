@@ -276,8 +276,9 @@ class SibionicsPlugin(
                 timestamp = reading.sampleMs,
                 value = reading.glucoseMgdl.toDouble(),
                 raw = reading.rawMgdl.toDouble(),
-                noise = null,
                 trendArrow = reading.trendArrow,
+                noise = reading.noise,
+                noiseSigma = reading.noiseSigma,
                 sourceSensor = SourceSensor.SIBIONICS_NATIVE,
             )
         }

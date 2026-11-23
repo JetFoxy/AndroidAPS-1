@@ -274,6 +274,30 @@ class SibionicsBleManagerProtocolTest {
     }
 
     @Test
+    fun readingsCarryANoiseEstimate() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val baseSeconds = 1_700_000_000L
+
+        repeat(10) { i ->
+            f.transport.onEvent(
+                SibionicsGattClient.Event.Packet(
+                    f.transport.generation,
+                    v120Frame(5 + i, baseSeconds + i * 60L, rawGlucose = if (i % 2 == 0) 100 else 110),
+                ),
+            )
+        }
+
+        val last = f.listener.readings.last()
+        assertTrue("noise=${last.noise}", last.noise != null && last.noise!! >= 1.0)
+        assertTrue("sigma=${last.noiseSigma}", last.noiseSigma != null && last.noiseSigma!! > 0.0)
+        f.manager.stop()
+    }
+
+    @Test
     fun v120DataFrameProducesAnMgdlReading() {
         val f = Fixture()
         f.manager.start()

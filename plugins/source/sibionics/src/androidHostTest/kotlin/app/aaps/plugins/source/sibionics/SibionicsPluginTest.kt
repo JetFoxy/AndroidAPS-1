@@ -115,6 +115,8 @@ class SibionicsPluginTest {
                 SibionicsBleManager.EmittedReading(
                     1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true,
                     trendArrow = TrendArrow.FORTY_FIVE_UP,
+                    noise = 2.0,
+                    noiseSigma = 7.5,
                 ),
             ),
         )
@@ -123,6 +125,8 @@ class SibionicsPluginTest {
         assertEquals(98.7, values[0].raw ?: 0.0, 0.0001)
         assertEquals(SourceSensor.SIBIONICS_NATIVE, values[0].sourceSensor)
         assertEquals(TrendArrow.FORTY_FIVE_UP, values[0].trendArrow)
+        assertEquals(2.0, values[0].noise ?: 0.0, 0.0001)
+        assertEquals(7.5, values[0].noiseSigma ?: 0.0, 0.0001)
     }
 
     @Test

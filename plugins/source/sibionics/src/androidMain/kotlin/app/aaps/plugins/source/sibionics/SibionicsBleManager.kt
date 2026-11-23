@@ -58,6 +58,8 @@ internal class SibionicsBleManager(
         val live: Boolean,
         val uncertainty: GlucoseUncertainty? = null,
         val trendArrow: TrendArrow = TrendArrow.NONE,
+        val noise: Double? = null,
+        val noiseSigma: Double? = null,
     )
 
     private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, STREAMING }
@@ -66,6 +68,7 @@ internal class SibionicsBleManager(
     private val handler = Handler(worker?.looper ?: Looper.getMainLooper())
     private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
     private var algorithm = SibionicsAlgorithmContext(record.sensorId)
+    private val noiseEstimator = SibionicsNoiseEstimator()
     private val journal = SibionicsSampleJournal(
         File(filesDir, "sibionics-managed/${SibionicsJournalPath.directoryFor(record.sensorId)}/source-samples-v1.bin"),
     )
@@ -697,6 +700,7 @@ internal class SibionicsBleManager(
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
             if (sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            val noiseEstimate = noiseEstimator.observe(sample.eventMs, sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL)
             if (startTimeMs <= 0L) {
                 startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
                 registry.saveStartTimeMs(record.sensorId, startTimeMs)
@@ -748,6 +752,8 @@ internal class SibionicsBleManager(
                 live = sample.live,
                 uncertainty = algorithm.latestUncertaintyMmol()?.scaled(SibionicsConstants.MGDL_PER_MMOLL),
                 trendArrow = trendArrow,
+                noise = noiseEstimate?.level?.toDouble(),
+                noiseSigma = noiseEstimate?.sigmaMgdl?.toDouble(),
             )
         }
         if (readings.isNotEmpty()) {
@@ -847,6 +853,7 @@ internal class SibionicsBleManager(
         listener.onStatus("session-restart-$restartedAtMs")
         resetBatterySession()
         algorithm.reset()
+        noiseEstimator.reset()
         journal.clear()
         lastIndex = 0
         lastSeenMs = 0L
@@ -931,6 +938,7 @@ internal class SibionicsBleManager(
         backfillRebuildPending = false
         unrequestedPageConnections = 0
         algorithm.reset()
+        noiseEstimator.reset()
         lastIndex = 1
         registry.saveAlgorithmCheckpoint(record.sensorId, lastIndex, algorithm.snapshot())
         listener.onStatus("rehydrate-from-1-$reason")
