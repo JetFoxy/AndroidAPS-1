@@ -1,5 +1,6 @@
 package app.aaps.implementation.notifications
 
+import app.aaps.core.interfaces.alerts.CustomAlarmSounds
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AapsNotification
@@ -46,6 +47,7 @@ class CommonNotificationManagerTest {
         val calls = mutableListOf<String>()
         var audibleKey: Int? = null
         var audibleSound: AlarmSound? = null
+        var audibleCustomSound: String? = null
         var audibleCallCount = 0
 
         /** The last notification handed over, so tests can assert on fields Android decides with. */
@@ -65,9 +67,10 @@ class CommonNotificationManagerTest {
             calls.add("cancelAll")
         }
 
-        override fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?) {
+        override fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?, customSound: String?) {
             audibleKey = instanceKey
             audibleSound = sound
+            audibleCustomSound = customSound
             audibleCallCount++
             calls.add("audible:$instanceKey")
         }
@@ -118,11 +121,25 @@ class CommonNotificationManagerTest {
         override fun <T : Event> toFlow(eventType: KClass<T>): Flow<T> = emptyFlow()
     }
 
+    private class FakeCustomSounds : CustomAlarmSounds {
+
+        val choices = mutableMapOf<NotificationId, String>()
+
+        override fun fileNameFor(id: NotificationId): String? = choices[id]
+        override fun set(id: NotificationId, fileName: String?) {
+            if (fileName == null) choices.remove(id) else choices[id] = fileName
+        }
+
+        override fun referenceCount(fileName: String): Int = choices.values.count { it == fileName }
+        override fun referencedFiles(): Set<String> = choices.values.toSet()
+    }
+
     private val platform = RecordingPlatform()
     private val rxBus = RecordingRxBus()
+    private val customSounds = FakeCustomSounds()
 
     private fun createSut() =
-        CommonNotificationManager(SilentLogger, FakeTextResolver, platform, rxBus, TestScope(UnconfinedTestDispatcher()))
+        CommonNotificationManager(SilentLogger, FakeTextResolver, platform, rxBus, customSounds, TestScope(UnconfinedTestDispatcher()))
 
     private fun toWear() = rxBus.sent.filterIsInstance<EventMobileToWear>().map { it.payload }
 
@@ -140,6 +157,53 @@ class CommonNotificationManagerTest {
 
         assertEquals(listOf("over the limit"), texts(sut))
         assertContains(platform.calls, "show:${handle.instanceKey}:over the limit:urgent=true")
+    }
+
+    @Test
+    fun `a stored file is attached to the posted notification`() = runTest {
+        customSounds.set(NotificationId.TOAST_ALARM, "mine.m4a")
+        val sut = createSut()
+
+        sut.post(NotificationId.TOAST_ALARM, "beep", sound = AlarmSound.ALARM)
+
+        assertEquals("mine.m4a", platform.lastShown?.customSound)
+    }
+
+    @Test
+    fun `a notification without a stored file has no custom sound`() = runTest {
+        val sut = createSut()
+
+        sut.post(NotificationId.TOAST_ALARM, "beep", sound = AlarmSound.ALARM)
+
+        assertNull(platform.lastShown?.customSound)
+    }
+
+    @Test
+    fun `a silent notification stays silent even with a stored file`() = runTest {
+        customSounds.set(NotificationId.TOAST_ALARM, "mine.m4a")
+        val sut = createSut()
+
+        sut.post(NotificationId.TOAST_ALARM, "note")
+
+        assertNull(platform.lastShown?.sound)
+        assertNull(platform.lastShown?.customSound)
+        assertNull(platform.audibleKey)
+    }
+
+    @Test
+    fun `the alarm owning the audio passes its own file to the platform`() = runTest {
+        customSounds.set(NotificationId.TOAST_ALARM, "first.m4a")
+        customSounds.set(NotificationId.PUMP_ERROR, "second.m4a")
+        val sut = createSut()
+        sut.post(NotificationId.TOAST_ALARM, "first", date = 100L, sound = AlarmSound.ALARM)
+        sut.post(NotificationId.PUMP_ERROR, "second", date = 200L, sound = AlarmSound.ALARM)
+
+        assertEquals("second.m4a", platform.audibleCustomSound)
+
+        sut.dismiss(NotificationId.PUMP_ERROR)
+        assertEquals("first.m4a", platform.audibleCustomSound)
+        sut.dismiss(NotificationId.TOAST_ALARM)
+        assertNull(platform.audibleCustomSound)
     }
 
     /** allowMultiple = false, so a second post of the same id replaces the first rather than adding. */

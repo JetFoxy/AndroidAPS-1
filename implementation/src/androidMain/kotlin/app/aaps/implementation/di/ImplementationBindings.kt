@@ -2,6 +2,7 @@ package app.aaps.implementation.di
 
 import app.aaps.core.interfaces.di.ApplicationScope
 import app.aaps.core.interfaces.insulin.ConcentrationHelper
+import app.aaps.core.interfaces.alerts.CustomAlarmSounds
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.notifications.SystemNotificationPlatform
@@ -53,6 +54,7 @@ object ImplementationBindings {
         rh: TextResolver,
         platform: SystemNotificationPlatform,
         rxBus: RxBus,
+        customAlarmSounds: CustomAlarmSounds,
         @ApplicationScope appScope: CoroutineScope
-    ): NotificationManager = CommonNotificationManager(aapsLogger, rh, platform, rxBus, appScope)
+    ): NotificationManager = CommonNotificationManager(aapsLogger, rh, platform, rxBus, customAlarmSounds, appScope)
 }

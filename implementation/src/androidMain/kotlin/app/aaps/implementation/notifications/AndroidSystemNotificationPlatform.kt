@@ -111,7 +111,7 @@ class AndroidSystemNotificationPlatform(
         alarmNotificationManager().cancelAlarm()
     }
 
-    override fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?) {
+    override fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?, customSound: String?) {
         if (instanceKey == null || sound == null) {
             if (soundingKey != null) {
                 soundingKey = null

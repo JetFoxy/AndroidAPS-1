@@ -1,5 +1,6 @@
 package app.aaps.shared.clientbindings
 
+import app.aaps.core.interfaces.alerts.CustomAlarmSounds
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.Objectives
 import app.aaps.core.interfaces.db.PersistenceLayer
@@ -179,8 +180,9 @@ object ClientGraphBindings {
         textResolver: TextResolver,
         platform: SystemNotificationPlatform,
         rxBus: RxBus,
+        customAlarmSounds: CustomAlarmSounds,
         scope: CoroutineScope
-    ): NotificationManager = CommonNotificationManager(logger, textResolver, platform, rxBus, scope)
+    ): NotificationManager = CommonNotificationManager(logger, textResolver, platform, rxBus, customAlarmSounds, scope)
 
     // ---- Plugins that cannot annotate themselves ----
 
