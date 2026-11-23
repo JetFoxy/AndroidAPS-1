@@ -99,6 +99,25 @@ class CommonNotificationManager(
         )
     }
 
+    override fun postWithCustomSound(
+        id: NotificationId,
+        text: String,
+        level: NotificationLevel,
+        validMinutes: Int,
+        sound: AlarmSound?,
+        customSound: String?,
+        actions: List<NotificationAction>,
+        validityCheck: (() -> Boolean)?
+    ): NotificationHandle {
+        val now = now()
+        return postInternal(
+            id = id, text = text, level = level,
+            date = now,
+            validTo = if (validMinutes > 0) now + validMinutes.toLong().minutes.inWholeMilliseconds else 0L,
+            sound = sound, customSound = customSound, actions = actions, validityCheck = validityCheck
+        )
+    }
+
     override fun post(
         id: NotificationId,
         text: String,
@@ -140,6 +159,7 @@ class CommonNotificationManager(
         date: Long,
         validTo: Long,
         sound: AlarmSound?,
+        customSound: String? = null,
         actions: List<NotificationAction>,
         validityCheck: (() -> Boolean)?
     ): NotificationHandle = lock.withLock {
@@ -165,7 +185,7 @@ class CommonNotificationManager(
             date = date,
             validTo = validTo,
             sound = sound,
-            customSound = if (sound == null) null else customAlarmSounds.fileNameFor(id),
+            customSound = if (sound == null) null else customSound ?: customAlarmSounds.fileNameFor(id),
             actions = actions,
             validityCheck = validityCheck
         )

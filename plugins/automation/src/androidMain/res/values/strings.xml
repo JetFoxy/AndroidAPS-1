@@ -212,4 +212,10 @@
     <string name="weight_new">new value</string>
     <string name="weight_old">as before</string>
 
+    <string name="notification_sound_none">No sound</string>
+    <string name="notification_sound_alarm">Alarm sound</string>
+    <string name="notification_sound_choose">Choose file</string>
+    <string name="notification_sound_missing">%1$s (file missing)</string>
+    <string name="notification_sound_failed">That sound file could not be used.</string>
+
 </resources>

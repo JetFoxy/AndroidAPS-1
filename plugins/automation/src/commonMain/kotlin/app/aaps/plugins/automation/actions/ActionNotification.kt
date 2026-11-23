@@ -7,7 +7,10 @@ import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.navigation.ElementType
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
+import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.interfaces.resources.TextResolver
@@ -30,11 +33,31 @@ class ActionNotification(
     private val rxBus: RxBus,
     private val notificationManager: NotificationManager,
     private val persistenceLayer: PersistenceLayer,
-    private val dateUtil: DateUtil
+    private val dateUtil: DateUtil,
+    private val userAlarmSoundFiles: UserAlarmSoundFiles
 ) : Action(aapsLogger, rh, pumpEnactResultProvider) {
 
+    companion object {
+
+        /** No sound, the behaviour this action had before sounds were selectable. */
+        const val SOUND_NONE = ""
+
+        /** The built-in AAPS alarm sound. Any other non-empty value is a stored file name. */
+        const val SOUND_ALARM = "alarm"
+    }
 
     var text = InputString()
+
+    /** [SOUND_NONE], [SOUND_ALARM], or a file name inside `alarm_sounds`. */
+    var sound: String = SOUND_NONE
+
+    fun soundExists(): Boolean = sound == SOUND_ALARM || (sound != SOUND_NONE && userAlarmSoundFiles.exists(sound))
+
+    suspend fun importSound(uri: String): UserAlarmSoundFiles.ImportResult {
+        val result = userAlarmSoundFiles.import(uri)
+        if (result is UserAlarmSoundFiles.ImportResult.Stored) sound = result.fileName
+        return result
+    }
 
     override fun friendlyName(): TextRef = CoreUiStrings.notification
     override fun shortDescription(): String = rh.gs(AutomationStrings.notification_message, text.value)
@@ -42,7 +65,15 @@ class ActionNotification(
     override fun elementType() = ElementType.ANNOUNCEMENT
 
     override suspend fun doAction(): PumpEnactResult {
-        notificationManager.post(NotificationId.AUTOMATION_MESSAGE, text.value)
+        if (sound == SOUND_NONE) notificationManager.post(NotificationId.AUTOMATION_MESSAGE, text.value)
+        else notificationManager.postWithCustomSound(
+            id = NotificationId.AUTOMATION_MESSAGE,
+            text = text.value,
+            level = NotificationLevel.URGENT,
+            validMinutes = 0,
+            sound = AlarmSound.ALARM,
+            customSound = sound.takeIf { it != SOUND_ALARM }
+        )
         persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(
             therapyEvent = TE.asAnnouncement(text.value),
             timestamp = dateUtil.now(),
@@ -58,12 +89,13 @@ class ActionNotification(
     override fun toJSON(): String =
         buildJsonObject {
             put("type", this@ActionNotification::class.simpleName)
-            put("data", buildJsonObject { put("text", text.value) })
+            put("data", buildJsonObject { put("text", text.value); put("sound", sound) })
         }.toString()
 
     override fun fromJSON(data: String): Action {
         val o = jsonOf(data)
         text.value = o.lenientString("text", "")
+        sound = o.lenientString("sound", SOUND_NONE)
         return this
     }
 

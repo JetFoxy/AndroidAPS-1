@@ -21,6 +21,23 @@ interface NotificationManager {
         validityCheck: (() -> Boolean)? = null
     ): NotificationHandle
 
+    /**
+     * Same as [post], but with an explicit user sound file for this notification only.
+     *
+     * The default implementation ignores [customSound]: a manager that does not know user sounds
+     * still posts the notification with its built-in [sound].
+     */
+    fun postWithCustomSound(
+        id: NotificationId,
+        text: String,
+        level: NotificationLevel,
+        validMinutes: Int,
+        sound: AlarmSound?,
+        customSound: String?,
+        actions: List<NotificationAction> = emptyList(),
+        validityCheck: (() -> Boolean)? = null
+    ): NotificationHandle = post(id, text, level, validMinutes, sound, actions, validityCheck)
+
     fun post(
         id: NotificationId,
         text: String,
