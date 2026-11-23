@@ -2,6 +2,7 @@ package app.aaps.plugins.source.sibionics
 
 import android.content.Context
 import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -34,12 +35,18 @@ class SibionicsPluginTest {
     @Test
     fun emittedMgdlValuesReachGlucoseValuesWithoutAnotherConversion() {
         val values = plugin(FakePreferences()).buildGlucoseValues(
-            listOf(SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true)),
+            listOf(
+                SibionicsBleManager.EmittedReading(
+                    1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true,
+                    trendArrow = TrendArrow.FORTY_FIVE_UP,
+                ),
+            ),
         )
         assertEquals(1, values.size)
         assertEquals(123.4, values[0].value, 0.0001)
         assertEquals(98.7, values[0].raw ?: 0.0, 0.0001)
         assertEquals(SourceSensor.SIBIONICS_NATIVE, values[0].sourceSensor)
+        assertEquals(TrendArrow.FORTY_FIVE_UP, values[0].trendArrow)
     }
 
     @Test

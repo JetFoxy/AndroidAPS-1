@@ -1,10 +1,10 @@
 package app.aaps.plugins.source.sibionics
 
+import app.aaps.core.data.model.TrendArrow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-
 class SibionicsBleManagerProtocolTest {
     private class FakeOps : SibionicsGattClient.Ops {
         val events = mutableListOf<String>()
@@ -95,6 +95,14 @@ class SibionicsBleManagerProtocolTest {
         return SibionicsProtocol.encrypt(plain)
     }
 
+    private fun handshake(code: Int): ByteArray {
+        val plain = ByteArray(5)
+        plain[0] = 4
+        plain[1] = code.toByte()
+        plain[4] = SibionicsProtocol.checksum(plain, 4)
+        return SibionicsProtocol.encrypt(plain)
+    }
+
     @Test
     fun reconnectRequestsAndEmitsTheReadingAtTheSavedCursor() {
         val f = Fixture()
@@ -110,9 +118,15 @@ class SibionicsBleManagerProtocolTest {
 
         val s2 = Session(f.prefs, f.registry, f.record, f.dir)
         s2.connect()
-        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, streamingReady()))
+        s2.transport.onEvent(
+            SibionicsGattClient.Event.Packet(
+                s2.transport.generation,
+                handshake(SibionicsProtocol.ResponseType.DATA_REQUESTED.code),
+            ),
+        )
         val request = SibionicsProtocol.buildDataRequestPacket(6)
         assertTrue("request for the saved cursor missing: " + s2.ops.events, s2.ops.events.any { it == "write:" + request.joinToString(",") { b -> b.toString() } })
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, streamingReady()))
 
         s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, v120Frame(6, baseSeconds + 60)))
         s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, v120Frame(6, baseSeconds + 60)))
@@ -208,6 +222,51 @@ class SibionicsBleManagerProtocolTest {
         transport.onEvent(SibionicsGattClient.Event.Packet(transport.generation, byteArrayOf(0x23, 0xF7.toByte(), 0x6F, 0xD9.toByte(), 0xF4.toByte())))
         assertEquals(SibionicsConstants.ProtocolMode.V120, registry.loadProtocolMode(record.sensorId))
         manager.stop()
+    }
+
+    @Test
+    fun duplicateHandshakeFramesDoNotRestartTheRequestLoop() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val writesAfterHandshake = f.ops.events.count { it.startsWith("write:") }
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, streamingReady()))
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, streamingReady()))
+        f.transport.onEvent(
+            SibionicsGattClient.Event.Packet(
+                f.transport.generation,
+                handshake(SibionicsProtocol.ResponseType.DATA_REQUESTED.code),
+            ),
+        )
+
+        assertEquals(writesAfterHandshake, f.ops.events.count { it.startsWith("write:") })
+        assertEquals(1, f.listener.statuses.count { it == "Streaming" })
+        f.manager.stop()
+    }
+
+    @Test
+    fun readingsCarryTheTrendArrow() {
+        val f = Fixture()
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        val baseSeconds = 1_700_000_000L
+
+        // First sample: no rate yet, the transmitter flags (0x20 -> STABLE) decide.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(5, baseSeconds, rawGlucose = 100)))
+        assertEquals(TrendArrow.FLAT, f.listener.readings[0].trendArrow)
+
+        // +1.0 mmol/L per minute = +18 mg/dL/min.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(6, baseSeconds + 60, rawGlucose = 110)))
+        assertEquals(TrendArrow.DOUBLE_UP, f.listener.readings[1].trendArrow)
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(7, baseSeconds + 120, rawGlucose = 110)))
+        assertEquals(TrendArrow.FLAT, f.listener.readings[2].trendArrow)
+        f.manager.stop()
     }
 
     @Test

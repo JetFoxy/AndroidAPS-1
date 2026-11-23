@@ -3,7 +3,6 @@ package app.aaps.plugins.source.sibionics
 import android.content.Context
 import app.aaps.core.data.model.GV
 import app.aaps.core.data.model.SourceSensor
-import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.configuration.Config
@@ -270,7 +269,7 @@ class SibionicsPlugin(
                 value = reading.glucoseMgdl.toDouble(),
                 raw = reading.rawMgdl.toDouble(),
                 noise = null,
-                trendArrow = TrendArrow.NONE,
+                trendArrow = reading.trendArrow,
                 sourceSensor = SourceSensor.SIBIONICS_NATIVE,
             )
         }

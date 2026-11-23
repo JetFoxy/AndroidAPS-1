@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.TrendArrow
 import java.io.File
 
 /**
@@ -53,6 +54,7 @@ internal class SibionicsBleManager(
         val index: Int,
         val live: Boolean,
         val uncertainty: GlucoseUncertainty? = null,
+        val trendArrow: TrendArrow = TrendArrow.NONE,
     )
 
     private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, STREAMING }
@@ -561,7 +563,7 @@ internal class SibionicsBleManager(
                 emitEntries(parsed.entries.map {
                     val current = it.eventTimeMs in
                         (now - CURRENT_FRESH_MS)..(now + MAX_FUTURE_DRIFT_MS)
-                    Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), current)
+                    Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), current, it.trend)
                 })
                 scheduleStreamingTimeout()
             }
@@ -613,6 +615,7 @@ internal class SibionicsBleManager(
     private fun handleHandshake(response: SibionicsProtocol.ResponseType) {
         when (response) {
             SibionicsProtocol.ResponseType.AUTH_ACCEPTED -> {
+                if (phase != Phase.AUTHENTICATING) return
                 handler.removeCallbacks(authTimeoutRunnable)
                 phase = Phase.ACTIVATING
                 write(SibionicsProtocol.buildActivationPacket(), "activation")
@@ -620,18 +623,27 @@ internal class SibionicsBleManager(
             }
 
             SibionicsProtocol.ResponseType.TIME_SYNC_NEEDED -> {
+                if (phase != Phase.ACTIVATING) return
                 write(SibionicsProtocol.buildTimeSyncPacket(), "time-sync")
                 scheduleHandshakeTimeout()
             }
 
-            SibionicsProtocol.ResponseType.DATA_REQUESTED,
-            SibionicsProtocol.ResponseType.STREAMING_READY,
-            -> {
+            SibionicsProtocol.ResponseType.DATA_REQUESTED -> {
+                // The sensor repeats DATA_REQUESTED while it has nothing to stream; answering each
+                // repeat is what turned a settled link into a request loop in the field log.
+                if (phase == Phase.STREAMING) return
+                handler.removeCallbacks(handshakeTimeoutRunnable)
+                phase = Phase.ACTIVATING
+                dataRequestSentThisConnection = true
+                write(SibionicsProtocol.buildDataRequestPacket(nextDataRequestIndex()), "data-request")
+                scheduleHandshakeTimeout()
+            }
+
+            SibionicsProtocol.ResponseType.STREAMING_READY -> {
+                if (phase == Phase.STREAMING) return
                 handler.removeCallbacks(handshakeTimeoutRunnable)
                 phase = Phase.STREAMING
                 listener.onStatus("Streaming")
-                dataRequestSentThisConnection = true
-                write(SibionicsProtocol.buildDataRequestPacket(nextDataRequestIndex()), "data-request")
                 if (protocolMode == SibionicsConstants.ProtocolMode.CHINESE) scheduleChinesePoll()
                 scheduleStreamingTimeout()
             }
@@ -645,6 +657,7 @@ internal class SibionicsBleManager(
         val temperatureC: Float,
         val impedance: Float,
         val live: Boolean,
+        val deviceTrend: SibionicsProtocol.Trend = SibionicsProtocol.Trend.NOT_DETERMINED,
     )
 
     private fun emitEntries(samples: List<Sample>) {
@@ -716,6 +729,11 @@ internal class SibionicsBleManager(
             }
             latestReadingTimeMs = sample.eventMs
             latestGlucoseMgdl = glucoseMgdl
+            val trendArrow = if (latestRateMgdlPerMin.isFinite()) {
+                SibionicsTrend.arrowForRate(latestRateMgdlPerMin)
+            } else {
+                SibionicsTrend.arrowForDeviceTrend(sample.deviceTrend)
+            }
             readings += EmittedReading(
                 sampleMs = sample.eventMs,
                 glucoseMgdl = glucoseMgdl,
@@ -725,6 +743,7 @@ internal class SibionicsBleManager(
                 index = sample.index,
                 live = sample.live,
                 uncertainty = algorithm.latestUncertaintyMmol()?.scaled(SibionicsConstants.MGDL_PER_MMOLL),
+                trendArrow = trendArrow,
             )
         }
         if (readings.isNotEmpty()) {
