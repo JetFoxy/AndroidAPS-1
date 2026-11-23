@@ -395,4 +395,19 @@
     <string name="overview_autoisf_collapse">Hide AutoISF values</string>
     <string name="overview_autoisf_pin">Show this value when the chip is closed</string>
     <string name="overview_autoisf_unpin">Do not show this value when the chip is closed</string>
+    <string name="alarm_sounds_title">Alarm sounds</string>
+    <string name="alarm_sounds_summary">Choose your own audio file for each alarm</string>
+    <string name="alarm_sounds_choose">Choose file</string>
+    <string name="alarm_sounds_reset">Reset</string>
+    <string name="alarm_sounds_test">Test</string>
+    <string name="alarm_sounds_stop">Stop</string>
+    <string name="alarm_sounds_default">Default sound</string>
+    <string name="alarm_sounds_missing_file">%1$s (file missing)</string>
+    <string name="alarm_sounds_note_not_audio">That file is not a supported audio file.</string>
+    <string name="alarm_sounds_note_too_long">The sound must be at most 60 seconds long.</string>
+    <string name="alarm_sounds_note_too_large">The file is too large (at most 8 MB).</string>
+    <string name="alarm_sounds_note_alarm_active">An alarm is sounding right now. Try the test again when it stops.</string>
+    <string name="alarm_sounds_note_unreadable">The file could not be read.</string>
+    <string name="alarm_sounds_note_not_supported">Choosing sound files is not supported on this platform.</string>
+    <string name="alarm_sounds_note_stored">Sound saved.</string>
 </resources>

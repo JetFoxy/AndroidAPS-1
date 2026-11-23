@@ -85,6 +85,7 @@ activity_target|UnitDoubleKey|true
 actual_basal_profile|MedtrumStringNonKey|true
 age|StringKey|true
 aisf_exercise_mode|BooleanKey|true
+alarm_custom_sounds|StringKey|true
 alarm_setting|MedtrumStringKey|true
 alert_override_dnd|BooleanKey|true
 allow_hardware_pump|BooleanNonKey|true
@@ -597,6 +598,7 @@ tidepool_wifi|TidepoolBooleanKey|true
 treatmentssafety_maxbolus|DoubleKey|true
 treatmentssafety_maxcarbs|IntKey|true
 uamsmbmaxminutes|IntKey|true
+ui_alarm_sounds|UiIntentKey|false
 ukf_last_processed_timestamp|UkfLongNonKey|false
 ukf_last_saved_timestamp|UkfLongNonKey|true
 ukf_learned_r|UkfDoubleNonKey|true

@@ -10,6 +10,7 @@ data class AapsNotification(
     val date: Long = Clock.System.now().toEpochMilliseconds(),
     val validTo: Long = 0L,
     val sound: AlarmSound? = null,
+    val customSound: String? = null,
     val actions: List<NotificationAction> = emptyList(),
     val validityCheck: (() -> Boolean)? = null
 )

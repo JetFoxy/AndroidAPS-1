@@ -2,6 +2,7 @@ package app.aaps.implementation.maintenance
 
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.insulin.InsulinManager
@@ -48,6 +49,7 @@ class PreferenceImportApplierTest {
 
     private val store = FakeStore()
     private val preferences = mock<Preferences>()
+    private val userAlarmSoundFiles = mock<UserAlarmSoundFiles>()
 
     private fun pumpPlugin(owned: List<NonPreferenceKey>): PluginBaseWithPreferences {
         val plugin = mock<PluginBaseWithPreferences>()
@@ -73,7 +75,8 @@ class PreferenceImportApplierTest {
             dateUtil = mock<DateUtil>(),
             migrations = PreferenceMigrations(mock<AAPSLogger>(), config, mock<PersistenceLayer>(), mock<DateUtil>(), mock<ProfileUtil>()),
             insulinMigration = InsulinMigration(mock<AAPSLogger>(), mock<HardLimits>(), rh),
-            insulinManager = insulinManager
+            insulinManager = insulinManager,
+            userAlarmSoundFiles = userAlarmSoundFiles
         )
     }
 
@@ -87,6 +90,22 @@ class PreferenceImportApplierTest {
     }
 
     private fun prefs(vararg pairs: Pair<String, String>) = Prefs(mapOf(*pairs), mutableMapOf())
+
+    @Test fun `applying a backup restores user alarm sounds`() = runTest {
+        val backup = Prefs(mapOf(BooleanKey.GeneralSimpleMode.key to "false"), mutableMapOf(), mapOf("mine.m4a" to "YWJj"))
+
+        sut().apply(backup, keepPumpSettings = false)
+
+        verify(userAlarmSoundFiles).restoreFromBackup(mapOf("mine.m4a" to "YWJj"))
+    }
+
+    @Test fun `previewing a backup does not restore user alarm sounds`() = runTest {
+        val backup = Prefs(emptyMap(), mutableMapOf(), mapOf("mine.m4a" to "YWJj"))
+
+        sut().preview(backup, keepPumpSettings = false)
+
+        verify(userAlarmSoundFiles, never()).restoreFromBackup(any())
+    }
 
     @Test fun `a changed value is written and published once`() = runTest {
         store.putBoolean(BooleanKey.GeneralSimpleMode.key, true)

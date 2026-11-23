@@ -52,7 +52,7 @@ interface SystemNotificationPlatform {
      * a second urgent alarm arrive without interrupting the first, and what lets dismissing the
      * audible one promote the next instead of going quiet.
      */
-    fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?)
+    fun setAudibleAlarm(instanceKey: Int?, sound: AlarmSound?, customSound: String? = null)
 
     /**
      * Register interest in dismissals the user made outside the app, by swiping the system

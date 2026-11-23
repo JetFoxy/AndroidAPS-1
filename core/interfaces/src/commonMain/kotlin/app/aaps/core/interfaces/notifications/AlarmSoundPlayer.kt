@@ -43,10 +43,22 @@ interface AlarmSoundPlayer {
      *   auto-launch). Pass 0 (the default) when there is no accompanying channel sound — the
      *   duration probe is then skipped entirely.
      */
-    fun play(sound: AlarmSound, ownerTag: String, postedAtElapsedRealtime: Long = 0L)
+    fun play(
+        sound: AlarmSound,
+        ownerTag: String,
+        postedAtElapsedRealtime: Long = 0L,
+        customSound: String? = null
+    )
 
     /** Stop and release playback **only if** [ownerTag] is the current owner. No-op otherwise. */
     fun stop(ownerTag: String)
+
+    /**
+     * True while any owner's playback is live. Lets a caller that must not preempt a sounding alarm
+     * (a preview started from settings) stay silent instead. Default false for players that cannot
+     * answer.
+     */
+    fun isSounding(): Boolean = false
 
     companion object {
 
@@ -55,5 +67,8 @@ interface AlarmSoundPlayer {
 
         /** Owner tag for the internal-notification (`NotificationManager`) alarm path. */
         const val OWNER_INTERNAL = "internal"
+
+        /** Owner tag for a preview started from the alarm-sounds screen. */
+        const val OWNER_PREVIEW = "preview"
     }
 }

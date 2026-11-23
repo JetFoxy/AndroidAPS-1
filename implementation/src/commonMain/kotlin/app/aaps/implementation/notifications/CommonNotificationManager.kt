@@ -1,5 +1,6 @@
 package app.aaps.implementation.notifications
 
+import app.aaps.core.interfaces.alerts.CustomAlarmSounds
 import app.aaps.core.interfaces.concurrent.AapsLock
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -44,6 +45,7 @@ class CommonNotificationManager(
     private val rh: TextResolver,
     private val platform: SystemNotificationPlatform,
     private val rxBus: RxBus,
+    private val customAlarmSounds: CustomAlarmSounds,
     scope: CoroutineScope
 ) : NotificationManager {
 
@@ -163,6 +165,7 @@ class CommonNotificationManager(
             date = date,
             validTo = validTo,
             sound = sound,
+            customSound = if (sound == null) null else customAlarmSounds.fileNameFor(id),
             actions = actions,
             validityCheck = validityCheck
         )
@@ -263,7 +266,7 @@ class CommonNotificationManager(
 
             top.instanceKey != soundingKey -> {
                 soundingKey = top.instanceKey
-                platform.setAudibleAlarm(top.instanceKey, top.sound)
+                platform.setAudibleAlarm(top.instanceKey, top.sound, top.customSound)
                 rxBus.send(
                     EventMobileToWear(
                         EventData.AlarmRinging(now(), title = rh.gs(CoreUiStrings.urgent_alarm), status = top.text, canMute = false)

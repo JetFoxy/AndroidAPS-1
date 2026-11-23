@@ -243,6 +243,13 @@ enum class StringKey(
         isPassword = true,
         validator = StringValidator.minLength(17)
     ),
+    AlarmCustomSounds(
+        key = "alarm_custom_sounds",
+        defaultValue = "",
+        title = KeysStrings.pref_title_alarm_custom_sounds,
+        summary = KeysStrings.pref_summary_alarm_custom_sounds,
+        visibility = ElementVisibility { false }
+    ),
 
     ;
 
