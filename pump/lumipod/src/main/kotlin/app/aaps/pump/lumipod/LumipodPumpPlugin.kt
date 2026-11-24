@@ -587,7 +587,11 @@ class LumipodPumpPlugin @Inject constructor(
 
     override fun isSuspended(): Boolean {
         val runMode = equilManager.equilState?.runMode
-        return if (isPaired()) runMode == RunMode.SUSPEND || runMode == RunMode.STOP else true
+        // P.S2: an open delivery-stopping fault (occlusion, motor error, empties, ...) suspends the
+        // pump even while runMode still reads RUN — lumipod's runMode is unreliable anyway (PLAN
+        // M.4), so this persisted, evidence-cleared state is the one honest signal. The loop
+        // suspends itself (SUSPENDED_BY_PUMP) on this and resumes when delivery is proven back.
+        return if (isPaired()) runMode == RunMode.SUSPEND || runMode == RunMode.STOP || equilManager.isDeliveryStopped() else true
     }
 
     override suspend fun getPumpStatus(reason: String) {

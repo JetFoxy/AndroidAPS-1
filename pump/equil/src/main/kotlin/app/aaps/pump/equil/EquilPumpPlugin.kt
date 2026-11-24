@@ -238,7 +238,9 @@ class EquilPumpPlugin(
     override fun isSuspended(): Boolean {
         val runMode = equilManager.equilState?.runMode
         return if (equilManager.isActivationCompleted()) {
-            runMode == RunMode.SUSPEND || runMode == RunMode.STOP
+            // P.S2: an open delivery-stopping fault (occlusion, motor error, empties, ...) suspends
+            // the pump even when the run mode still reads RUN — the loop suspends itself on this.
+            runMode == RunMode.SUSPEND || runMode == RunMode.STOP || equilManager.isDeliveryStopped()
         } else true
     }
 

@@ -393,6 +393,64 @@ class EquilManagerTest : TestBaseWithProfile() {
         assertEquals(null, equilManager.equilState?.deliveryStoppedAt)
     }
 
+    // --- P.S2 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md): the fault state both drivers'
+    // isSuspended() report to the loop. Clearing is evidence-only: a record showing delivery
+    // resumed, or the run mode returning to RUN. The alarm ack must NOT clear it (P.S3): dosing
+    // into a still-occluded cannula is exactly what this state exists to prevent. ---
+
+    @Test
+    fun `a blockage opens the fault state and a resumed delivery record closes it`() = runTest {
+        prepareHistory()
+        val blockage = now - 30 * minute
+        assertFalse(equilManager.isDeliveryStopped())
+
+        equilManager.decodeHistory(historyRecord(1700, blockage, 4, 2, 2))
+        assertTrue(equilManager.isDeliveryStopped())
+
+        equilManager.decodeHistory(historyRecord(1701, blockage + 5 * minute, 4, 0, 0, rate = 192))
+        assertFalse(equilManager.isDeliveryStopped())
+    }
+
+    @Test
+    fun `motor error and auto off open the fault state too`() = runTest {
+        prepareHistory()
+        whenever(rh.gs(R.string.equil_history_item5)).thenReturn("Pump error")
+        whenever(rh.gs(R.string.equil_shutdown)).thenReturn("Auto off")
+
+        equilManager.decodeHistory(historyRecord(1710, now - 20 * minute, 4, 3, 2))
+        assertTrue(equilManager.isDeliveryStopped())
+
+        equilManager.decodeHistory(historyRecord(1711, now - 19 * minute, 4, 0, 0, rate = 192))
+        assertFalse(equilManager.isDeliveryStopped())
+
+        equilManager.decodeHistory(historyRecord(1712, now - 18 * minute, 4, 6, 2))
+        assertTrue(equilManager.isDeliveryStopped())
+    }
+
+    @Test
+    fun `an alarm ack alone never clears the fault state`() = runTest {
+        prepareHistory()
+        equilManager.decodeHistory(historyRecord(1700, now - 10 * minute, 4, 2, 2))
+        assertTrue(equilManager.isDeliveryStopped())
+
+        // A rewind after the blockage is service, not delivery: the state must hold until a record
+        // shows delivery resumed. (This is the P.S3 ack/no-evidence rule in its closest neighbor:
+        // nothing in decodeHistory but delivery evidence or RUN clears the state.)
+        equilManager.decodeHistory(historyRecord(1701, now - 5 * minute, 4, 8, 0))
+        assertTrue(equilManager.isDeliveryStopped())
+    }
+
+    @Test
+    fun `the fault state ends at the next RUN like the battery gap does`() = runTest {
+        prepareHistory()
+        equilManager.setRunMode(RunMode.STOP)
+        equilManager.decodeHistory(historyRecord(1700, now - 10 * minute, 4, 2, 2))
+        assertTrue(equilManager.isDeliveryStopped())
+
+        equilManager.setRunMode(RunMode.RUN)
+        assertFalse(equilManager.isDeliveryStopped())
+    }
+
     // --- reservoir empty during a bolus (#3467), real records 1711-1717 of 2026-10-11 ---
 
     private val bolusStart = now - 20 * minute

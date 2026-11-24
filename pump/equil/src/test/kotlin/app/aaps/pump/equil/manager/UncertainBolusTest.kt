@@ -63,13 +63,17 @@ class UncertainBolusTest {
     }
 
     @Test
-    fun `a blockage does not end it but its end entry does`() {
+    fun `a blockage ends it at the blockage record`() {
+        // P.S1 (doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md, user decision 2026-11-24): occlusion
+        // is a delivery-stopping fault now, like the empties. The pump's piston stops at the pressure
+        // detection, so the bolus entry ends there and only what was given until then counts — the
+        // old behavior (waiting for the rate-0 end entry) counted 50 s of delivery that never
+        // happened. Occlusion is in the official RECOVER set: not a transient that resolves while
+        // the motor keeps pushing.
         val blocked = bolus()
         blocked.onLogEntry(1501, 4, 0, 0, 14400, sent)
         blocked.onLogEntry(1502, 4, 2, 2, 0, sent + 30_000)
-        assertNull(blocked.inLog()?.end)
-        blocked.onLogEntry(1503, 4, 0, 0, 0, sent + 80_000)
-        assertEquals(sent + 80_000, blocked.inLog()?.end)
+        assertEquals(sent + 30_000, blocked.inLog()?.end)
     }
 
     @Test

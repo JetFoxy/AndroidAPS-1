@@ -48,12 +48,18 @@ object PumpEvent {
     )
 
     /**
-     * "Battery empty!" (5, 0, 2), "Reservoir empty" (4, 1, 2) or "Abnormal infusion stopped" (5, 1, 2):
-     * the pump stops all delivery, basal too, at this moment. After the last two it rewinds the piston
-     * at once and needs a reservoir change. A bolus that was too fast for the pump ended like that (#5142).
+     * "Battery empty!" (5, 0, 2), "Reservoir empty" (4, 1, 2), "Abnormal infusion stopped" (5, 1, 2),
+     * "Occlusion detected" (4, 2, 2), "Pump error" (motor, 4, 3, 2) and "Auto off" (4, 6, 2): the pump
+     * stops all delivery, basal too, at this moment. After the empties and the blockage it rewinds the
+     * piston at once and needs a reservoir change. A bolus that was too fast for the pump ended like
+     * that (#5142). The last three joined by P.S1 of doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md
+     * (user decision 2026-11-24): they stop delivery just as hard — they were previously left out, so
+     * AAPS kept counting basal that an occluded pump never gave. All six are real alarms on both
+     * transports built on this manager (equil's own table, audited for Lumipod 2026-09-03).
      */
     fun stopsDelivery(port: Int, type: Int, level: Int): Boolean =
-        (port == 5 && type == 0 && level == 2) || (port == 4 && type == 1 && level == 2) || (port == 5 && type == 1 && level == 2)
+        (port == 5 && type == 0 && level == 2) || (port == 4 && type == 1 && level == 2) || (port == 5 && type == 1 && level == 2) ||
+            (port == 4 && type == 2 && level == 2) || (port == 4 && type == 3 && level == 2) || (port == 4 && type == 6 && level == 2)
 
     fun getErrorString(rh: ResourceHelper, port: Int, type: Int, level: Int): String =
         errorResMap[Triple(port, type, level)]?.let { rh.gs(it) } ?: ""

@@ -1012,6 +1012,19 @@ class EquilManager(
         storePodState()
     }
 
+    /**
+     * P.S2 of doc/LUMIPOD_ERROR_CODE_CATCH_PLAN_2026-11-22.md: true while a fault that stops all
+     * pump delivery ([PumpEvent.stopsDelivery]: empties, occlusion, motor error, abnormal stop,
+     * auto-off) is open — i.e. from the record that reported it until delivery is proven to have
+     * resumed (a history record with rate > 0, or the run mode returning to RUN; see
+     * [syncDeliveryStoppedGap]). Both plugins' `isSuspended()` report this, which is what makes the
+     * loop suspend itself (SUSPENDED_BY_PUMP) instead of dosing into a pump that is not delivering.
+     * The persisted [EquilState.deliveryStoppedAt] backs it, so a restart with the fault still
+     * unresolved stays suspended. The alarm acknowledgement does NOT clear it (P.S3): only
+     * delivery evidence does.
+     */
+    fun isDeliveryStopped(): Boolean = equilState?.deliveryStoppedAt != null
+
     fun setActivationProgress(activationProgress: ActivationProgress) {
         equilState?.activationProgress = activationProgress
         storePodState()
