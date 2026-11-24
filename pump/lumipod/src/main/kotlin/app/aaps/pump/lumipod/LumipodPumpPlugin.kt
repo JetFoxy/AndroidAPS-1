@@ -72,6 +72,7 @@ import app.aaps.pump.lumipod.manager.command.CmdHistoryGet
 import app.aaps.pump.lumipod.manager.command.CmdLargeBasalSet
 import app.aaps.pump.lumipod.manager.command.CmdLumipodSession
 import app.aaps.pump.lumipod.manager.command.CmdRunningModeGet
+import app.aaps.pump.lumipod.manager.command.CmdSmartModeGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingSet
 import app.aaps.pump.lumipod.manager.command.CmdTempBasalSet
@@ -666,6 +667,14 @@ class LumipodPumpPlugin @Inject constructor(
             // equilState.serialNumber, set at pairing. Do not re-add it without a working reference
             // for what a correct request looks like — see doc/LUMIPOD_OPERATIONAL_PORT_FIX_2026-08-10.md § PLAN N.1.
             commandQueue.customCommand(CmdRunningModeGet(aapsLogger, preferences, equilManager, lumipodOperationalState))
+            // P.SM4: warn only. Auto-disabling here would change delivery behavior on a pod the
+            // operator may already be running in smart mode; the plan limits that action to pairing.
+            val smartGet = CmdSmartModeGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
+            val smartResult = commandQueue.customCommand(smartGet)
+            val smartState = smartGet.value
+            if (smartResult.success && smartState != null && smartState != 0) {
+                aapsLogger.warn(LTag.PUMPCOMM, "Lumipod smart mode is ON — pod may act autonomously; disable at pairing or in the official app")
+            }
         }
     }
 

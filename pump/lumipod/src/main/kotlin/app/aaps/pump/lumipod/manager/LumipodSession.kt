@@ -261,6 +261,7 @@ object LumipodOperationalCodec {
 
     const val PORT_MODE: String = "0000"
     const val PORT_KEEPALIVE: String = "0101"
+    const val PORT_SMART: String = "0303"
     const val PORT_CONTROL: String = "0404"
     const val PORT_CONFIG: String = "0505"
 
@@ -279,6 +280,22 @@ object LumipodOperationalCodec {
     const val SUBTYPE_CAPACITY: Byte = 0x09
     const val SUBTYPE_BOLUS_RATIO: Byte = 0x0a
     const val SUBTYPE_ALARM: Byte = 0x0b
+
+    /**
+     * GET_SMART_MODE (`0x1307`) state subtype on [PORT_SMART]; the official handler reads
+     * `message.getData()[0]` (`PumpModel.java:434-437`). Subtypes are port-dependent: `0x07` on
+     * [PORT_CONFIG] is PRIMING, not smart state. See
+     * `doc/LUMIPOD_SMARTMODE_OFF_PLAN_2026-11-25.md` and
+     * `doc/LUMIPOD_PARSER_SMARTMODE_FINDINGS_2026-11-24.md`.
+     */
+    const val SUBTYPE_SMART_STATE: Byte = 0x07
+
+    /**
+     * SET_SMART (`0x2300`) subtype on [PORT_SMART], payload = 4-byte LE int (0/1). Like
+     * [SUBTYPE_SMART_STATE], this byte only means smart mode on this port; see the same plan and
+     * findings docs.
+     */
+    const val SUBTYPE_SMART_SET: Byte = 0x00
 
     /**
      * SET_EVENT_CONFIRMED (PLAN P.7) — acknowledges the pump's own alarm latch. Byte-identical to

@@ -48,6 +48,8 @@ import app.aaps.pump.lumipod.R
 import app.aaps.pump.lumipod.manager.LumipodIdentity
 import app.aaps.pump.lumipod.manager.LumipodOperationalState
 import app.aaps.pump.lumipod.manager.command.CmdLumipodSession
+import app.aaps.pump.lumipod.manager.command.CmdSmartModeGet
+import app.aaps.pump.lumipod.manager.command.CmdSmartModeSet
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import androidx.fragment.app.Fragment
@@ -259,6 +261,26 @@ class LumipodPairFragment : Fragment() {
                 // `completed` guard to absorb that duplicate -- same reasoning as
                 // LumipodPumpPlugin.sessionDrainDelayMs.
                 SystemClock.sleep(400)
+                // P.SM4: a pod moved off the official app can still be in smart mode, where it may
+                // change basal/suspend delivery on its own. Read it now and disable it here; a failed
+                // or missing reply is logged but never blocks pairing.
+                try {
+                    val getCmd = CmdSmartModeGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
+                    val getResult = commandQueue.customCommand(getCmd)
+                    val state = getCmd.value
+                    if (!getResult.success || state == null) {
+                        aapsLogger.warn(LTag.PUMPCOMM, "Lumipod smart mode at pairing: state unavailable; continuing pairing")
+                    } else {
+                        aapsLogger.warn(LTag.PUMPCOMM, "Lumipod smart mode at pairing: state=$state")
+                        if (state != 0) {
+                            val setCmd = CmdSmartModeSet(false, aapsLogger, preferences, equilManager, lumipodOperationalState)
+                            val setResult = commandQueue.customCommand(setCmd)
+                            aapsLogger.warn(LTag.PUMPCOMM, "Lumipod smart mode disable at pairing: success=${setResult.success && setCmd.ackOk}")
+                        }
+                    }
+                } catch (e: Exception) {
+                    aapsLogger.warn(LTag.PUMPCOMM, "Lumipod smart mode check at pairing failed: ${e.message}; continuing pairing")
+                }
                 dismissLoading()
                 activity?.let { Toast.makeText(it, rh.gs(app.aaps.pump.equil.R.string.equil_success), Toast.LENGTH_SHORT).show() }
                 activity?.finish()
