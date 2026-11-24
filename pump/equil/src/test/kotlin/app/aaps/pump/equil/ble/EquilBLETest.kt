@@ -109,4 +109,26 @@ class EquilBLETest : TestBase() {
         equilBLE.isConnected = false
         assertFalse(equilBLE.isConnected)
     }
+
+    // P.R2 of doc/LUMIPOD_REALTIME_WIRING_PLAN_2026-11-24.md: the periodic harvest must never
+    // compete with an in-flight scan or re-open a link after the driver stopped.
+    @Test
+    fun `shouldRescan only when linked, not scanning and not stopped`() {
+        assert(EquilBLE.shouldRescan(isConnected = true, scanning = false, stopped = false))
+    }
+
+    @Test
+    fun `shouldRescan false when not connected`() {
+        assertFalse(EquilBLE.shouldRescan(isConnected = false, scanning = false, stopped = false))
+    }
+
+    @Test
+    fun `shouldRescan false when a scan is already running`() {
+        assertFalse(EquilBLE.shouldRescan(isConnected = true, scanning = true, stopped = false))
+    }
+
+    @Test
+    fun `shouldRescan false when driver stopped`() {
+        assertFalse(EquilBLE.shouldRescan(isConnected = true, scanning = false, stopped = true))
+    }
 }

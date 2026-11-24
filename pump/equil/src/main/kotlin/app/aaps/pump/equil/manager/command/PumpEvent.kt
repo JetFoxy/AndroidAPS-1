@@ -63,4 +63,26 @@ object PumpEvent {
 
     fun getErrorString(rh: ResourceHelper, port: Int, type: Int, level: Int): String =
         errorResMap[Triple(port, type, level)]?.let { rh.gs(it) } ?: ""
+
+    /** P.R1: ALERT subset transcribed from 2.4.2 `ALERT_TYPE`; see [isRealtimeAlert]. */
+    private val realtimeAlerts: Set<Triple<Int, Int, Int>> = setOf(
+        Triple(4, 2, 2), // occlusion
+        Triple(4, 3, 2), // pump motor error
+        Triple(4, 1, 2), // reservoir empty
+        Triple(5, 0, 2), // battery empty
+        Triple(5, 1, 2), // abnormal delivery stop
+        Triple(4, 6, 2), // auto off
+        Triple(4, 1, 1), // reservoir low
+        Triple(5, 0, 1)  // battery low
+    )
+
+    /**
+     * P.R1 of doc/LUMIPOD_REALTIME_WIRING_PLAN_2026-11-24.md: the user-facing subset of the
+     * official 2.4.2 `ALERT_TYPE` table (doc/LUMIPOD_REALTIME_RUNMODE_FINDINGS_2026-11-24.md),
+     * transcribed here so equil never has to depend on `pump.lumipod`'s `LumipodAlarmTable`.
+     * Used only to gate the advertisement alarm; the history path ([errorResMap]) and equil's own
+     * subscriber are untouched, and Lumipod's subscriber applies its stricter gate again.
+     */
+    fun isRealtimeAlert(port: Int, type: Int, level: Int): Boolean =
+        Triple(port, type, level) in realtimeAlerts
 }

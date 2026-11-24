@@ -1241,16 +1241,45 @@ class EquilManager(
         )
     }
 
+    /** P.R1: last history index for which an advertisement alarm was sent; scan repeats every 8 s. */
+    @Volatile private var lastAdvertAlarmIndex: Int = 0
+
+    /**
+     * P.R1 of doc/LUMIPOD_REALTIME_WIRING_PLAN_2026-11-24.md: the newest event triple arrives in the
+     * advertisement itself (see doc/LUMIPOD_REALTIME_RUNMODE_FINDINGS_2026-11-24.md), so a fault can
+     * be shown without waiting for the next history walk after a reconnect. Only the ALERT subset
+     * ([PumpEvent.isRealtimeAlert]) is sent, and only for an index not announced yet — the pump keeps
+     * advertising the same newest event for a whole scan cycle. The history alarm (see [raiseAlarm])
+     * may still follow; subscribers post one notification id, so that duplicate is harmless.
+     */
+    private fun raiseAdvertAlarm(data: ByteArray, port: Int, type: Int, level: Int, historyIndex: Int) {
+        val calendar = Calendar.getInstance()
+        calendar.set(Calendar.YEAR, (data[11].toInt() and 0xff) + 2000)
+        calendar.set(Calendar.MONTH, (data[12].toInt() and 0xff) - 1)
+        calendar.set(Calendar.DAY_OF_MONTH, data[13].toInt() and 0xff)
+        calendar.set(Calendar.HOUR_OF_DAY, data[14].toInt() and 0xff)
+        calendar.set(Calendar.MINUTE, data[15].toInt() and 0xff)
+        calendar.set(Calendar.SECOND, data[16].toInt() and 0xff)
+        calendar.set(Calendar.MILLISECOND, 0)
+        val recent = dateUtil.now() - calendar.timeInMillis < T.mins(ALARM_SOUND_MAX_AGE_MINUTES).msecs()
+        val tips = getEquilError(port, type, level).ifEmpty {
+            PumpEvent.getEventStringRes(port, type, level)?.let { rh.gs(it) } ?: ""
+        }
+        rxBus.send(EventEquilAlarm(tips, sound = recent, port = port, type = type, level = level, eventIndex = historyIndex))
+        lastAdvertAlarmIndex = historyIndex
+    }
+
     fun decodeData(data: ByteArray) {
-        // data[11..16] = pump date and time (year - 2000, month, day, hour, minute, second), not used here
+        // data[11..16] = pump date and time (year - 2000, month, day, hour, minute, second),
+        // used only to decide whether a realtime alarm from [raiseAdvertAlarm] should sound
         val battery = data[17].toInt() and 0xff
         val insulin = data[18].toInt() and 0xff
         val rate1 = bytesToInt(data[20], data[19])
         val rate = internalDecodeSpeedToUH(rate1)
         //val largeRate = bytesToInt(data[22], data[21]).toFloat()
         val historyIndex = bytesToInt(data[24], data[23])
-        // data[25..27] = port, type, level of the newest history event. Alarms are not raised from here
-        // but from the history record itself (see raiseAlarm), so each one only once.
+        // data[25..27] = port, type, level of the newest history event. The history record still raises
+        // its own alarm once (see raiseAlarm); here only a new ALERT-grade advertisement is announced.
         val port = data[25].toInt() and 0xff
         val type = data[26].toInt() and 0xff
         val level = data[27].toInt() and 0xff
@@ -1258,6 +1287,9 @@ class EquilManager(
         // Index 0 is no log at all (the pump counts from 1), so it says nothing about the newest entry. Such an
         // advertisement once made a given bolus look "not given" (an emulator that handed out an old advertisement).
         if (historyIndex > 0) advertisedAt = System.currentTimeMillis()
+        if (historyIndex > 0 && historyIndex != lastAdvertAlarmIndex && PumpEvent.isRealtimeAlert(port, type, level)) {
+            raiseAdvertAlarm(data, port, type, level, historyIndex)
+        }
         setHistoryIndex(historyIndex)
         setLastDataTime(System.currentTimeMillis())
         setCurrentInsulin(insulin)

@@ -28,7 +28,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @SingleIn(AppScope::class)
 @Inject
@@ -49,6 +53,10 @@ class EquilBLE(
     private var bleHandler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var scanJob: Job? = null
+
+    /** P.R2: periodic advertisement harvest while the GATT link is up. */
+    private var rescanJob: Job? = null
+    @Volatile private var rescanning = false
 
     fun init(equilManager: EquilManager) {
         macAddress = equilManager.equilState?.address
@@ -202,6 +210,9 @@ class EquilBLE(
         connectRunnable?.let { handler.removeCallbacks(it) }
         connectRunnable = null
         stopScan() // cancel any in-flight advert-harvest scan (hybrid connect); also clears startTrue
+        rescanJob?.cancel()
+        rescanJob = null
+        rescanning = false
         autoScan = false
         equilManager?.equilState?.bluetoothConnectionState = BluetoothConnectionState.DISCONNECTED
         aapsLogger.debug(LTag.PUMPBTCOMM, "Closing GATT connection")
@@ -416,6 +427,44 @@ class EquilBLE(
         bleTransport.scanner.startScan()
     }
 
+    /**
+     * P.R2 of doc/LUMIPOD_REALTIME_WIRING_PLAN_2026-11-24.md: the official app scans 8 s on / 8 s off
+     * even while connected, so its newest-event advertisement (occlusion included, see
+     * doc/LUMIPOD_REALTIME_RUNMODE_FINDINGS_2026-11-24.md) is seen without waiting for a reconnect.
+     * This is a read-only harvest: it never calls [connectEquil], never touches `connecting` or the
+     * existing `startScan`/`stopScan` pair, and stops on the first result or [RESCAN_TIMEOUT_MS].
+     */
+    private suspend fun harvestOnce() {
+        val address = equilManager?.equilState?.address ?: return
+        bleTransport.scanAddress = address
+        bleTransport.scanner.startScan()
+        try {
+            withTimeoutOrNull(RESCAN_TIMEOUT_MS) {
+                bleTransport.scanner.scannedDevices.first { it.scanRecordBytes != null }
+                    .scanRecordBytes?.let { bytes -> bleHandler.post { equilManager?.decodeData(bytes) } }
+            }
+        } finally {
+            bleTransport.scanner.stopScan()
+        }
+    }
+
+    /** P.R2: one loop per connection, started next to the existing connect-time advert harvest. */
+    private fun startPeriodicRescan() {
+        if (rescanJob?.isActive == true) return
+        rescanJob = scope.launch {
+            while (isActive) {
+                delay(RESCAN_PERIOD_MS)
+                if (!shouldRescan(isConnected, rescanning, stopped) || startTrue) continue
+                rescanning = true
+                try {
+                    harvestOnce()
+                } finally {
+                    rescanning = false
+                }
+            }
+        }
+    }
+
     private fun updateCmdStatus(result: ResolvedResult) {
         baseCmd?.resolvedResult = result
     }
@@ -438,6 +487,7 @@ class EquilBLE(
             connectEquil(mac)
             autoScan = false
             startScan()
+            startPeriodicRescan()
         } else {
             autoScan = true
             startScan()
@@ -479,5 +529,18 @@ class EquilBLE(
 
         const val TIME_OUT_WHAT = 0x12
         const val TIME_OUT_CONNECT_WHAT = 0x13
+
+        /** P.R2: official scan cycle is 8 s on / 8 s off, even with a live GATT link. */
+        const val RESCAN_PERIOD_MS = 8_000L
+
+        /** P.R2: a harvest that finds no advertisement stops before the next cycle. */
+        private const val RESCAN_TIMEOUT_MS = 3_000L
+
+        /**
+         * P.R2 (doc/LUMIPOD_REALTIME_WIRING_PLAN_2026-11-24.md) decision extracted for a unit test:
+         * a periodic harvest only runs on a live link, when no scan is in flight and after [start].
+         */
+        fun shouldRescan(isConnected: Boolean, scanning: Boolean, stopped: Boolean): Boolean =
+            isConnected && !scanning && !stopped
     }
 }
