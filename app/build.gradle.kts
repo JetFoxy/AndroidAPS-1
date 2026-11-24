@@ -26,9 +26,16 @@ repositories {
 // tag made every later build announce itself as "ios-testflight-20260906-085036-44-g45d9d88" - in the
 // About dialog and in every log line. All four shells exclude it, iOS included: 53 commits past that
 // submission, calling yourself by its name is wrong there too.
+// git must interrogate THIS work tree: a Gradle daemon shared across checkouts inherits its
+// launcher's working directory, so building a worktree from the main checkout's directory made
+// these calls report the sibling checkout's state - the committed-sources gate read the wrong
+// tree and the APK could be stamped with another checkout's describe output.
+val gitRoot: File = projectDir.parentFile
+
 fun generateGitBuild(): String {
     try {
         val processBuilder = ProcessBuilder("git", "describe", "--always", "--abbrev=7", "--exclude=ios-testflight-*")
+        processBuilder.directory(gitRoot)
         val output = File.createTempFile("git-build", "")
         processBuilder.redirectOutput(output)
         val process = processBuilder.start()
@@ -44,6 +51,7 @@ fun generateGitBuild(): String {
 fun generateGitRemote(): String {
     try {
         val processBuilder = ProcessBuilder("git", "remote", "get-url", "origin")
+        processBuilder.directory(gitRoot)
         val output = File.createTempFile("git-remote", "")
         processBuilder.redirectOutput(output)
         val process = processBuilder.start()
@@ -81,6 +89,7 @@ fun gitAvailable(): Boolean {
 fun allCommitted(): Boolean {
     try {
         val processBuilder = ProcessBuilder("git", "status", "-s")
+        processBuilder.directory(gitRoot)
         val output = File.createTempFile("git-comited", "")
         processBuilder.redirectOutput(output)
         val process = processBuilder.start()
