@@ -3,6 +3,9 @@ package app.aaps.core.interfaces.alerts
 interface UserAlarmSoundFiles {
 
     suspend fun import(uri: String): ImportResult
+
+    /** Human readable name of the picked document, for display only. Null where the platform cannot tell. */
+    fun displayName(uri: String): String? = null
     fun exists(fileName: String): Boolean
     fun delete(fileName: String)
     fun cleanup(keep: Set<String>)

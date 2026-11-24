@@ -200,6 +200,9 @@ class CommonNotificationManager(
         )
         refreshAlarmSound()
 
+        if (notification.customSound != null) {
+            aapsLogger.debug(LTag.NOTIFICATION, "Notification posted: [${id.name}] $text customSound=${notification.customSound}")
+        }
         aapsLogger.debug(LTag.NOTIFICATION, "Notification posted: [${id.name}] $text")
         NotificationHandle(instanceKey)
     }

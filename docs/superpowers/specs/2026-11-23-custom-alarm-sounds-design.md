@@ -96,7 +96,11 @@ Automation messages are posted by `ActionNotification` as `AUTOMATION_MESSAGE` (
 and one id is shared by every automation, so the per-id screen cannot express "this automation has
 this sound". The action therefore stores its own choice in its JSON (`sound`: empty, `alarm`, or a
 stored file name) and posts through `NotificationManager.postWithCustomSound`, raising the level to
-URGENT only when a sound was chosen. The file picker is shared with the alarm-sounds screen.
+URGENT only when a sound was chosen. The file picker is shared with the alarm-sounds screen. The editor shows the choice explicitly
+(No sound / Alarm sound chips, plus the picked file's original name) and has a Play/Stop button that
+previews through the same player, refusing to preempt a sounding alarm. Import failures and a
+missing file at alarm time are logged, because a silent fallback to the built-in sound is otherwise
+invisible in a log.
 
 **D6. Preview goes through the same player.**
 `AlarmSoundPlayer.play(AlarmSound.ALARM, OWNER_PREVIEW, customSound = name)`, stopped by the button

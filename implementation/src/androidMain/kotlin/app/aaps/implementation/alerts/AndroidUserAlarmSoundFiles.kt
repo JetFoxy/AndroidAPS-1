@@ -75,7 +75,9 @@ class AndroidUserAlarmSoundFiles(
         val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return@withContext UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
         val documentName = runCatching<String?> { displayName(parsed) }.getOrNull() ?: parsed.lastPathSegment
         val extension = supportedExtension(documentName)
-            ?: return@withContext UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.NOT_AUDIO)
+            ?: return@withContext UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.NOT_AUDIO).also {
+                aapsLogger.warn(LTag.CORE, "Alarm sound $documentName has no supported audio extension")
+            }
         val temp = File(dir(), ".incoming-${UUID.randomUUID()}")
         try {
             val input = context.contentResolver.openInputStream(parsed)
@@ -93,7 +95,11 @@ class AndroidUserAlarmSoundFiles(
                     }
                 }
             }
-            store(temp, extension)
+            store(temp, extension).also { result ->
+                if (result is UserAlarmSoundFiles.ImportResult.Rejected) {
+                    aapsLogger.warn(LTag.CORE, "Alarm sound $documentName was rejected: ${result.reason}")
+                }
+            }
         } catch (e: Exception) {
             aapsLogger.error(LTag.CORE, "Cannot import alarm sound $documentName", e)
             UserAlarmSoundFiles.ImportResult.Rejected(UserAlarmSoundFiles.Reason.UNREADABLE)
@@ -132,6 +138,9 @@ class AndroidUserAlarmSoundFiles(
             if (column >= 0 && it.moveToFirst()) it.getString(column) else null
         }
     }
+
+    override fun displayName(uri: String): String? =
+        runCatching { Uri.parse(uri) }.getOrNull()?.let { runCatching { displayName(it) }.getOrNull() }
 
     override fun exists(fileName: String): Boolean = fileOf(fileName)?.isFile == true
 

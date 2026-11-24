@@ -22,7 +22,8 @@ internal data class AlarmSoundSourceResult(val usedCustom: Boolean, val ok: Bool
 internal class AlarmSoundPlaybackSource(
     private val context: Context,
     private val files: UserAlarmSoundFiles,
-    private val onError: (Exception) -> Unit
+    private val onError: (Exception) -> Unit,
+    private val onMissing: (String) -> Unit = {}
 ) {
 
     fun setSource(
@@ -32,6 +33,7 @@ internal class AlarmSoundPlaybackSource(
         forceBuiltIn: Boolean
     ): AlarmSoundSourceResult {
         val name = customName?.takeIf { !forceBuiltIn && files.exists(it) }
+        if (!forceBuiltIn && customName != null && name == null) onMissing(customName)
         if (name != null) {
             val file = File(context.filesDir, "${CustomAlarmSounds.DIR}/$name")
             try {

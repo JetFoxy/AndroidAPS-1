@@ -44,7 +44,7 @@ class AlarmSoundPlaybackSourceTest {
     @Test
     fun `a missing custom file uses the built-in source`() {
         val target = FakeTarget()
-        val source = AlarmSoundPlaybackSource(context, FakeFiles(present = false)) { }
+        val source = AlarmSoundPlaybackSource(context, FakeFiles(present = false), onError = { })
 
         val result = source.setSource(target, R.raw.alarm, "gone.m4a", forceBuiltIn = false)
 
@@ -54,9 +54,20 @@ class AlarmSoundPlaybackSourceTest {
     }
 
     @Test
+    fun `a missing custom file is reported`() {
+        val target = FakeTarget()
+        var missing: String? = null
+        val source = AlarmSoundPlaybackSource(context, FakeFiles(present = false), onError = { }, onMissing = { missing = it })
+
+        source.setSource(target, R.raw.alarm, "gone.m4a", forceBuiltIn = false)
+
+        assertThat(missing).isEqualTo("gone.m4a")
+    }
+
+    @Test
     fun `a custom source that fails falls back to the built-in one`() {
         val target = FakeTarget(failFile = true)
-        val source = AlarmSoundPlaybackSource(context, FakeFiles()) { }
+        val source = AlarmSoundPlaybackSource(context, FakeFiles(), onError = { })
 
         val result = source.setSource(target, R.raw.alarm, "broken.m4a", forceBuiltIn = false)
 
@@ -68,7 +79,7 @@ class AlarmSoundPlaybackSourceTest {
     @Test
     fun `a valid custom source is used alone`() {
         val target = FakeTarget()
-        val source = AlarmSoundPlaybackSource(context, FakeFiles()) { }
+        val source = AlarmSoundPlaybackSource(context, FakeFiles(), onError = { })
 
         val result = source.setSource(target, R.raw.alarm, "good.m4a", forceBuiltIn = false)
 
@@ -79,7 +90,7 @@ class AlarmSoundPlaybackSourceTest {
     @Test
     fun `force built in ignores a present custom file`() {
         val target = FakeTarget()
-        val source = AlarmSoundPlaybackSource(context, FakeFiles()) { }
+        val source = AlarmSoundPlaybackSource(context, FakeFiles(), onError = { })
 
         source.setSource(target, R.raw.alarm, "good.m4a", forceBuiltIn = true)
 

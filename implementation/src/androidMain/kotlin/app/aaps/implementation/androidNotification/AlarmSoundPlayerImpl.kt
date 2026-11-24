@@ -56,9 +56,12 @@ class AlarmSoundPlayerImpl(
 
     private val handler = Handler(Looper.getMainLooper())
     private val notificationManager get() = context.getSystemService(NotificationManager::class.java)
-    private val playbackSource = AlarmSoundPlaybackSource(context, userAlarmSoundFiles) { error ->
-        aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: cannot use the alarm sound source", error)
-    }
+    private val playbackSource = AlarmSoundPlaybackSource(
+        context,
+        userAlarmSoundFiles,
+        onError = { error -> aapsLogger.error(LTag.CORE, "AlarmSoundPlayer: cannot use the alarm sound source", error) },
+        onMissing = { name -> aapsLogger.warn(LTag.CORE, "AlarmSoundPlayer: custom alarm sound $name is missing, using the built-in sound") }
+    )
 
     // --- main-looper-confined state ---
     private var player: MediaPlayer? = null
@@ -157,6 +160,10 @@ class AlarmSoundPlayerImpl(
                 override fun setDescriptor(fd: FileDescriptor, offset: Long, length: Long) = mp.setDataSource(fd, offset, length)
             }
             val source = playbackSource.setSource(target, soundRes, currentCustomSound, forceBuiltIn)
+            aapsLogger.debug(
+                LTag.CORE,
+                "AlarmSoundPlayer: source=" + if (source.usedCustom) "custom:$currentCustomSound" else "builtin:$soundRes"
+            )
             if (!source.ok) {
                 mp.release()
                 return
