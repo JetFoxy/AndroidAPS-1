@@ -642,8 +642,15 @@ class LumipodPumpPlugin @Inject constructor(
             // next poll replans from the last-read pointer. Do not "optimize" this loop into a
             // batched or awaited enqueue: both re-open the bolus-blocking window this walk was
             // designed not to have.
+            //
+            // A failed read stops the walk (equil's `else break`): the pointer advances only on a
+            // successful decode, so continuing past a failure would let a later success jump it
+            // over the record that failed — that record, possibly the occlusion itself, would
+            // never be read again. Stopping leaves the pointer where it is; the next poll replans
+            // and retries from there.
             for (walkIndex in LumipodHistoryWalk.indicesToRead(equilManager.getStartHistoryIndex(), equilManager.getHistoryIndex())) {
-                commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, rh, rxBus, equilManager, lumipodOperationalState))
+                val result = commandQueue.customCommand(CmdHistoryGet(walkIndex, aapsLogger, preferences, dateUtil, rh, rxBus, equilManager, lumipodOperationalState))
+                if (!result.success) break
             }
             // PLAN N.1: CmdDeviceInfoGet intentionally NOT queued here. It accounted for all 135
             // BAD_DECRYPT errors in the N.0 baseline window and failed 100% of the time (3 retries
