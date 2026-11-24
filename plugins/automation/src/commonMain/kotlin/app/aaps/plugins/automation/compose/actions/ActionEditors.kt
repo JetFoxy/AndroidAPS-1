@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,7 +122,9 @@ fun ActionNotificationEditor(a: ActionNotification, onChange: () -> Unit) {
     )
     var picking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val isCustom = a.sound != ActionNotification.SOUND_NONE && a.sound != ActionNotification.SOUND_ALARM
     AlarmSoundFilePicker(
         active = picking,
         onPicked = { uri ->
@@ -141,27 +145,56 @@ fun ActionNotificationEditor(a: ActionNotification, onChange: () -> Unit) {
             failed = true
         }
     )
+    DisposableEffect(Unit) { onDispose { a.stopSound() } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = when {
-                a.sound == ActionNotification.SOUND_NONE  -> stringResource(AutomationStrings.notification_sound_none)
-                a.sound == ActionNotification.SOUND_ALARM -> stringResource(AutomationStrings.notification_sound_alarm)
-                a.soundExists()                          -> a.sound
-                else                                     -> stringResource(AutomationStrings.notification_sound_missing, a.sound)
-            },
-            style = MaterialTheme.typography.bodyMedium
+            text = stringResource(AutomationStrings.notification_sound_label),
+            style = MaterialTheme.typography.titleSmall
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = a.sound == ActionNotification.SOUND_NONE,
+                onClick = { a.sound = ActionNotification.SOUND_NONE; a.soundLabel = ""; failed = false; onChange() },
+                label = { Text(stringResource(AutomationStrings.notification_sound_none)) }
+            )
+            FilterChip(
+                selected = a.sound == ActionNotification.SOUND_ALARM,
+                onClick = { a.sound = ActionNotification.SOUND_ALARM; a.soundLabel = ""; failed = false; onChange() },
+                label = { Text(stringResource(AutomationStrings.notification_sound_alarm)) }
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (alarmSoundFilePickingSupported()) {
                 OutlinedButton(onClick = { picking = true }) {
                     Text(stringResource(AutomationStrings.notification_sound_choose))
                 }
             }
-            OutlinedButton(onClick = { a.sound = ActionNotification.SOUND_ALARM; failed = false; onChange() }) {
-                Text(stringResource(AutomationStrings.notification_sound_alarm))
+            OutlinedButton(
+                enabled = a.canPreview() || playing,
+                onClick = {
+                    if (playing) a.stopSound() else a.playSound()
+                    playing = !playing
+                }
+            ) {
+                Text(
+                    stringResource(
+                        if (playing) AutomationStrings.notification_sound_stop else AutomationStrings.notification_sound_play
+                    )
+                )
             }
-            OutlinedButton(onClick = { a.sound = ActionNotification.SOUND_NONE; failed = false; onChange() }) {
-                Text(stringResource(AutomationStrings.notification_sound_none))
+        }
+        if (isCustom) {
+            Text(
+                text = a.soundLabel.ifBlank { a.sound },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (a.soundExists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+            )
+            if (!a.soundExists()) {
+                Text(
+                    text = stringResource(AutomationStrings.notification_sound_missing, a.soundLabel.ifBlank { a.sound }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
         if (failed) {

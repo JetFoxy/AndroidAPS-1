@@ -9,6 +9,7 @@ import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.notifications.AlarmSound
+import app.aaps.core.interfaces.notifications.AlarmSoundPlayer
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -34,7 +35,8 @@ class ActionNotification(
     private val notificationManager: NotificationManager,
     private val persistenceLayer: PersistenceLayer,
     private val dateUtil: DateUtil,
-    private val userAlarmSoundFiles: UserAlarmSoundFiles
+    private val userAlarmSoundFiles: UserAlarmSoundFiles,
+    private val alarmSoundPlayer: AlarmSoundPlayer
 ) : Action(aapsLogger, rh, pumpEnactResultProvider) {
 
     companion object {
@@ -51,13 +53,32 @@ class ActionNotification(
     /** [SOUND_NONE], [SOUND_ALARM], or a file name inside `alarm_sounds`. */
     var sound: String = SOUND_NONE
 
+    /** Original file name of [sound] for the editor; empty for the built-in choice. */
+    var soundLabel: String = ""
+
     fun soundExists(): Boolean = sound == SOUND_ALARM || (sound != SOUND_NONE && userAlarmSoundFiles.exists(sound))
 
     suspend fun importSound(uri: String): UserAlarmSoundFiles.ImportResult {
         val result = userAlarmSoundFiles.import(uri)
-        if (result is UserAlarmSoundFiles.ImportResult.Stored) sound = result.fileName
+        if (result is UserAlarmSoundFiles.ImportResult.Stored) {
+            sound = result.fileName
+            soundLabel = userAlarmSoundFiles.displayName(uri) ?: ""
+        }
         return result
     }
+
+    fun canPreview(): Boolean = !alarmSoundPlayer.isSounding()
+
+    fun playSound() {
+        if (alarmSoundPlayer.isSounding()) return
+        alarmSoundPlayer.play(
+            sound = AlarmSound.ALARM,
+            ownerTag = AlarmSoundPlayer.OWNER_PREVIEW,
+            customSound = sound.takeIf { it != SOUND_NONE && it != SOUND_ALARM }
+        )
+    }
+
+    fun stopSound() = alarmSoundPlayer.stop(AlarmSoundPlayer.OWNER_PREVIEW)
 
     override fun friendlyName(): TextRef = CoreUiStrings.notification
     override fun shortDescription(): String = rh.gs(AutomationStrings.notification_message, text.value)
@@ -89,13 +110,14 @@ class ActionNotification(
     override fun toJSON(): String =
         buildJsonObject {
             put("type", this@ActionNotification::class.simpleName)
-            put("data", buildJsonObject { put("text", text.value); put("sound", sound) })
+            put("data", buildJsonObject { put("text", text.value); put("sound", sound); put("soundLabel", soundLabel) })
         }.toString()
 
     override fun fromJSON(data: String): Action {
         val o = jsonOf(data)
         text.value = o.lenientString("text", "")
         sound = o.lenientString("sound", SOUND_NONE)
+        soundLabel = o.lenientString("soundLabel", "")
         return this
     }
 

@@ -3,6 +3,7 @@ package app.aaps.plugins.automation.actions
 import app.aaps.core.interfaces.alerts.UserAlarmSoundFiles
 import app.aaps.core.interfaces.notifications.AlarmSound
 import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.AlarmSoundPlayer
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
@@ -17,9 +18,10 @@ import org.mockito.kotlin.whenever
 class ActionNotificationTest : ActionsTestBase() {
 
     private val userAlarmSoundFiles: UserAlarmSoundFiles = mock()
+    private val alarmSoundPlayer: AlarmSoundPlayer = mock()
 
     private fun sut() = ActionNotification(
-        aapsLogger, text, { pumpEnactResultProvider() }, rxBus, notificationManager, persistenceLayer, dateUtil, userAlarmSoundFiles
+        aapsLogger, text, { pumpEnactResultProvider() }, rxBus, notificationManager, persistenceLayer, dateUtil, userAlarmSoundFiles, alarmSoundPlayer
     )
 
     @Test
@@ -68,9 +70,12 @@ class ActionNotificationTest : ActionsTestBase() {
             .thenReturn(UserAlarmSoundFiles.ImportResult.Stored("new.m4a"))
         val action = sut()
 
+        whenever(userAlarmSoundFiles.displayName("content://picked")).thenReturn("My sound.m4a")
+
         action.importSound("content://picked")
 
         assertThat(action.sound).isEqualTo("new.m4a")
+        assertThat(action.soundLabel).isEqualTo("My sound.m4a")
     }
 
     @Test
@@ -87,15 +92,57 @@ class ActionNotificationTest : ActionsTestBase() {
     private fun actionWithSound(sound: String) = sut().also { it.sound = sound }
 
     @Test
+    fun `playing the choice previews the stored file`() {
+        val action = sut()
+        action.sound = "mine.m4a"
+
+        action.playSound()
+
+        verify(alarmSoundPlayer).play(
+            eq(AlarmSound.ALARM), eq(AlarmSoundPlayer.OWNER_PREVIEW), eq(0L), eq("mine.m4a")
+        )
+    }
+
+    @Test
+    fun `playing the built-in choice previews the built-in sound`() {
+        val action = sut()
+        action.sound = ActionNotification.SOUND_ALARM
+
+        action.playSound()
+
+        verify(alarmSoundPlayer).play(eq(AlarmSound.ALARM), eq(AlarmSoundPlayer.OWNER_PREVIEW), eq(0L), isNull())
+    }
+
+    @Test
+    fun `no preview while an alarm is sounding`() {
+        val action = sut()
+        action.sound = "mine.m4a"
+        whenever(alarmSoundPlayer.isSounding()).thenReturn(true)
+
+        action.playSound()
+
+        verify(alarmSoundPlayer, org.mockito.kotlin.never()).play(any(), any(), any(), any())
+    }
+
+    @Test
+    fun `stop ends the preview`() {
+        sut().stopSound()
+
+        verify(alarmSoundPlayer).stop(AlarmSoundPlayer.OWNER_PREVIEW)
+    }
+
+    @Test
     fun `the sound survives the JSON round trip`() {
         val action = sut()
         action.text.value = "hello"
         action.sound = "mine.m4a"
+        action.soundLabel = "My sound.m4a"
 
         val restored = sut()
         restored.apply(action)
 
         assertThat(restored.sound).isEqualTo("mine.m4a")
+        assertThat(restored.soundLabel).isEqualTo("My sound.m4a")
         assertThat(restored.text.value).isEqualTo("hello")
     }
 
