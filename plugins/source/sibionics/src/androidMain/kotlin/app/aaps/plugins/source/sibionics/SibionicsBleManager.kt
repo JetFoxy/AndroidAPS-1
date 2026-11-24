@@ -66,7 +66,10 @@ internal class SibionicsBleManager(
 
     private val worker: HandlerThread? = if (post == null) HandlerThread("sibionics-ble").apply { start() } else null
     private val handler = Handler(worker?.looper ?: Looper.getMainLooper())
-    private val dispatcher = SibionicsNotificationDispatcher(post ?: { handler.post(it); Unit }) { handlePacket(it) }
+
+    /** Runs driver work on the worker thread; the injected [post] keeps this synchronous in tests. */
+    private val marshal: (Runnable) -> Unit = post ?: { handler.post(it); Unit }
+    private val dispatcher = SibionicsNotificationDispatcher(marshal) { handlePacket(it) }
     private var algorithm = SibionicsAlgorithmContext(record.sensorId)
     private val noiseEstimator = SibionicsNoiseEstimator()
     private val journal = SibionicsSampleJournal(
@@ -114,6 +117,14 @@ internal class SibionicsBleManager(
     /** A restarted session's page was set aside; drop the rest of the old link until reconnect. */
     @Volatile
     private var restartDownloadPending = false
+
+    /**
+     * Samples recorded before the driver started are model and journal input, but they are never
+     * emitted to AAPS: enabling the source mid-session must not backfill the graph with history.
+     * The persisted cursor survives a source toggle, so without this floor every re-enable would
+     * re-insert the readings recorded while the source was off (field log 2026-11-22).
+     */
+    private val emissionFloorMs: Long = clock()
 
     /** First index below the cursor the source journal is missing, or -1 when it is whole. */
     @Volatile
@@ -180,19 +191,22 @@ internal class SibionicsBleManager(
         }
 
         override fun onBattery(percent: Int?) {
-            val purpose = batteryPurpose
-            if (purpose == null) {
-                percent?.let(::publishBattery)
-                return
+            // GATT callbacks arrive on a binder thread; battery bookkeeping stays on the worker.
+            marshal {
+                val purpose = batteryPurpose
+                if (purpose == null) {
+                    percent?.let(::publishBattery)
+                    return@marshal
+                }
+                batteryPurpose = null
+                finishBatteryRead(purpose, percent)
             }
-            batteryPurpose = null
-            finishBatteryRead(purpose, percent)
         }
 
         override fun onDisconnected(status: Int) {
             dispatcher.invalidateSession()
             clearProtocolTimeouts()
-            resetBatterySession()
+            marshal { resetBatterySession() }
             resetAwaitingDisconnect = false
             listener.onDisconnected()
             reconnect(RECONNECT_DELAY_MS)
@@ -700,6 +714,8 @@ internal class SibionicsBleManager(
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
             if (sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            val emit = sample.eventMs >= emissionFloorMs
+            if (!emit) listener.onStatus("drop-pre-start-${sample.index}")
             val noiseEstimate = noiseEstimator.observe(sample.eventMs, sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL)
             if (startTimeMs <= 0L) {
                 startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
@@ -742,19 +758,21 @@ internal class SibionicsBleManager(
             } else {
                 SibionicsTrend.arrowForDeviceTrend(sample.deviceTrend)
             }
-            readings += EmittedReading(
-                sampleMs = sample.eventMs,
-                glucoseMgdl = glucoseMgdl,
-                rawMgdl = sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL,
-                temperatureC = sample.temperatureC,
-                impedance = sample.impedance,
-                index = sample.index,
-                live = sample.live,
-                uncertainty = algorithm.latestUncertaintyMmol()?.scaled(SibionicsConstants.MGDL_PER_MMOLL),
-                trendArrow = trendArrow,
-                noise = noiseEstimate?.level?.toDouble(),
-                noiseSigma = noiseEstimate?.sigmaMgdl?.toDouble(),
-            )
+            if (emit) {
+                readings += EmittedReading(
+                    sampleMs = sample.eventMs,
+                    glucoseMgdl = glucoseMgdl,
+                    rawMgdl = sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL,
+                    temperatureC = sample.temperatureC,
+                    impedance = sample.impedance,
+                    index = sample.index,
+                    live = sample.live,
+                    uncertainty = algorithm.latestUncertaintyMmol()?.scaled(SibionicsConstants.MGDL_PER_MMOLL),
+                    trendArrow = trendArrow,
+                    noise = noiseEstimate?.level?.toDouble(),
+                    noiseSigma = noiseEstimate?.sigmaMgdl?.toDouble(),
+                )
+            }
         }
         if (readings.isNotEmpty()) {
             if (backfillRebuildPending) {
@@ -778,7 +796,12 @@ internal class SibionicsBleManager(
      * is never starved for the length of the transfer.
      */
     internal fun nextDataRequestIndex(): Int {
-        val gap = if (protocolMode == SibionicsConstants.ProtocolMode.V120) journalBackfillFromIndex else -1
+        // The Chinese protocol serves history pages as readily as V120 does, so its poll alternates
+        // journal-gap pages on backfill turns too; only the reconnect scheduling in
+        // advanceJournalBackfill stays V120 (the Chinese poll keeps polling without one). Without
+        // this, a Chinese session whose checkpoint could not be restored waits forever for a
+        // journal that nothing ever fetches and runs cold.
+        val gap = journalBackfillFromIndex
         val turn = journalBackfillTurn
         if (gap > 0) journalBackfillTurn = !turn
         val index = SibionicsSessionPolicy.dataRequestIndex(

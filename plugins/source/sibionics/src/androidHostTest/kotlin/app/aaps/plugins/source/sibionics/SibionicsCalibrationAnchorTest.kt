@@ -73,7 +73,8 @@ class SibionicsCalibrationAnchorTest {
             override fun onDisconnected(status: Int) = Unit
         })
         val dir = File(System.getProperty("java.io.tmpdir"), "sibionics-anchor-" + System.nanoTime()).apply { mkdirs() }
-        val manager = SibionicsBleManager(record, registry, transport, listener, dir, anchors, post = { it.run() })
+        // The startup emission floor uses the injected clock: anchor it at the frame's own minute.
+        val manager = SibionicsBleManager(record, registry, transport, listener, dir, anchors, post = { it.run() }, clock = { baseSeconds * 1000L })
         manager.start()
         transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 2))
         transport.onEvent(SibionicsGattClient.Event.Services(0))
