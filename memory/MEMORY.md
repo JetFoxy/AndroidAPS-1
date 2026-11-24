@@ -4,6 +4,9 @@
 - [Analyze logs with haiku](log_analysis_use_haiku.md) — always dispatch a haiku subagent to analyze AndroidAPS log files (standing preference, June 8 2026)
 - [Copy APK to Downloads](feedback_copy_apk_downloads.md) — after every release build, copy APK to ~/Downloads/ (overrides old "do not copy" rule, June 8 2026)
 
+## Custom Alarm Sounds (Nov 23-24, 2026)
+- [**✅ Custom user alarm sounds shipped**](custom_alarm_sounds_nov24.md) — per-alarm user audio file (Settings → Alerts → Alarm sounds), files in `filesDir/alarm_sounds`, resolved in `CommonNotificationManager`, included in the settings backup (`alarmSounds`, base64, HMAC); automation "Notification" action has its own sound with chips + Play/Stop and `postWithCustomSound`. Merged `580b62cc63`/`dc1361b402`/`21e4788d3a`; APK `~/Downloads/AndroidAPS-custom-alarm-sounds-21e4788d-full-release.apk`. Known: Apex posts some URGENT alarms with `sound = null`, so a custom sound cannot apply there yet; full-screen `runAlarm` path is phase 2.
+
 ## Bolus Bugs (June 8, 2026)
 - [**🐞 Apex inProgressBolus stuck**](bug_apex_inprogressbolus_stuck.md) — Wizard bolus refused forever ("Bolus already in progress"), orphan carb entry, hung progress dialog; `inProgressBolus` flag leaks and has no watchdog; clears only via pump-history match or zero-delivery; found via log 1780697392067
 
