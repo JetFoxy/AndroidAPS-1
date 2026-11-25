@@ -62,7 +62,7 @@ internal class SibionicsBleManager(
         val noiseSigma: Double? = null,
     )
 
-    private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, STREAMING }
+    private enum class Phase { IDLE, HANDSHAKE, AUTHENTICATING, ACTIVATING, REQUESTING_DATA, STREAMING }
 
     private val worker: HandlerThread? = if (post == null) HandlerThread("sibionics-ble").apply { start() } else null
     private val handler = Handler(worker?.looper ?: Looper.getMainLooper())
@@ -553,7 +553,19 @@ internal class SibionicsBleManager(
     private fun macBytes(): ByteArray? = SibionicsConstants.macBytes(record.address)
 
     private fun handlePacket(bytes: ByteArray) {
+        if (stopped) return
         if (phase == Phase.STREAMING) scheduleStreamingTimeout()
+        // Frame-level trace: the 2026-11-22 hardware log had no packet visibility, which turned
+        // a diagnosable sensor behaviour into a guessing session.
+        SibionicsLog.d(SibionicsLog.TAG, "rx ${SibionicsProtocol.toHex(bytes)} mode=$protocolMode phase=$phase")
+        // AA55 frames belong to the Chinese parser no matter which protocol mode the session
+        // recorded: the frame magic says which protocol the firmware speaks, not the type chosen
+        // at setup. Routing by the recorded mode instead is what fed Chinese pages to the V120
+        // decoder in the 2026-11-22 hardware log.
+        if (bytes.size >= 2 && bytes[0] == 0xAA.toByte() && bytes[1] == 0x55.toByte()) {
+            handleChinesePacket(SibionicsProtocol.parseChinese(bytes))
+            return
+        }
         // The V120 auth marker is unmistakable even when the sensor was first seen as Chinese
         // hardware. Switching here keeps the following handshake on the V120 parser, otherwise
         // the EU/Hematonix variants would authenticate and then parse the ACK with the wrong
@@ -562,13 +574,10 @@ internal class SibionicsBleManager(
             switchToV120("auth marker")
             return
         }
-        val parsed = if (protocolMode == SibionicsConstants.ProtocolMode.V120 ||
-            record.variant == SibionicsConstants.Variant.SIBIONICS2
-        ) {
-            SibionicsProtocol.parseV120(bytes)
-        } else {
-            SibionicsProtocol.parseChinese(bytes)
-        }
+        handleV120Packet(SibionicsProtocol.parseV120(bytes))
+    }
+
+    private fun handleV120Packet(parsed: SibionicsProtocol.ParseResult) {
         when (parsed) {
             is SibionicsProtocol.ParseResult.V120AuthRequired -> switchToV120("auth marker")
             is SibionicsProtocol.ParseResult.Handshake -> handleHandshake(parsed.response)
@@ -588,6 +597,13 @@ internal class SibionicsBleManager(
                 scheduleStreamingTimeout()
             }
 
+            is SibionicsProtocol.ParseResult.ChecksumError -> listener.onStatus("Checksum error")
+            else -> Unit
+        }
+    }
+
+    private fun handleChinesePacket(parsed: SibionicsProtocol.ParseResult) {
+        when (parsed) {
             is SibionicsProtocol.ParseResult.ChineseData -> {
                 if (protocolMode != SibionicsConstants.ProtocolMode.CHINESE) {
                     registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.CHINESE)
@@ -613,8 +629,9 @@ internal class SibionicsBleManager(
                 if (phase != Phase.STREAMING) scheduleChineseDataTimeout()
             }
 
+            SibionicsProtocol.ParseResult.V120AuthRequired -> switchToV120("auth marker")
             is SibionicsProtocol.ParseResult.ChecksumError -> listener.onStatus("Checksum error")
-            is SibionicsProtocol.ParseResult.Unknown -> Unit
+            else -> Unit
         }
     }
 
@@ -632,10 +649,20 @@ internal class SibionicsBleManager(
         sendAuthPacket()
     }
 
+    /**
+     * The V120 handshake answers once per state transition. A sensor that repeats DATA_REQUESTED
+     * is saying the previous request never landed; answering every repetition with a fresh
+     * request turns one lost write into an unbounded ~60 ms loop that jams the write queue
+     * (hardware log 2026-11-22: 51 requests in 3.7 s). Only the transition writes; repeats are
+     * logged and handed to the handshake timeout.
+     */
     private fun handleHandshake(response: SibionicsProtocol.ResponseType) {
         when (response) {
             SibionicsProtocol.ResponseType.AUTH_ACCEPTED -> {
-                if (phase != Phase.AUTHENTICATING) return
+                if (phase != Phase.AUTHENTICATING) {
+                    listener.onStatus("ignoring AUTH_ACCEPTED in $phase")
+                    return
+                }
                 handler.removeCallbacks(authTimeoutRunnable)
                 phase = Phase.ACTIVATING
                 write(SibionicsProtocol.buildActivationPacket(), "activation")
@@ -649,17 +676,21 @@ internal class SibionicsBleManager(
             }
 
             SibionicsProtocol.ResponseType.DATA_REQUESTED -> {
-                // The sensor repeats DATA_REQUESTED while it has nothing to stream; answering each
-                // repeat is what turned a settled link into a request loop in the field log.
-                if (phase == Phase.STREAMING) return
+                if (phase == Phase.REQUESTING_DATA || phase == Phase.STREAMING) {
+                    listener.onStatus("repeated DATA_REQUESTED ignored")
+                    return
+                }
                 handler.removeCallbacks(handshakeTimeoutRunnable)
-                phase = Phase.ACTIVATING
+                phase = Phase.REQUESTING_DATA
+                listener.onStatus("Requesting data")
                 dataRequestSentThisConnection = true
                 write(SibionicsProtocol.buildDataRequestPacket(nextDataRequestIndex()), "data-request")
                 scheduleHandshakeTimeout()
             }
 
             SibionicsProtocol.ResponseType.STREAMING_READY -> {
+                // Streaming is push-driven in V120: the sensor sends pages on its own. Writing a
+                // request here pokes a sensor that has not asked for one.
                 if (phase == Phase.STREAMING) return
                 handler.removeCallbacks(handshakeTimeoutRunnable)
                 phase = Phase.STREAMING
@@ -681,6 +712,7 @@ internal class SibionicsBleManager(
     )
 
     private fun emitEntries(samples: List<Sample>) {
+        if (stopped) return
         if (restartDownloadPending) { listener.onStatus("drop-restart-download-pending"); return }
         if (!handleSessionRestart(samples)) return
         if (samples.isEmpty()) return
@@ -1046,9 +1078,9 @@ internal class SibionicsBleManager(
         sendAuthPacket()
     }
 
-    /** No ACK after activation or time sync: restart the handshake from auth. */
+    /** No ACK after activation, time sync or the data request: restart the handshake from auth. */
     private val handshakeTimeoutRunnable = Runnable {
-        if (!stopped && phase == Phase.ACTIVATING) {
+        if (!stopped && (phase == Phase.ACTIVATING || phase == Phase.REQUESTING_DATA)) {
             listener.onStatus("Handshake timeout")
             sendAuthPacket()
         }

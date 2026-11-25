@@ -395,6 +395,66 @@ class SibionicsBleManagerProtocolTest {
     }
 
     @Test
+    fun repeatedDataRequestedIsIgnoredWhileARequestIsPending() {
+        val f = Fixture(clock = { 1_700_000_000_000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        f.transport.onEvent(SibionicsGattClient.Event.WriteResult(0))
+        // auth accepted -> activation
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, handshake(SibionicsProtocol.ResponseType.AUTH_ACCEPTED.code)))
+        f.transport.onEvent(SibionicsGattClient.Event.WriteResult(0))
+
+        val requestWrite = "write:" + SibionicsProtocol.buildDataRequestPacket(0).joinToString(",") { b -> b.toString() }
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, handshake(SibionicsProtocol.ResponseType.DATA_REQUESTED.code)))
+        assertEquals(1, f.ops.events.count { it == requestWrite })
+
+        // The sensor repeats DATA_REQUESTED when a request never landed; the driver must not
+        // answer each repetition with a fresh request (the 2026-11-22 reconnect-storm failure mode).
+        repeat(3) {
+            f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, handshake(SibionicsProtocol.ResponseType.DATA_REQUESTED.code)))
+            f.transport.onEvent(SibionicsGattClient.Event.WriteResult(0))
+        }
+        assertEquals("statuses=" + f.listener.statuses, 1, f.ops.events.count { it == requestWrite })
+        assertTrue(f.listener.statuses.any { it == "repeated DATA_REQUESTED ignored" })
+        f.manager.stop()
+    }
+
+    @Test
+    fun aa55ChineseDataIsHandledEvenWhenThePersistedModeIsV120() {
+        val prefs = FakePreferences()
+        val registry = SibionicsRegistry(prefs.prefs)
+        val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:02", null, SibionicsConstants.Variant.EU, "Sibionics2_002")
+        registry.saveProtocolMode(record.sensorId, SibionicsConstants.ProtocolMode.V120)
+        val ops = FakeOps()
+        val listener = RecordingListener()
+        val transport = SibionicsGattClient("SIBI:test", ops, object : SibionicsGattClient.Listener {
+            override fun onConnected() = Unit
+            override fun onServicesReady() = Unit
+            override fun onPacket(bytes: ByteArray) = Unit
+            override fun onWriteResult(ok: Boolean) = Unit
+            override fun onBattery(percent: Int?) = Unit
+            override fun onDisconnected(status: Int) = Unit
+        })
+        val dir = File(System.getProperty("java.io.tmpdir"), "sibionics-test-" + System.nanoTime()).apply { mkdirs() }
+        val nowMs = 1_700_000_000_000L
+        val manager = SibionicsBleManager(record, registry, transport, listener, dir, post = { it.run() }, clock = { nowMs })
+        manager.start()
+        transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 2))
+        transport.onEvent(SibionicsGattClient.Event.Services(0))
+        transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        // A Chinese-protocol sensor answering a V120-persisted session: the AA55 frame routes to
+        // the Chinese parser regardless of the recorded protocol mode.
+        transport.onEvent(SibionicsGattClient.Event.Packet(transport.generation, chineseDataPage(index = 12)))
+
+        assertEquals("statuses=" + listener.statuses, 1, listener.readings.size)
+        assertEquals(12, listener.readings[0].index)
+        assertEquals(SibionicsConstants.ProtocolMode.CHINESE, registry.loadProtocolMode(record.sensorId))
+        manager.stop()
+    }
+
+    @Test
     fun chineseBackfillServesTheJournalGapPage() {
         val prefs = FakePreferences()
         val registry = SibionicsRegistry(prefs.prefs)

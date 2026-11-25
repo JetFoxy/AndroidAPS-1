@@ -41,3 +41,22 @@ Landed in P4 (see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsyst
   `LTag.BGSOURCE` while the plugin runs).
 
 Landed with the review closeout: sensor-error dismissal on recovery, distinct duplicate-source warning id, failed-connect reporting, pairing-while-running restart (no toggle), stable journal path digest.
+
+## Hardware hotfix port (2026-11-25, from 4.0-sibionics-source `2faa265b30`)
+
+The parallel round on this branch already carried the timeouts, the Chinese poll, the handshake
+phase gates for `STREAMING` and the emission floor. This port closes the remaining gaps against
+the 2026-11-22 field log:
+
+- **Frame-magic dispatch**: AA55 frames route to the Chinese parser regardless of the recorded
+  protocol mode (`handlePacket` checks the magic before anything else; V120 parsing stays
+  marker-switched). Root cause of the V120-recorded/Chinese-answering session feeding pages to the
+  wrong decoder.
+- **`REQUESTING_DATA` phase**: a repeated `DATA_REQUESTED` is ignored while a request is pending
+  or streaming — only the transition writes. The handshake timeout now also covers
+  `REQUESTING_DATA`, so a request that never lands restarts the handshake from auth instead of
+  looping. `AUTH_ACCEPTED` outside `AUTHENTICATING` is reported, not acted on.
+- **stop() gates**: `handlePacket` and `emitEntries` return when stopped, so a re-pair cannot leak
+  late packets into the new manager (the dispatcher's session token covers the transport side).
+- **Frame-level `rx` logging** through the `SibionicsLog` facade (installed by the plugin under
+  `LTag.BGSOURCE`), so hardware logs show the raw exchange: bytes, protocol mode and phase.
