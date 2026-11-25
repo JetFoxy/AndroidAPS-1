@@ -41,11 +41,19 @@ class CmdSmartModeGet(
             return
         }
         val payloadSize = plaintext.size - 6
-        if (payloadSize != 1) {
-            aapsLogger.debug(LTag.PUMPCOMM, "CmdSmartModeGet state payload length=$payloadSize; expected 1")
-            return
+        value = when (payloadSize) {
+            1    -> plaintext[6].toInt() and 0xff
+            // HW 2026-11-25: this pod answers GET_SMART_MODE with a 4-byte LE int, not the
+            // single byte the official 2.4.2 handler reads (same 1-or-4 shape as P.R3 GET_MODE).
+            4    -> (plaintext[6].toInt() and 0xff) or
+                ((plaintext[7].toInt() and 0xff) shl 8) or
+                ((plaintext[8].toInt() and 0xff) shl 16) or
+                ((plaintext[9].toInt() and 0xff) shl 24)
+            else -> {
+                aapsLogger.debug(LTag.PUMPCOMM, "CmdSmartModeGet state payload length=$payloadSize; expected 1 or 4")
+                return
+            }
         }
-        value = plaintext[6].toInt() and 0xff
         aapsLogger.debug(LTag.PUMPCOMM, "CmdSmartModeGet state=$value")
     }
 

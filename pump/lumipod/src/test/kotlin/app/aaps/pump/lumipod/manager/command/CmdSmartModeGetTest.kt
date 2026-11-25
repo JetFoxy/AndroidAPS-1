@@ -63,10 +63,19 @@ class CmdSmartModeGetTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `a multi-byte reply is ignored instead of guessing which byte holds the state`() {
+    fun `a four-byte reply is read as a little-endian smart state`() {
         val cmd = cmd()
 
         cmd.handleParsedResponse(response(LumipodOperationalCodec.SUBTYPE_SMART_STATE, byteArrayOf(1, 0, 0, 0)))
+
+        assertEquals(1, cmd.value)
+    }
+
+    @Test
+    fun `a multi-byte reply that is not one or four bytes is ignored`() {
+        val cmd = cmd()
+
+        cmd.handleParsedResponse(response(LumipodOperationalCodec.SUBTYPE_SMART_STATE, byteArrayOf(1, 0, 0, 0, 0)))
 
         assertNull(cmd.value)
     }
