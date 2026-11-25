@@ -17,10 +17,14 @@ object LumipodBolusGate {
         insulin: Double,
         runMode: RunMode?,
         activationProgress: ActivationProgress?,
-        reservoirUnits: Int?
+        reservoirUnits: Int?,
+        fillInProgress: Boolean
     ): Rejection = when {
         insulin == 0.0 -> Rejection.INVALID_AMOUNT
-        activationProgress == ActivationProgress.PRIMING -> Rejection.PRIMING
+        // Lumipod never advances the persisted flag to COMPLETED, so the bare flag stays PRIMING
+        // forever. The hazardous window is the active fill/priming session (the screen holds the
+        // connection); after it closes, the reservoir/run-mode gates take over.
+        activationProgress == ActivationProgress.PRIMING && fillInProgress -> Rejection.PRIMING
         runMode != null && runMode !== RunMode.RUN -> Rejection.NOT_RUNNING
         insulin > (reservoirUnits ?: 0) -> Rejection.INSUFFICIENT_RESERVOIR
         else -> Rejection.NONE

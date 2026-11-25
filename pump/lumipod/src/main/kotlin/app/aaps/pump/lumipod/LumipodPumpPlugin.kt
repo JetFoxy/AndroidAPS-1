@@ -932,7 +932,8 @@ class LumipodPumpPlugin @Inject constructor(
             insulin = detailedBolusInfo.insulin,
             runMode = equilManager.equilState?.runMode,
             activationProgress = equilManager.equilState?.activationProgress,
-            reservoirUnits = reservoirFilter.freshValue()
+            reservoirUnits = reservoirFilter.freshValue(),
+            fillInProgress = connectionHeldForFill.get()
         )) {
             LumipodBolusGate.Rejection.INVALID_AMOUNT            ->
                 return pumpEnactResultProvider().success(false).enacted(false)

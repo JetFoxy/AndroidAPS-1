@@ -19,6 +19,7 @@ import app.aaps.core.ui.extensions.runOnUiThread
 import app.aaps.pump.equil.database.EquilHistoryRecord
 import app.aaps.pump.equil.database.EquilHistoryRecordDao
 import app.aaps.pump.equil.database.ResolvedResult
+import app.aaps.pump.equil.driver.definition.ActivationProgress
 import app.aaps.pump.equil.driver.definition.BluetoothConnectionState
 import app.aaps.pump.equil.manager.EquilManager
 import app.aaps.pump.equil.manager.command.BaseCmd
@@ -328,6 +329,10 @@ class LumipodFillFragment : LumipodWizardBaseFragment() {
                     finishConfirm(false)
                     return@runOnUiThread
                 }
+                // The pair screen marks the pod PRIMING; without this transition the persisted
+                // state stayed PRIMING for the rest of the pod's life (HW 2026-11-25: every bolus
+                // after a completed fill was refused as "still priming").
+                equilManager.setActivationProgress(ActivationProgress.COMPLETED)
                 val timestamp = System.currentTimeMillis()
                 val serial = equilManager.equilState?.serialNumber ?: ""
                 // Room refuses main-thread access, and this callback now arrives on the main thread:
