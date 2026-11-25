@@ -58,6 +58,7 @@ import app.aaps.pump.lumipod.keys.LumipodStringKey
 import app.aaps.pump.lumipod.manager.LumipodAlarmAckQueue
 import app.aaps.pump.lumipod.manager.LumipodAlarmEvent
 import app.aaps.pump.lumipod.manager.LumipodAlarmTable
+import app.aaps.pump.lumipod.manager.LumipodBolusGate
 import app.aaps.pump.lumipod.manager.LumipodCommandOwner
 import app.aaps.pump.lumipod.manager.LumipodCommandOwnerTimeoutException
 import app.aaps.pump.lumipod.manager.LumipodHistoryWalk
@@ -923,27 +924,29 @@ class LumipodPumpPlugin @Inject constructor(
     }
 
     private suspend fun deliverBolus(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
-        if (detailedBolusInfo.insulin == 0.0) {
-            return pumpEnactResultProvider().success(false).enacted(false)
-                .bolusDelivered(0.0).comment(rh.gs(R.string.lumipod_invalid_input))
-        }
-        // See setNewBasalProfile() above: runMode == null means "never learned" (fill wizard
-        // never ran, e.g. re-pairing an already-running pod), not "confirmed stopped".
-        val runMode = equilManager.equilState?.runMode
-        if (runMode != null && runMode !== RunMode.RUN) {
-            return pumpEnactResultProvider().enacted(false).success(false)
-                .bolusDelivered(0.0).comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
-        }
-        // PLAN O.3.2: gate on the filtered reading. This is the dosing check the plan calls out by
-        // name -- before this filter existed, a spurious zero sample from the advertisement (up to
-        // ~349 s of them after a fill) landed here and rejected a real bolus with "not enough
-        // insulin" even though the pod was actually full. `null` ("no reading yet") still falls
-        // back to 0 -- the one window this cannot help is before the very first advertisement of a
-        // session has ever arrived, which is no worse than the driver's pre-filter behaviour.
-        val lastInsulin = reservoirFilter.currentValue ?: 0
-        if (detailedBolusInfo.insulin > lastInsulin) {
-            return pumpEnactResultProvider().success(false).enacted(false).bolusDelivered(0.0)
-                .comment(rh.gs(app.aaps.pump.equil.R.string.equil_not_enough_insulin))
+        // HW 2026-11-25: a 15 U bolus reached an empty, still-priming pod twice because the stale
+        // accepted reservoir (290 U) masked the real 0 and PRIMING was never checked. The gate
+        // keeps the old "unknown runMode is permissive" rule, but refuses PRIMING outright and
+        // only trusts a reservoir reading that is still fresh ([LumipodReservoirFilter.freshValue]).
+        when (LumipodBolusGate.check(
+            insulin = detailedBolusInfo.insulin,
+            runMode = equilManager.equilState?.runMode,
+            activationProgress = equilManager.equilState?.activationProgress,
+            reservoirUnits = reservoirFilter.freshValue()
+        )) {
+            LumipodBolusGate.Rejection.INVALID_AMOUNT            ->
+                return pumpEnactResultProvider().success(false).enacted(false)
+                    .bolusDelivered(0.0).comment(rh.gs(R.string.lumipod_invalid_input))
+            LumipodBolusGate.Rejection.PRIMING                   ->
+                return pumpEnactResultProvider().success(false).enacted(false)
+                    .bolusDelivered(0.0).comment(rh.gs(R.string.lumipod_pump_priming))
+            LumipodBolusGate.Rejection.NOT_RUNNING               ->
+                return pumpEnactResultProvider().enacted(false).success(false)
+                    .bolusDelivered(0.0).comment(rh.gs(app.aaps.pump.equil.R.string.equil_pump_not_run))
+            LumipodBolusGate.Rejection.INSUFFICIENT_RESERVOIR    ->
+                return pumpEnactResultProvider().success(false).enacted(false).bolusDelivered(0.0)
+                    .comment(rh.gs(app.aaps.pump.equil.R.string.equil_not_enough_insulin))
+            LumipodBolusGate.Rejection.NONE                      -> Unit
         }
         // PLAN M.3: the stored preference is U/min x 10 (an IntPreferenceKey can't hold a fraction).
         // PLAN M.5: read through the clamp, not preferences.get() directly -- a stale/out-of-range

@@ -121,6 +121,24 @@ class LumipodReservoirFilterTest : TestBase() {
     }
 
     @Test
+    fun `freshValue expires an accepted reading that has had no plausible sample for too long`() {
+        val filter = filter()
+        filter.evaluate(raw = 37, fillInProgress = false, nowMs = 0L)
+
+        assertEquals(37, filter.freshValue(nowMs = LumipodReservoirFilter.STALE_AFTER_MS))
+        assertNull(filter.freshValue(nowMs = LumipodReservoirFilter.STALE_AFTER_MS + 1))
+    }
+
+    @Test
+    fun `freshValue keeps a reading refreshed by a plausible sample`() {
+        val filter = filter()
+        filter.evaluate(raw = 37, fillInProgress = false, nowMs = 0L)
+        filter.evaluate(raw = 36, fillInProgress = false, nowMs = 60_000L)
+
+        assertEquals(36, filter.freshValue(nowMs = 60_000L + LumipodReservoirFilter.STALE_AFTER_MS))
+    }
+
+    @Test
     fun `rejected samples are logged with the value and the reason`() {
         val logger: AAPSLogger = mock()
         val filter = LumipodReservoirFilter(logger)

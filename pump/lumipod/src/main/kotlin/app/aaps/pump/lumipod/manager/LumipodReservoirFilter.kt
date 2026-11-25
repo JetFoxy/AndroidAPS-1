@@ -72,6 +72,17 @@ class LumipodReservoirFilter @Inject constructor(private val aapsLogger: AAPSLog
     val currentValue: Int? get() = lastAccepted
 
     /**
+     * The accepted value only while it is still recent enough to trust for a dosing decision.
+     * HW 2026-11-25: zero samples are rejected by design, so an actually empty pod kept the last
+     * non-zero value (290 U) and a 15 U bolus passed the reservoir gate. Dosing must not use an
+     * arbitrarily old reading; the UI keeps [currentValue] as before.
+     */
+    fun freshValue(nowMs: Long = System.currentTimeMillis()): Int? {
+        val value = lastAccepted ?: return null
+        return if (nowMs - lastAcceptedAtMs > STALE_AFTER_MS) null else value
+    }
+
+    /**
      * Evaluates one raw advertisement sample and returns the value a caller should publish: [raw]
      * itself if it passes all three plausibility rules, or the previously accepted value (which may
      * still be `null`, meaning "no reading yet") if it does not.
@@ -131,6 +142,9 @@ class LumipodReservoirFilter @Inject constructor(private val aapsLogger: AAPSLog
     }
 
     companion object {
+
+        /** How long the last accepted reservoir reading stays valid for a dosing decision. */
+        const val STALE_AFTER_MS: Long = 180_000L
 
         // LumipodIntKey.BolusSpeed.max is 150 (tenths of U/min, PLAN M.3/M.5) -- the fastest rate
         // this driver can command. Basal delivery is far slower and already inside that ceiling, so
