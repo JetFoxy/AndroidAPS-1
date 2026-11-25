@@ -44,6 +44,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.ui.compose.icons.IcPluginApex
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.utils.waitMillis
 import app.aaps.pump.apex.connectivity.ApexBluetooth
@@ -107,6 +108,7 @@ class ApexPumpPlugin @Inject constructor(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
         .composeContent { _ -> ApexComposeContent() }
+        .icon(IcPluginApex)
         .pluginName(TextRef.AndroidRes(R.string.apex_plugin_name))
         .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
     ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
