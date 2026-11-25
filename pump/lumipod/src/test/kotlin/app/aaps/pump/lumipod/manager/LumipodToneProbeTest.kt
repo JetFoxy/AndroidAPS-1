@@ -82,6 +82,16 @@ class LumipodToneProbeTest {
     }
 
     @Test
+    fun `known mode and plunger GET replies are not candidates`() {
+        val results = listOf(
+            result("0404", 0x00, reply(0x00, byteArrayOf(1, 0, 0, 0))),
+            result("0404", 0x07, reply(0x07, byteArrayOf(0, 0, 0, 0)))
+        )
+
+        assertTrue(LumipodToneProbe.soundLikeCandidates(results).isEmpty())
+    }
+
+    @Test
     fun `a four-byte value outside 0-to-3 is not a candidate`() {
         val results = listOf(result("1515", 0x04, reply(0x04, byteArrayOf(42, 0, 0, 0))))
 

@@ -18,8 +18,8 @@ object LumipodToneProbe {
     /** GET pairs already implemented in the driver or found in the native dispatch table (T.1). */
     private val KNOWN_GET = setOf(
         Probe("0303", 0x07), Probe("0404", 0x05),
-        Probe("0000", 0x00), Probe("0404", 0x01), Probe("0404", 0x02),
-        Probe("0404", 0x03), Probe("0404", 0x04), Probe("0404", 0x09),
+        Probe("0000", 0x00), Probe("0404", 0x00), Probe("0404", 0x01), Probe("0404", 0x02),
+        Probe("0404", 0x03), Probe("0404", 0x04), Probe("0404", 0x07), Probe("0404", 0x09),
         Probe("0101", 0x0c), Probe("0303", 0x0b), Probe("0303", 0x0e),
         Probe("0303", 0x0f), Probe("0303", 0x10), Probe("1515", 0x02), Probe("1515", 0x17)
     )
