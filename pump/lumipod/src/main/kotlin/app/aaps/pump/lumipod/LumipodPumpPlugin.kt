@@ -55,6 +55,7 @@ import app.aaps.pump.lumipod.keys.LumipodBooleanKey
 import app.aaps.pump.lumipod.keys.LumipodIntKey
 import app.aaps.pump.lumipod.keys.LumipodIntentKey
 import app.aaps.pump.lumipod.keys.LumipodStringKey
+import app.aaps.pump.lumipod.manager.LumipodAlarmAckQueue
 import app.aaps.pump.lumipod.manager.LumipodAlarmEvent
 import app.aaps.pump.lumipod.manager.LumipodAlarmTable
 import app.aaps.pump.lumipod.manager.LumipodCommandOwner
@@ -183,7 +184,7 @@ class LumipodPumpPlugin @Inject constructor(
      * button's. Session-scoped on purpose — after a restart no alarm has been seen yet and the
      * fallback below still gives the button its old meaning.
      */
-    @Volatile private var lastPumpAlarm: EventEquilAlarm? = null
+    private val activeAlarms = LumipodAlarmAckQueue()
 
     // The pump reliably redelivers round-3's response a second time ~150-300ms after the first
     // (confirmed live to sometimes take up to ~170ms to fully arrive chunk-by-chunk). If baseCmd
@@ -265,7 +266,7 @@ class LumipodPumpPlugin @Inject constructor(
                             NotificationId.EQUIL_ALARM, eventEquilAlarm.tips,
                             sound = if (eventEquilAlarm.sound) AlarmSound.ALARM else null
                         )
-                        lastPumpAlarm = eventEquilAlarm
+                        activeAlarms.remember(eventEquilAlarm)
                     }
                     commandQueue.performing()?.let {
                         if (it.commandType == Command.CommandType.BOLUS) {
@@ -380,52 +381,53 @@ class LumipodPumpPlugin @Inject constructor(
      * not a hypothesis — [CmdHistoryGet] reads port/type/level straight from bytes `[20..22]` and
      * the eventValue from `[23]`, matching the official 2.4.2 app's PumpEventType exactly (P.7's
      * "uncomposable" record 1705 was a logging artifact of the old toString, resolved in the
-     * plan). So when an alarm has been seen this session, the button acknowledges **that**
-     * event: eventIndex/event/eventValue all from its history record, the exact triple
-     * `SET_EVENT_CONFIRMED` carries in the official app. Before any alarm has arrived, the old
-     * fallback stands (most recent reservoir-low against the current historyIndex, eventValue 0)
-     * so the button keeps a sensible no-alarm-seen meaning. Whether acknowledging clears the LED
-     * at all — rather than only the official app's own dialog — is still unverified on hardware.
+     * plan). HW 2026-11-25 showed a single last-seen alarm is not enough: the pod can latch more
+     * than one event, and a tap waits behind dosing commands while new records arrive, so the
+     * button acked reservoir-low while the occlusion stayed latched. [activeAlarms] now keeps every
+     * unacknowledged alert and this function acks each one; an event the pump refuses stays queued.
+     * Before any alarm has arrived, the old fallback stands (most recent reservoir-low against the
+     * current historyIndex, eventValue 0) so the button keeps a sensible no-alarm-seen meaning.
+     * Ack responses are verified (`ackStatus == ACK_OK`), unlike the first hardware trial.
      */
     private suspend fun clearPumpAlarm() {
-        // One read of the volatile: the alarm subscriber runs on another scope, and five separate
-        // field reads could mix two events into one ack. EventEquilAlarm's ack fields are vals, so
-        // a single reference snapshot is a consistent record.
-        val alarm = lastPumpAlarm
-        val recordIndex = alarm?.eventIndex
-        val recordPort = alarm?.port
-        val recordType = alarm?.type
-        val recordLevel = alarm?.level
-        val eventIndex: Int
-        val event: Int
-        val eventValue: Int
-        if (recordIndex != null && recordPort != null && recordType != null && recordLevel != null) {
-            eventIndex = recordIndex
-            event = LumipodAlarmEvent.eventOf(recordPort, recordType, recordLevel)
-            eventValue = alarm?.parm ?: 0
-        } else {
-            eventIndex = equilManager.equilState?.historyIndex ?: run {
+        val targets = activeAlarms.snapshot()
+        if (targets.isEmpty()) {
+            val eventIndex = equilManager.equilState?.historyIndex ?: run {
                 notificationManager.post(NotificationId.EQUIL_ALARM, rh.gs(app.aaps.pump.equil.R.string.equil_error))
                 return
             }
-            event = LumipodAlarmEvent.WARNING_PUMP_RESERVOIR_LOW
-            eventValue = 0
+            acknowledgeAlarm(LumipodAlarmAckQueue.Target(eventIndex, LumipodAlarmEvent.WARNING_PUMP_RESERVOIR_LOW, 0))
+            return
         }
+        // HW 2026-11-25: a single last-seen alarm was not enough — the pod can latch more than one
+        // event, and a tap waits in the command queue while new records arrive. Ack every
+        // unacknowledged alert; an event the pump refuses (ackStatus != OK) stays queued for retry.
+        aapsLogger.info(LTag.PUMPCOMM, "Clear pump alarm: ${targets.size} active event(s)")
+        for (target in targets) {
+            acknowledgeAlarm(target)
+        }
+    }
+
+    private suspend fun acknowledgeAlarm(target: LumipodAlarmAckQueue.Target) {
         val command = CmdEventConfirmSet(
-            eventIndex = eventIndex,
-            event = event,
-            eventValue = eventValue,
+            eventIndex = target.eventIndex,
+            event = target.event,
+            eventValue = target.eventValue,
             aapsLogger = aapsLogger,
             preferences = preferences,
             equilManager = equilManager,
             operationalState = lumipodOperationalState
         )
         val result = commandQueue.customCommand(command)
+        val name = LumipodAlarmEvent.nameOf(target.event) ?: "0x${target.event.toString(16)}"
         aapsLogger.info(
             LTag.PUMPCOMM,
-            "Clear pump alarm eventIndex=$eventIndex event=$event eventValue=$eventValue " +
-                "success=${result.success} ackStatus=${command.ackStatus}"
+            "Clear pump alarm $name eventIndex=${target.eventIndex} event=${target.event} " +
+                "eventValue=${target.eventValue} success=${result.success} ackStatus=${command.ackStatus}"
         )
+        if (result.success && command.ackStatus == ACK_OK) {
+            activeAlarms.acknowledge(target)
+        }
     }
 
     /**
@@ -1145,6 +1147,8 @@ class LumipodPumpPlugin @Inject constructor(
     )
 
     companion object {
+
+        private const val ACK_OK = 0x01
 
         private val BASAL_STEP_DURATION: Duration = Duration.standardMinutes(30)
         fun toDuration(dateTime: DateTime): Duration = Duration(dateTime.toLocalTime().millisOfDay.toLong())
