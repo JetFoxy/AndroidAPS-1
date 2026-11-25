@@ -53,7 +53,9 @@ object LumipodToneProbe {
     }.distinct()
 
     fun shouldStop(results: List<Result>): Boolean {
-        if (soundLikeCandidates(results).isNotEmpty()) return true
+        // HW run 2026-11-25: a 4-byte all-zero status reply on an unlisted subtype matched the
+        // 0..3 heuristic and aborted the sweep after 4 probes. Candidates are collected for manual
+        // review instead; only link failures stop the sweep.
         if (results.takeLastWhile { it.error == "BAD_DECRYPT" || it.error == "STALE_FRAME" }.size >= 2) return true
         if (results.takeLastWhile { it.error == "no reply" }.size >= 32) return true
         return false

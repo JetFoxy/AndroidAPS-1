@@ -39,7 +39,7 @@ class LumipodToneProbeRunnerTest {
     }
 
     @Test
-    fun `a candidate stops the sweep immediately`() = runTest {
+    fun `a candidate is collected but the sweep continues`() = runTest {
         var calls = 0
         val send: suspend (LumipodToneProbe.Probe) -> LumipodToneProbe.Result = {
             calls++
@@ -50,13 +50,13 @@ class LumipodToneProbeRunnerTest {
                     null
                 )
             } else {
-                LumipodToneProbe.Result(it, reply(it.subtype, byteArrayOf(0)), null)
+                LumipodToneProbe.Result(it, reply(it.subtype, byteArrayOf(42)), null)
             }
         }
 
         val results = LumipodToneProbeRunner.run(send, {}, {}, limit = 10)
 
-        assertEquals(3, calls)
+        assertEquals(10, calls)
         assertEquals(1, LumipodToneProbe.soundLikeCandidates(results).size)
     }
 

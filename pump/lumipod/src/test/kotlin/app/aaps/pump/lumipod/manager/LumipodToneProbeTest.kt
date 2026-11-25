@@ -89,6 +89,13 @@ class LumipodToneProbeTest {
     }
 
     @Test
+    fun `a candidate alone does not stop the sweep`() {
+        val results = listOf(result("1515", 0x04, reply(0x04, byteArrayOf(2))))
+
+        assertFalse(LumipodToneProbe.shouldStop(results))
+    }
+
+    @Test
     fun `log line carries port subtype length and hex`() {
         val line = LumipodToneProbe.formatLogLine(result("0303", 0x0e, reply(0x0e, byteArrayOf(1))))
 
