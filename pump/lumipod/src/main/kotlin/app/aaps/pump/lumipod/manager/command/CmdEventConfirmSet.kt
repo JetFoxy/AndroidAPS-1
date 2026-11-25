@@ -5,6 +5,7 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.pump.equil.database.EquilHistoryRecord
 import app.aaps.pump.equil.manager.EquilManager
+import app.aaps.pump.equil.manager.Utils
 import app.aaps.pump.lumipod.manager.LumipodOperationalCodec
 import app.aaps.pump.lumipod.manager.LumipodOperationalState
 
@@ -44,6 +45,28 @@ class CmdEventConfirmSet(
     // asserts this stays PORT_CONFIG, never PORT_CONTROL (see class kdoc "SAFETY"), and that
     // assertion needs to read the property from the test class.
     public override val wirePort: String = LumipodOperationalCodec.PORT_CONFIG
+
+    /**
+     * Raw status byte from the pump's ack, or null when the reply was not an EVENT_CONFIRM ack.
+     * Added 2026-11-25 after a hardware occlusion: the transport reported SUCCESS for both acks
+     * while the pod kept its alarm, and this command had never looked at the reply at all.
+     */
+    var ackStatus: Int? = null
+        private set
+
+    override fun parseOperationalResponse(plaintext: ByteArray) {
+        ackStatus = null
+        aapsLogger.debug(
+            LTag.PUMPCOMM,
+            "EventConfirm response len=${plaintext.size} hex=${Utils.bytesToHex(plaintext)}"
+        )
+        if (plaintext.size < 7 || plaintext[4] != LumipodOperationalCodec.CMD_ACK || plaintext[5] != LumipodOperationalCodec.SUBTYPE_EVENT_CONFIRM) {
+            aapsLogger.debug(LTag.PUMPCOMM, "EventConfirm not an EVENT_CONFIRM ack")
+            return
+        }
+        ackStatus = plaintext[6].toInt() and 0xff
+        aapsLogger.debug(LTag.PUMPCOMM, "EventConfirm ack status=$ackStatus")
+    }
 
     override fun buildPayload(): ByteArray {
         val category = (event shr 16) and 0xFF

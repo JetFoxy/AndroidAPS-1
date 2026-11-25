@@ -420,7 +420,12 @@ class LumipodPumpPlugin @Inject constructor(
             equilManager = equilManager,
             operationalState = lumipodOperationalState
         )
-        commandQueue.customCommand(command)
+        val result = commandQueue.customCommand(command)
+        aapsLogger.info(
+            LTag.PUMPCOMM,
+            "Clear pump alarm eventIndex=$eventIndex event=$event eventValue=$eventValue " +
+                "success=${result.success} ackStatus=${command.ackStatus}"
+        )
     }
 
     /**

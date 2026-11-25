@@ -98,6 +98,29 @@ class CmdEventConfirmSetTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun `ack status is surfaced instead of treating any decrypted reply as accepted`() {
+        val cmd = CmdEventConfirmSet(
+            eventIndex = 37,
+            event = LumipodAlarmEvent.ALARM_PUMP_OCCLUSION,
+            eventValue = 0,
+            aapsLogger = aapsLogger,
+            preferences = preferences,
+            equilManager = equilManager,
+            operationalState = operationalState
+        )
+
+        cmd.parseOperationalResponse(
+            ByteArray(4) + byteArrayOf(
+                LumipodOperationalCodec.CMD_ACK,
+                LumipodOperationalCodec.SUBTYPE_EVENT_CONFIRM,
+                0x95.toByte()
+            )
+        )
+
+        assertEquals(0x95, cmd.ackStatus)
+    }
+
+    @Test
     fun `eventIndex above 255 is encoded as LE16, not truncated to one byte`() {
         val cmd = CmdEventConfirmSet(
             eventIndex = 300, // 0x012C
