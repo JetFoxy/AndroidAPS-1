@@ -28,5 +28,14 @@ enum class LumipodIntentKey(
         key = "lumipod_clear_pump_alarm",
         title = TextRef.AndroidRes(R.string.lumipod_clear_pump_alarm),
         summary = TextRef.AndroidRes(R.string.lumipod_clear_pump_alarm_summary)
+    ),
+
+    /**
+     * P.T2 diagnostic action, not a setting. Read-only GET sweep; tap is the only trigger.
+     */
+    ToneProbe(
+        key = "lumipod_tone_probe",
+        title = TextRef.AndroidRes(R.string.lumipod_tone_probe),
+        summary = TextRef.AndroidRes(R.string.lumipod_tone_probe_summary)
     )
 }

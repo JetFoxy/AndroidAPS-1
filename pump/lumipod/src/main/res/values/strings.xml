@@ -59,6 +59,8 @@
     <string name="lumipod_error_must_be_6_hex_digits">Must be 6 hexadecimal digits</string>
     <string name="lumipod_clear_pump_alarm">Clear pump alarm</string>
     <string name="lumipod_clear_pump_alarm_summary">Acknowledges the pump\'s own alarm LED (not the phone-side alarm). Experimental: whether this clears the LED is unverified — tap only if the pod is showing an alarm.</string>
+    <string name="lumipod_tone_probe">Read-only tone probe (diagnostic)</string>
+    <string name="lumipod_tone_probe_summary">Sends up to 194 read-only GET commands to look for an undocumented sound/vibration setting on the pod. Writes nothing, but occupies the pump queue for several minutes — use on a test pod only.</string>
     <!-- Overview screen -->
     <string name="lumipod_connection_label">Connection</string>
     <string name="lumipod_connect">Connect</string>

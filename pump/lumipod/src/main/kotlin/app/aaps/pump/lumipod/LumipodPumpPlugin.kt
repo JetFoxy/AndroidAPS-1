@@ -65,12 +65,15 @@ import app.aaps.pump.lumipod.manager.LumipodOperationalState
 import app.aaps.pump.lumipod.manager.LumipodReservoirAlarm
 import app.aaps.pump.lumipod.manager.LumipodReservoirFilter
 import app.aaps.pump.lumipod.manager.LumipodStatusCodec
+import app.aaps.pump.lumipod.manager.LumipodToneProbe
+import app.aaps.pump.lumipod.manager.LumipodToneProbeRunner
 import app.aaps.pump.lumipod.manager.command.CmdBasalSet
 import app.aaps.pump.lumipod.manager.command.CmdBolusRatioSet
 import app.aaps.pump.lumipod.manager.command.CmdEventConfirmSet
 import app.aaps.pump.lumipod.manager.command.CmdHistoryGet
 import app.aaps.pump.lumipod.manager.command.CmdLargeBasalSet
 import app.aaps.pump.lumipod.manager.command.CmdLumipodSession
+import app.aaps.pump.lumipod.manager.command.CmdRawGet
 import app.aaps.pump.lumipod.manager.command.CmdRunningModeGet
 import app.aaps.pump.lumipod.manager.command.CmdSmartModeGet
 import app.aaps.pump.lumipod.manager.command.CmdSettingGet
@@ -82,6 +85,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -417,6 +421,57 @@ class LumipodPumpPlugin @Inject constructor(
             operationalState = lumipodOperationalState
         )
         commandQueue.customCommand(command)
+    }
+
+    /**
+     * P.T2 (doc/LUMIPOD_TONE_GET_PROBE_PLAN_2026-11-25.md): read-only probe for an undocumented
+     * pump-side tone/vibration field. Only GET commands are built; no state is written to the pod.
+     * Runs in pluginScope so it never awaits a customCommand from the queue worker itself.
+     */
+    private suspend fun toneProbeControlMatchesReference(): Boolean {
+        val reference = CmdSmartModeGet(aapsLogger, preferences, equilManager, lumipodOperationalState)
+        val referenceResult = commandQueue.customCommand(reference)
+        val raw = CmdRawGet("0303", 0x07, aapsLogger, preferences, equilManager, lumipodOperationalState)
+        val rawResult = commandQueue.customCommand(raw)
+        val rawValue = raw.lastPlaintext?.getOrNull(6)?.toInt()?.and(0xff)
+        if (!referenceResult.success || !rawResult.success || reference.value == null || rawValue == null) {
+            aapsLogger.warn(LTag.PUMPCOMM, "P.T tone probe control inconclusive; aborting sweep")
+            return false
+        }
+        if (reference.value != rawValue) {
+            aapsLogger.warn(LTag.PUMPCOMM, "P.T tone probe control mismatch: reference=${reference.value} raw=$rawValue; aborting sweep")
+            return false
+        }
+        return true
+    }
+
+    private fun startToneProbe() {
+        pluginScope.launch {
+            if (commandQueue.performing() != null) {
+                aapsLogger.warn(LTag.PUMPCOMM, "P.T tone probe skipped: pump queue is busy")
+                return@launch
+            }
+            if (!toneProbeControlMatchesReference()) return@launch
+            aapsLogger.info(LTag.PUMPCOMM, "P.T tone probe started (read-only, up to 194 GETs)")
+            val results = LumipodToneProbeRunner.run(
+                send = { probe ->
+                    val command = CmdRawGet(probe.port, probe.subtype, aapsLogger, preferences, equilManager, lumipodOperationalState)
+                    val result = commandQueue.customCommand(command)
+                    val plaintext = command.lastPlaintext
+                    val error = when {
+                        plaintext != null && result.success -> null
+                        result.comment.contains("BAD_DECRYPT") -> "BAD_DECRYPT"
+                        result.comment.contains("STALE_FRAME") -> "STALE_FRAME"
+                        else -> "no reply"
+                    }
+                    LumipodToneProbe.Result(probe, plaintext, error)
+                },
+                log = { aapsLogger.debug(LTag.PUMPCOMM, it) },
+                pause = { delay(150) }
+            )
+            val candidates = LumipodToneProbe.soundLikeCandidates(results)
+            aapsLogger.info(LTag.PUMPCOMM, "P.T tone probe finished: ${results.size} probes, candidates=$candidates")
+        }
     }
 
     override fun isInitialized(): Boolean = true
@@ -1078,7 +1133,8 @@ class LumipodPumpPlugin @Inject constructor(
             LumipodIntKey.AutoOffTimeHours,
             // PLAN P.7: an action button, not a stored setting, and must NEVER fire on its own (see
             // clearPumpAlarm() kdoc). A user tap is the only thing that may trigger it.
-            LumipodIntentKey.ClearPumpAlarm.withClick { pluginScope.launch { clearPumpAlarm() } }
+            LumipodIntentKey.ClearPumpAlarm.withClick { pluginScope.launch { clearPumpAlarm() } },
+            LumipodIntentKey.ToneProbe.withClick { startToneProbe() }
         ),
         icon = pluginDescription.icon
     )
