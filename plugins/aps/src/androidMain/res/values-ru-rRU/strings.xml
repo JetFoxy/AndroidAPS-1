@@ -161,7 +161,6 @@
     <string name="action_getting_refills">Получение заправок</string>
     <string name="action_label">Действие</string>
     <string name="action_updating_settings_v">Обновление настроек v%1$d</string>
-    <string name="description_auto_isf">Новейший алгоритм для опытных пользователей с динамическим ISF</string>
     <string name="half_basal_exercise_target_summary">Установливается как число, например, 160 означает, что при ВЦ 160 мг/дл и настройке \"Высокая ВЦ повышает чувствительность =true\", активируется 50%% базальной скорости (120 = 75%%; 140 = 60%%).</string>
     <string name="status_delivered">Подано %1$.3f Ед успешно</string>
     <string name="status_delivering">Подача %1$.3f Ед</string>

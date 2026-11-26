@@ -111,22 +111,6 @@
     <string name="google_drive_download_error">Ошибка скачивания файла: %1$s</string>
     <string name="google_drive_authorized">Google Drive авторизован</string>
     <string name="google_drive_reauth_required">Очистите настройки и повторно авторизуйте Google Drive</string>
-    <string name="concentration_format">%1$s (%2$s)</string>
-    <string name="exported_to_cloud">Настройки успешно экспортированы в облачное хранилище</string>
-    <string name="google_drive_token_refresh_failed">Не удалось обновить ключ доступа к Google Drive</string>
-    <string name="permission_notifications_title">Уведомления</string>
-    <string name="permission_battery_title">Оптимизация батареи</string>
-    <string name="permission_battery_description">Приложение должно быть исключено из оптимизации батареи для надёжной работы в фоне</string>
-    <string name="permission_directory_title">Директория AAPS</string>
-    <string name="permission_directory_description">Выберите директорию для настроек приложения и файлов журналов</string>
-    <string name="permission_notifications_description">Необходимо для отображения оповещений, сигналов тревоги и обновлений статуса помпы</string>
-    <string name="bolus_with_volume">%1$s ед (%2$.1f мкл)</string>
-    <string name="insulin_concentration">U%1$d</string>
-    <string name="concentration_tbr_format">%1$s @%2$s %3$d/%4$d\'</string>
-    <string name="concentration_ago_format">%1$s @%2$s (%3$d\')</string>
-    <string name="concentration_etbr_format">Пр %1$s @%2$s %3$d/%4$d\'</string>
-    <string name="concentration_delivered_format">%1$s/%2$s</string>
-    <string name="pump_base_basal_rate_cu_dynamic">%1$s CU/ч</string>
     <!-- AutoISF fork: own Russian translations (Crowdin does not have these strings) -->
     <string name="permission_activity_recognition_title">Физическая активность</string>
     <string name="permission_activity_recognition_description">Нужна для подсчёта шагов и распознавания ходьбы, бега и езды на велосипеде, чтобы AutoISF/SMB могли подстраивать чувствительность при нагрузке</string>

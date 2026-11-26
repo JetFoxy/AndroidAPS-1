@@ -325,7 +325,6 @@
     <string name="ns_client_title">NSClientV1</string>
     <string name="description_ns_client">使用 v1 API 与 Nightscout 同步数据</string>
     <string name="ns_malfunction">NSClient 故障。请考虑重新启动NS 和 NSClient 。</string>
-    <string name="pair_with_master_confirm_warning">配对后，此主机将能够向此设备发送已签名的命令。</string>
     <string name="quick_wizard_not_available">选定的快速向导不再可用，请刷新</string>
     <string name="quick_wizard_message">快速向导: %1$s\n胰岛素: %2$.2fU\n碳水: %3$d克</string>
     <string name="wear_action_tempt_cancel_message">取消运行临时目标？</string>

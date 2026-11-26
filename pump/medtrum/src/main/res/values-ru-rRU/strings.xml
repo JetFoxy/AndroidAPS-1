@@ -138,15 +138,4 @@
     <string name="bolus_error_reason_unable_to_send_command">Невозможно отправить команду на болюс</string>
     <string name="bolus_error_reason_communication_lost">Истекло время ожидания статуса болюса</string>
     <string name="bolus_error_reason_pump_error">Ошибка помпы</string>
-    <string name="status_active">Активна</string>
-    <string name="status_priming">Заправка</string>
-    <string name="status_stopped">остановлено</string>
-    <string name="patch_reset_after_primed_error">Обнаружен сброс патча после заправки! Снимите патч и начните с нового.</string>
-    <string name="status_idle">Ожидание</string>
-    <string name="status_filled">Заполнен</string>
-    <string name="status_primed">Заправлен</string>
-    <string name="status_ejecting">Выталкивание</string>
-    <string name="status_ejected">Вытолкнут</string>
-    <string name="step_select_insulin">Выбрать инсулин</string>
-    <string name="unpair_confirm_message">Это очистит сохранённый серийный номер помпы и отключит её. Активируйте новый патч для продолжения.</string>
 </resources>
