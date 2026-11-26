@@ -180,6 +180,11 @@ dependencies {
     // The shell carries the navigation graph and, with it, the feature plugins - as `api`, so the DI
     // graph built here still sees every plugin that self-registers into the plugin map.
     implementation(project(":appshell"))
+    // Fork-only plugins that are Android libraries, not multiplatform: :appshell (which also builds
+    // for iOS/desktop) cannot carry them, so the only platform that needs them wires them here.
+    // They self-register into the plugin map from their own module.
+    implementation(project(":plugins:automation-state"))
+    implementation(project(":plugins:period-calendar"))
     implementation(project(":implementation"))
     implementation(project(":database:impl"))
     implementation(project(":database:persistence"))
