@@ -49,6 +49,8 @@ fun OverviewChipsColumn(
     tbrState: TbrState,
     tbrRate: Double = 0.0,
     tbrPercent: Int? = null,
+    tbrText: String = "",
+    tbrProgress: Float = 0f,
     iobUiState: IobUiState,
     cobUiState: CobUiState,
     cycleDayText: String = "",
@@ -85,6 +87,8 @@ fun OverviewChipsColumn(
             tbrState = tbrState,
             tbrRate = tbrRate,
             tbrPercent = tbrPercent,
+            tbrText = tbrText,
+            tbrProgress = tbrProgress,
             cycleDayText = cycleDayText,
             onNavigate = onNavigate,
             onTbrChipClick = onTbrChipClick,
@@ -123,6 +127,8 @@ private fun NarrowChips(
     tbrState: TbrState,
     tbrRate: Double = 0.0,
     tbrPercent: Int? = null,
+    tbrText: String = "",
+    tbrProgress: Float = 0f,
     cycleDayText: String = "",
     onNavigate: (NavigationRequest) -> Unit,
     onTbrChipClick: () -> Unit,
@@ -176,6 +182,8 @@ private fun NarrowChips(
             state = tbrState,
             rate = tbrRate,
             percent = tbrPercent,
+            text = tbrText,
+            progress = tbrProgress,
             onClick = onTbrChipClick
         )
         if (cycleDayText.isNotEmpty() && cycleDayText != "--") {

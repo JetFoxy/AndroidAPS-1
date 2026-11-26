@@ -261,6 +261,8 @@ class MainViewModel(
             tbrState = chip.tbrState,
             tbrRate = chip.tbrRate,
             tbrPercent = chip.tbrPercent,
+            tbrText = chip.tbrText,
+            tbrProgress = chip.tbrProgress,
             smbEnabled = ev.smbEnabled,
             smbBlocked = ev.smbEnabled && smbBlockedNow()
         )
@@ -313,6 +315,11 @@ class MainViewModel(
         val tbrExpired = tbrData != null && tbrData.state != TbrState.NONE && tbrData.duration > 0
             && now >= tbrData.timestamp + tbrData.duration
         if (tbrExpired) overviewDataCache.refreshTbr()
+        val tbrRunning = tbrData != null && tbrData.state != TbrState.NONE && !tbrExpired
+        val tbrProgress = if (tbrRunning && tbrData.duration > 0) {
+            ((now - tbrData.timestamp).toFloat() / tbrData.duration.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        val tbrText = if (tbrRunning) tbrData.percent?.let { rh.gs(CoreUiStrings.formatPercent, it.toDouble()) } ?: "" else ""
 
         // AutoISF fork: the profile basal changes on the hour (half hour in some time zones) without
         // any database event. Read it again when a new local half hour has started since the last read.
@@ -320,7 +327,6 @@ class MainViewModel(
         val basalBlockChanged = tbrData != null && tbrData.calculatedAt > 0
             && halfHourBlock(now) != halfHourBlock(tbrData.calculatedAt)
         if (!tbrExpired && basalBlockChanged) overviewDataCache.refreshTbr()
-        val tbrRunning = !tbrExpired && tbrData != null && tbrData.state != TbrState.NONE
 
         // TT progress and display text
         val ttProgress = if (ttIsFinite && !ttExpired) {
@@ -391,7 +397,9 @@ class MainViewModel(
             runningModeRecordId = if (rmExpired) 0 else rmData?.recordId ?: 0,
             tbrState = if (tbrExpired) TbrState.NONE else tbrData?.state ?: TbrState.NONE,
             tbrRate = (if (tbrExpired) tbrData?.profileRate else tbrData?.rate) ?: 0.0,
-            tbrPercent = tbrData?.takeIf { tbrRunning }?.let { tbrPercentOf(it.rate, it.profileRate) }
+            tbrPercent = tbrData?.takeIf { tbrRunning }?.let { tbrPercentOf(it.rate, it.profileRate) },
+            tbrText = tbrText,
+            tbrProgress = tbrProgress
         )
     }
 
@@ -993,7 +1001,9 @@ private data class ChipState(
     val runningModeRecordId: Long = 0,
     val tbrState: TbrState = TbrState.NONE,
     val tbrRate: Double = 0.0,
-    val tbrPercent: Int? = null
+    val tbrPercent: Int? = null,
+    val tbrText: String = "",
+    val tbrProgress: Float = 0f
 )
 
 /**

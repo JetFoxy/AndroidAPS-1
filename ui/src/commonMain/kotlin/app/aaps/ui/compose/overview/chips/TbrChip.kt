@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,10 +49,15 @@ fun TbrChip(
     /** AutoISF fork: the basal rate running now in U/h. 0 shows the icon alone (no profile yet). */
     rate: Double = 0.0,
     /** AutoISF fork: a running temp basal in percent of the profile basal; null when none runs. */
-    percent: Int? = null
+    percent: Int? = null,
+    /** The TBR as a share of the profile basal, e.g. "140%". Used when [percent] is unknown. */
+    text: String = "",
+    /** Share of the TBR's time that has passed, 0 with no end, see chipShade */
+    progress: Float = 0f
 ) {
     val iconColor = AapsTheme.elementColors.tempBasal
-    val containerColor = iconColor.copy(alpha = 0.2f)
+    // A shade for the time passed while a temp basal runs, see chipShade. The percent makes
+    // the chip wide enough for the shade to show the time left
     val haptic = LocalHapticFeedback.current
 
     // Disable the clickable Surface's 48dp minimum interactive size so this content-width chip
@@ -65,7 +71,7 @@ fun TbrChip(
         Surface(
             onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
-            color = containerColor,
+            color = Color.Transparent,
             modifier = modifier
                 .height(AapsSpacing.chipHeight * LocalAapsScale.current)
                 .semantics { stateDescription = tbrState }
@@ -75,7 +81,9 @@ fun TbrChip(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AapsSpacing.small),
-                modifier = Modifier.padding(horizontal = AapsSpacing.medium)
+                modifier = Modifier
+                    .chipShade(progress)
+                    .padding(horizontal = AapsSpacing.medium)
             ) {
                 Icon(
                     imageVector = state.toIcon(),
@@ -91,9 +99,10 @@ fun TbrChip(
                         maxLines = 1
                     )
                 }
-                if (percent != null && state != TbrState.NONE) {
+                val percentText = percent?.let { stringResource(CoreUiStrings.units_format_percent, it) } ?: text
+                if (percentText.isNotEmpty()) {
                     Text(
-                        text = stringResource(CoreUiStrings.units_format_percent, percent),
+                        text = percentText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1

@@ -51,6 +51,10 @@ data class MainUiState(
     val tbrRate: Double = 0.0,
     /** AutoISF fork: a running temp basal in percent of the profile basal; null when none runs. */
     val tbrPercent: Int? = null,
+    /** The TBR as a share of the profile basal, e.g. "140%", empty with no TBR */
+    val tbrText: String = "",
+    /** Share of the TBR's time that has passed, 0 with no end */
+    val tbrProgress: Float = 0f,
     // SMB enabled in APS preferences — drives a small triangle marker on the running-mode chip
     val smbEnabled: Boolean = false,
     /** AutoISF fork: SMB is on, but the last loop run did not allow it - the chip's triangle is yellow. */
