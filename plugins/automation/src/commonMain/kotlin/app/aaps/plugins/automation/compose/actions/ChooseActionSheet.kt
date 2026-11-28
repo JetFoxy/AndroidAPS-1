@@ -47,6 +47,7 @@ import app.aaps.plugins.automation.actions.ActionSetIobTH
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
 import app.aaps.plugins.automation.actions.ActionSetAutomationState
 import app.aaps.plugins.automation.actions.ActionStopProcessing
+import app.aaps.plugins.automation.actions.ActionStopScene
 import app.aaps.plugins.automation.actions.ActionStopTempTarget
 import app.aaps.plugins.automation.compose.iconColor
 import kotlin.reflect.KClass
@@ -78,6 +79,7 @@ private fun actionCategoryOf(cls: KClass<*>): ActionCategory = when (cls) {
     ActionAutoisfDisable::class -> ActionCategory.Loop
 
     ActionRunScene::class,
+    ActionStopScene::class,
     ActionEnableScene::class,
     ActionDisableScene::class -> ActionCategory.Scenes
 
