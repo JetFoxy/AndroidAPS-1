@@ -15,6 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.aaps.core.interfaces.resources.TextRefIdRegistry
+import app.aaps.ui.R
+import app.aaps.ui.UiStringIds
 import app.aaps.core.ui.R as CoreUiR
 import androidx.compose.material3.R as MaterialR
 import androidx.compose.ui.geometry.Offset
@@ -38,13 +41,19 @@ class FoodEditorContentTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private lateinit var barcodeLine: String
     private lateinit var saveLabel: String
     private lateinit var cancelLabel: String
     private lateinit var toggleLabel: String
 
     @Before
     fun setUp() {
+        // MainApp registers this in production. Without it, the `ui` strings would render as their
+        // raw keys - and only until some other test in the same JVM registers them, which made this
+        // test depend on the order the suite runs in.
+        TextRefIdRegistry.register("ui") { name -> UiStringIds.idOf(name) }
         val ctx: Context = RuntimeEnvironment.getApplication()
+        barcodeLine = ctx.getString(R.string.food_barcode_line, "3017620422003")
         saveLabel = ctx.getString(CoreUiR.string.save)
         cancelLabel = ctx.getString(CoreUiR.string.cancel)
         toggleLabel = ctx.getString(MaterialR.string.m3c_dropdown_menu_toggle)
@@ -97,8 +106,7 @@ class FoodEditorContentTest {
                 )
             }
         }
-        // The strings of :ui are not loaded in this test: a text shows as its key.
-        compose.onNodeWithText("food_barcode_line").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(barcodeLine).performScrollTo().assertIsDisplayed()
     }
 
     /** A food without a barcode has no barcode line. */
@@ -123,7 +131,7 @@ class FoodEditorContentTest {
                 )
             }
         }
-        compose.onNodeWithText("food_barcode_line").assertDoesNotExist()
+        compose.onNodeWithText(barcodeLine).assertDoesNotExist()
     }
 
     /**
