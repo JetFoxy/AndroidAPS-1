@@ -522,21 +522,40 @@ enum class PumpType(
         source = Source.EQuil,
         useHardwareLink = true,
     ),
+    /**
+     * Apex TruCare III, protocol 4.10 to 4.12.
+     *
+     * Dose and rate scale is 1 raw = 0.025 U / 0.025 U/h, and the basal profile consists of
+     * 48 half hour slots, hence [Capability.BasalRate30min].
+     */
     APEX_TRUCARE_III(
         description = "APEX TruCare III",
         manufacturer = ManufacturerType.Apex,
         model = "TruCare III",
-        extendedBolusSettings = DoseSettings(0.025, 15, 24 * 60, 0.025),
-        tbrSettings = DoseSettings(0.025, 15, 24 * 60, 0.0),
-        pumpTempBasalType = PumpTempBasalType.Absolute,
         bolusSize = 0.025,
+        // A bolus from 1 U goes in 0.05 U portions and from 2 U in 0.1 U ones: the pump delivers
+        // the nearest step itself.
+        specialBolusSize = DoseStepSize.Apex,
+        // The pump has extended and dual boluses; the driver does not offer them.
+        extendedBolusSettings = null,
+        // The pump takes both absolute and percent temporary basals; the loop orders absolute ones.
+        pumpTempBasalType = PumpTempBasalType.Absolute,
+        // The duration byte of a temporary basal counts quarter hours. The ceilings are outer
+        // bounds; the pump's own configured maximums constrain a dose.
+        tbrSettings = DoseSettings(0.025, 15, 24 * 60, 0.0, 25.0),
+        specialBasalDurations = arrayOf(
+            Capability.BasalRate_Duration15minAllowed,
+            Capability.BasalRate_Duration30minAllowed
+        ),
         baseBasalMinValue = 0.025,
+        baseBasalMaxValue = 25.0,
         baseBasalStep = 0.025,
         baseBasalSpecialSteps = DoseStepSize.Apex,
-        specialBolusSize = DoseStepSize.Apex,
-        pumpCapability = PumpCapability.ApexCapabilities,
-        source = Source.ApexTruCareIII,
-        useHardwareLink = true,
+        pumpCapability = PumpCapability.ApexTruCareCapabilities,
+        // A 300 U cartridge.
+        maxReservoirReading = 300,
+        supportBatteryLevel = true,
+        source = Source.ApexTruCareIII
     ),
     XINDANA(
         description = "Xindana",

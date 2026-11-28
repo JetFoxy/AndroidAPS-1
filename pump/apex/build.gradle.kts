@@ -12,6 +12,11 @@ android {
     namespace = "app.aaps.pump.apex"
 }
 
+ksp {
+    arg("room.incremental", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:interfaces"))
@@ -19,10 +24,14 @@ dependencies {
     implementation(project(":core:objects"))
     implementation(project(":core:ui"))
     implementation(project(":core:utils"))
-    implementation(project(":pump:common"))
+
+    // The driver's own store of what the pump said, see store/ApexDatabase.
+    api(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+
+    testImplementation(project(":shared:tests"))
+    testImplementation(libs.kotlinx.coroutines.test)
 
     implementation(libs.jetbrains.compose.ui.tooling.preview)
     debugImplementation(libs.jetbrains.compose.ui.tooling)
-
-    testImplementation(project(":shared:tests"))
 }
