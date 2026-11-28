@@ -93,6 +93,8 @@ fun PumpType.toDb(): InterfaceIDs.PumpType =
         PumpType.CACHE                     -> InterfaceIDs.PumpType.CACHE
         PumpType.EQUIL                     -> InterfaceIDs.PumpType.EQUIL
         PumpType.APEX_TRUCARE_III          -> InterfaceIDs.PumpType.APEX_TRUCARE_III
+        // Both Apex drivers talk to the same pump, so their records share one type in the database.
+        PumpType.APEX_TRUCARE_III_V4       -> InterfaceIDs.PumpType.APEX_TRUCARE_III
         PumpType.XINDANA                   -> InterfaceIDs.PumpType.XINDANA
         PumpType.MEDLINK_MEDTRONIC_554_754_VEO -> InterfaceIDs.PumpType.MEDLINK_MEDTRONIC_554_754_VEO
         PumpType.CAREMEDI_CARELEVO         -> InterfaceIDs.PumpType.CARELEVO
