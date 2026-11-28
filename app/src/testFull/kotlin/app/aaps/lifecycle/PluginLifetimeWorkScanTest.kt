@@ -356,6 +356,19 @@ class PluginLifetimeWorkScanTest {
                 "OmnipodDashPumpPlugin#handleCommandConfirmation, and the same decision: it must NOT be cancelled, " +
                 "and cancelling would not stop it anyway, because the command is already in the queue. The queued " +
                 "command checks the drift again before it sends anything. Rules out a per-enable pluginScope for O5 too."
+        ),
+        "ApexV4PumpPlugin.kt#onStart" to Site(
+            1,
+            "the watch over the pump's heartbeat: every check it may queue customCommand(ApexHeartbeatOverdue), a " +
+                "read of the pump, no insulin. The job is held in beatWatch and onStop cancels it, so it does not " +
+                "outlive a stop. A read it queued just before the stop stays in the queue; that is SAFE, it only reads."
+        ),
+        "ApexV4PumpPlugin.kt#onHeartbeat" to Site(
+            1,
+            "customCommand(ApexHeartbeatTick): the reconciliation with the pump, queued from the Bluetooth thread " +
+                "when the pump's heartbeat comes. It reads the pump and writes rows to AAPS, it delivers no insulin. " +
+                "SAFE to abandon: the command is in the queue before any cancel point, and onStop clears " +
+                "askOnHeartbeat, so no new one is queued after a stop."
         )
     )
 
