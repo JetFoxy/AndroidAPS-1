@@ -113,6 +113,16 @@ apex_max_basal|ApexDoubleKey|true
 apex_max_bolus|ApexDoubleKey|true
 apex_serial_number|ApexStringKey|true
 apex_use_bt_password|ApexBooleanKey|true
+apex_v4_address|ApexStringKey|true
+apex_v4_alarm_duration|ApexIntNonKey|true
+apex_v4_bt_password_alternate|ApexStringKey|false
+apex_v4_bt_password|ApexStringKey|true
+apex_v4_driver_trace|ApexBooleanKey|true
+apex_v4_exact_basal|ApexStringKey|true
+apex_v4_heartbeat_period|ApexIntKey|true
+apex_v4_hold_link|ApexBooleanKey|true
+apex_v4_refill_event|ApexBooleanKey|true
+apex_v4_serial_number|ApexStringKey|true
 app_expiration_%s|LongComposedKey|true
 app_start_time|LongNonKey|true
 application_password|StringKey|true
@@ -352,6 +362,7 @@ low_mark|UnitDoubleKey|true
 low_temptarget_lowers_sensitivity|BooleanKey|true
 lower_ISFrange_weight|DoubleKey|true
 lumipod_clear_pump_alarm|LumipodIntentKey|false
+lumipod_tone_probe|LumipodIntentKey|false
 maintenance_logs_amount|IntKey|true
 maintenance_logs_email|StringKey|true
 master_password|StringKey|true
