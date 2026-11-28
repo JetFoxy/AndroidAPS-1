@@ -1,145 +1,206 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="apex_pump" translatable="false">Apex</string>
-    <string name="apex_description">Pump driver for the Apex TruCare III insulin pump (Bluetooth).</string>
-    <string name="apex_not_ready">Apex: the driver is not ready yet.</string>
-    <string name="apex_password_missing">No Bluetooth password is entered in AAPS, so the driver is not working with the pump. Connect the pump on the Apex pump connection screen: its serial, then the current B/P from the pump status screen; for a pump with its password switched off, enter 000000.</string>
-    <string name="apex_bluetooth_off">The phone\'s Bluetooth is off. The driver does not connect to the pump until it is on.</string>
-    <string name="apex_password_given_up">The pump refused the Bluetooth password ten times, so the driver has stopped trying. Read the current B/P from the pump status screen and enter it in the Apex settings.</string>
-    <string name="apex_password_rejected">The pump refused the Bluetooth password. Read the current B/P from the pump status screen and enter it again.</string>
-    <string name="apex_scan_title">Apex pump connection</string>
-    <string name="apex_scan_hint">1. Enter the eight digit serial number printed on the pump and press Find. Only the pump with this serial is looked for: no other pump nearby can be connected by mistake.\n2. Once the pump is found, enter its Bluetooth password, the six digits shown as B/P on the pump status screen.\n3. Press Connect. The serial and the password are kept only if the pump answers.</string>
-    <string name="apex_scan_enter_serial">Enter the serial number of your pump</string>
-    <string name="apex_scan_looking_for">Looking for %1$s. Bring the pump close and wake its screen so it advertises.</string>
-    <string name="apex_not_connected">Apex pump is not connected</string>
-    <string name="apex_trace_title">Write the driver trace</string>
-    <string name="apex_trace_summary">One line per event in the AAPS log, for measuring how often the pump is contacted and in what order things happen</string>
-    <string name="apex_hold_link_title">Keep the pump connection open</string>
-    <string name="apex_hold_link_summary">Stay connected between exchanges instead of reconnecting every few minutes. The pump sends a signal every few minutes, and the connection is dropped and rebuilt if that stops arriving. Turn this off only if the connection proves unreliable on this phone.</string>
-    <string name="apex_scanner_password_hint">2. Bluetooth password (B/P on the pump screen), 6 digits</string>
-    <string name="apex_scanner_serial_hint">1. Serial number (on the pump case), 8 digits</string>
-    <string name="apex_scanner_connect">Connect</string>
-    <string name="apex_scanner_disconnect">Disconnect</string>
-    <string name="apex_scanner_disconnect_summary">Removes what the connection needs: the serial number, the password and the Bluetooth address of the pump. The driver also forgets what it knew of the pump: its status, battery, profiles and the last comparison of the day. The copies of the pump journals in the driver\'s database and the treatments in AAPS stay.</string>
-    <string name="apex_scanner_change_password">Change the pump password</string>
-    <string name="apex_scanner_change_password_summary">Sets a new random password for the connection with the pump. The new password is shown on the pump status screen as B/P.</string>
-    <string name="apex_scanner_changing_password">Writing the new password…</string>
-    <string name="apex_password_changed">Apex: the pump has a new Bluetooth password. It is shown on the pump status screen as B/P.</string>
-    <string name="apex_password_unsupported">Apex: this pump cannot be given a Bluetooth password, so there is none to change.</string>
-    <string name="apex_password_change_failed">Apex: the password was not changed: %1$s.</string>
-    <string name="apex_scanner_connecting">Connecting to %1$s…</string>
-    <string name="apex_scanner_connected">Connected to %1$s. The serial and the password are saved.</string>
-    <string name="apex_scanner_paired">The pump is connected. To connect another pump, disconnect this one first.</string>
-    <string name="apex_scanner_refused">The pump refused the password. Check B/P on the pump status screen. Nothing was saved.</string>
-    <string name="apex_scanner_failed">The pump did not answer: %1$s. Nothing was saved.</string>
-    <string name="apex_scanner_not_found">Pump %1$s was not found nearby. Bring it close, wake its screen and press Find again.</string>
-    <string name="apex_scanner_disconnected">Pump disconnected, its serial and password are removed</string>
-    <string name="apex_scanner_bolus_running">A bolus is under way. Disconnect the pump once it has finished.</string>
-    <string name="apex_scanner_find">Find</string>
-    <string name="apex_scanner_searching">Searching…</string>
-    <string name="apex_scanner_press_find">Press Find to look for the pump</string>
-    <string name="apex_scanner_found">Found %1$s. Enter its password and press Connect.</string>
-    <string name="apex_scanner_no_bluetooth">Bluetooth is off or not permitted, the pump cannot be looked for</string>
-    <string name="apex_bolus_zero">Apex: the bolus is below the smallest step of the pump, nothing sent.</string>
-    <string name="apex_refused_by_pump">Apex: the pump refused the command.</string>
-    <string name="apex_no_reconciliation">Apex: no reconciliation before the command: the pump did not answer, or a bolus runs. The command was not sent.</string>
-    <string name="apex_version_unread">Apex: the firmware version of the pump could not be read. Without it the driver does not know how to read the pump\'s records: nothing is checked and no command is sent until it is read. It asks again at the next connection.</string>
-    <string name="apex_code_fault">Apex: the driver cannot settle the pump journal: an error in the driver. Boluses of the loop are stopped until it can. Send the AAPS log to the developer.</string>
-    <string name="apex_start_not_passed">Apex: the driver could not reconcile with the pump since AAPS started, %1$d tries in a row. Boluses of the loop are not given until it can. Check the pump and its connection.</string>
-    <string name="apex_pump_no_answer">Apex: the pump gave no usable answer to three requests in a row. Nothing more is sent to it until it answers again: its heartbeat, the next command of the loop or a new connection. Check the pump and its connection.</string>
-    <string name="apex_bolus_failed">Apex: the pump did not take the bolus. Check the pump and its connection.</string>
-    <string name="apex_bolus_short">Apex: the pump delivered %1$.3f U of the %2$.3f U asked for.</string>
-    <string name="apex_pump_not_taking_commands">Apex: the pump is stopped, has an alarm or is locked, so it takes no commands. Check the pump.</string>
-    <string name="apex_pump_unsupported">Apex: the pump speaks protocol %1$s, older than 4.10. Such a pump gives no daily statistics, and the driver does not work without them: no command is sent to the pump and nothing is written to AAPS.</string>
-    <string name="apex_notice_journal_fault">Apex: the pump wrote a faulty record of the bolus at %1$s. %2$.3f U is written, as the count kept by the pump gives it. Check the bolus in the treatments.</string>
-    <string name="apex_notice_implausible_row">Apex: the pump reported a bolus of %2$.3f U at %1$s, more than its reservoir held. Its memory may be at fault. Nothing is written. Check the pump and the treatments.</string>
-    <string name="apex_notice_journal_mismatch">Error in settling the pump journal: the data from %1$s to %2$s differ by %3$.3f U. IOB may be wrong. The loop is open.</string>
-    <string name="apex_notice_journal_mismatch_again">Second error in settling the pump journal today: the data from %1$s to %2$s differ by %3$.3f U. IOB may be wrong. The loop is open. This is a serious error of the driver: tell the developer and send the AAPS log.</string>
-    <string name="apex_notice_faults_shared">Apex: the pump journal has more than one faulty record of one day. %2$.3f U they hold together is written at %1$s, to the first of them. Check the treatments.</string>
-    <string name="apex_notice_ours_no_record">Apex: reconciliation with the pump: the pump wrote no record of the bolus of the loop at %1$s. By its own count it delivered %2$.3f U, and that is written. Check the bolus in the treatments.</string>
-    <string name="apex_notice_journal_fault_unknown">Apex: the pump did not write the record of a bolus at %1$s, and the count kept by the pump does not tell its amount. Nothing is written. Check the treatments.</string>
-    <string name="apex_refill_event_title">Insulin change by refill</string>
-    <string name="apex_refill_event_on_note">When the reservoir grows by 5 U or more, an insulin change is written to the careportal.</string>
-    <string name="apex_refill_event_off_note">A refill on the pump is not written. Record the insulin change in AAPS yourself.</string>
-    <string name="apex_refill_note">Apex: the reservoir was refilled: %1$.2f U before, %2$.2f U now</string>
-    <string name="apex_extended_allowed">Apex: extended boluses are allowed on the pump. The driver takes no command until they are turned off on the pump.</string>
-    <string name="apex_extended_unsupported">Apex: the driver does not give extended boluses.</string>
-    <string name="apex_tbr_percent_unsupported">Apex: the driver sets temporary basals as a rate, not as a percentage.</string>
-    <string name="apex_setup_for_aaps">Battery saving mode</string>
-    <string name="apex_setup_done">Apex: the pump is set up for AAPS: extended boluses off, lowest brightness, screen off after 15 s, alarms by vibration.</string>
-    <string name="apex_setup_already">Apex: the pump is already set up for AAPS.</string>
-    <string name="apex_setup_failed">Apex: the pump settings were not written: %1$s.</string>
-    <string name="apex_value_none" translatable="false">—</string>
-    <string name="apex_label_link">Link</string>
-    <string name="apex_label_state">Pump</string>
-    <string name="apex_tbr_not_confirmed">Apex: the pump does not show the temporary basal running.</string>
-    <string name="apex_tbr_still_running">Apex: the pump still runs the temporary basal after the cancel.</string>
-    <string name="apex_tbr_not_settled">Apex: the pump did not answer the read of its temporary basal, so nothing was sent. The loop tries again.</string>
-    <string name="apex_label_firmware">Firmware</string>
-    <string name="apex_label_protocol">Protocol</string>
-    <string name="apex_label_driver">Driver</string>
-    <string name="apex_link_connected">connected</string>
-    <string name="apex_link_connecting">connecting</string>
-    <string name="apex_link_disconnected">not connected</string>
-    <string name="apex_state_running">running</string>
-    <string name="apex_state_stopped">stopped</string>
-    <string name="apex_state_alarm">alarm raised, check the pump</string>
-    <string name="apex_state_locked">locked</string>
-    <!-- Settings keys, named for the AAPS settings list -->
-    <string name="apex_address_title">Pump Bluetooth address</string>
-    <string name="apex_serial_title">Pump serial number</string>
-    <string name="apex_password_title">Pump Bluetooth password</string>
-    <!-- Pump screen -->
-    <string name="apex_select_pump">Select pump</string>
-    <string name="apex_change_pump">Change pump</string>
-    <string name="apex_no_pump_selected">No pump selected</string>
-    <string name="apex_percent_value" translatable="false">%1$d%%</string>
-    <string name="apex_section_state">State</string>
-    <string name="apex_section_pump">Pump and driver</string>
-    <string name="apex_section_statistics">Statistics</string>
-    <string name="apex_section_more">More</string>
-    <string name="apex_day_title" comment="The time the comparison starts at (midnight, the start of AAPS or a change of the time zone), then the time it was made at">Delivered from %1$s to %2$s, U</string>
-    <string name="apex_day_summary" comment="The difference between the pump and AAPS, then the time the comparison starts at and the time it was made at">Difference %1$+.3f U from %2$s to %3$s</string>
-    <string name="apex_day_column_aaps">AAPS</string>
-    <string name="apex_day_column_pump">Pump</string>
-    <string name="apex_day_column_difference">Difference</string>
-    <string name="apex_day_bolus">Boluses</string>
-    <string name="apex_day_basal">Basal</string>
-    <string name="apex_day_total">Total</string>
-    <string name="apex_day_accuracy" formatted="false">Delivery accuracy, %</string>
-    <string name="apex_day_accuracy_note">A possible difference in the basal comes from how the Apex pump works with temporary basals. If the accuracy is not good enough, turn on the exact mode in the More section.</string>
-    <string name="apex_day_percent" translatable="false">%1$.2f</string>
-    <string name="apex_day_units" translatable="false">%1$.3f</string>
-    <string name="apex_day_gap" translatable="false">%1$+.3f</string>
-    <string name="apex_day_no_gap" translatable="false">0</string>
-    <string name="apex_exact_basal_title">Exact mode</string>
-    <string name="apex_exact_basal_on_note">The basal is written as the pump really delivered it: one row for each heartbeat period of the pump.</string>
-    <string name="apex_exact_basal_off_note">The basal is written from the ordered rate: the rate times the time it was in force.</string>
-    <string name="apex_heartbeat_period_title">Pump heartbeat</string>
-    <string name="apex_heartbeat_period_value" comment="%1$d is a number of minutes">%1$d min</string>
-    <string name="apex_max_bolus_title">Maximum bolus</string>
-    <string name="apex_max_basal_title">Maximum basal</string>
-    <string name="apex_limits_note_same" comment="%1$.2f is units of insulin, %2$.2f is units per hour">The pump holds the same: %1$.2f U and %2$.2f U/h. These are the AAPS settings: a change here changes them in AAPS too and goes to the pump at the next heartbeat.</string>
-    <string name="apex_limits_note_differ" comment="%1$.2f is units of insulin, %2$.2f is units per hour">The pump holds %1$.2f U and %2$.2f U/h now. The AAPS values go to the pump at the next heartbeat.</string>
-    <string name="apex_limits_note_unknown">The values in the pump are not read yet.</string>
-    <string name="apex_limits_written" comment="%1$.2f is units of insulin, %2$.2f is units per hour">The pump now holds the maximum bolus %1$.2f U and the maximum basal %2$.2f U/h, the same as the AAPS settings.</string>
-    <string name="apex_limits_written_tbr_cancelled" comment="%1$.2f is units of insulin, %2$.2f and %3$.2f are units per hour">The pump now holds the maximum bolus %1$.2f U and the maximum basal %2$.2f U/h, the same as the AAPS settings. The temporary basal of %3$.2f U/h was above the new maximum and was cancelled.</string>
-    <string name="apex_limits_tbr_not_cancelled" comment="%1$.2f and %2$.2f are units per hour, %3$s is the reason">The temporary basal of %1$.2f U/h runs above the new maximum basal %2$.2f U/h and could not be cancelled: %3$s. The new limits did not go to the pump; the next heartbeat tries again.</string>
-    <string name="apex_limits_failed" comment="%1$.2f is units of insulin, %2$.2f is units per hour, %3$s is the reason">The maximum bolus %1$.2f U and the maximum basal %2$.2f U/h did not go to the pump: %3$s. The AAPS settings already hold them.</string>
-    <string name="apex_day_validated">Last reconciliation: %1$s</string>
-    <string name="apex_day_account_none">not compared yet</string>
-    <string name="apex_never_connected">Never connected</string>
-    <string name="apex_just_now">just now</string>
-    <plurals name="apex_minutes_ago">
-        <item quantity="one">%d minute ago</item>
-        <item quantity="other">%d minutes ago</item>
-    </plurals>
-    <plurals name="apex_hours_ago">
-        <item quantity="one">%d hour ago</item>
-        <item quantity="other">%d hours ago</item>
-    </plurals>
-    <plurals name="apex_days_ago">
-        <item quantity="one">%d day ago</item>
-        <item quantity="other">%d days ago</item>
-    </plurals>
+    <!-- Plugin metadata -->
+    <string name="apex_plugin_name">APEX TruCare III</string>
+    <string name="apex_plugin_shortname">APEX</string>
+    <string name="apex_plugin_description">APEX TruCare III pump driver</string>
+
+    <!-- ApexBooleanKey titles -->
+    <string name="apex_log_insulin_change">Log insulin changes</string>
+    <string name="apex_log_cannula_change">Log cannula/site changes</string>
+    <string name="apex_log_battery_change">Log battery changes</string>
+    <string name="apex_calc_battery_percentage">Calculate battery percentage</string>
+    <string name="apex_hide_serial">Hide serial number</string>
+    <string name="apex_fetch_fill_history">Fetch cannula/reservoir fill history</string>
+    <string name="apex_fetch_fill_history_summary">Reads precise insulin/cannula-change events from the pump every heartbeat. Disable if your pump answers this slowly or unreliably. On firmware below proto 4.11 this falls back to a coarser reservoir-level guess; on proto 4.11+ pumps, insulin/cannula changes won\'t be logged automatically until re-enabled.</string>
+
+    <!-- ApexDoubleKey titles -->
+    <string name="apex_max_basal">Maximum basal</string>
+    <string name="apex_max_bolus">Maximum bolus</string>
+    <string name="apex_battery_low_voltage">Battery low voltage</string>
+    <string name="apex_battery_high_voltage">Battery high voltage</string>
+
+    <!-- ApexStringKey titles -->
+    <string name="apex_serial_number">Pump serial number</string>
+    <string name="apex_last_connected_serial">Last connected serial</string>
+    <string name="apex_bluetooth_address">Bluetooth address</string>
+    <string name="apex_use_bt_password">Require a Bluetooth password</string>
+    <string name="apex_use_bt_password_summary">The pump asks for a six-digit password before it will talk. Switch off to clear it on the pump, which also removes the \"B/P\" line from the pump\'s own menu. AAPS sets and clears it for you — the field below is only what AAPS uses to get in.</string>
+    <string name="apex_bt_password">Pump Bluetooth password</string>
+    <string name="apex_bt_password_summary">Leave as 000000 unless the pump has been paired with the manufacturer\'s own app — that app sets a password of its own, which the pump then shows as \"B/P\" on its status screen. Enter those six digits here.</string>
+    <string name="apex_wrong_bt_password">Wrong pump Bluetooth password — the pump refused the connection</string>
+    <string name="apex_bt_password_required">This pump has a Bluetooth password set. Find the line \"B/P\" on the pump\'s own status screen and enter those six digits in the Apex settings.</string>
+    <string name="apex_alarm_type">Alarm type</string>
+    <string name="apex_alarm_sound_length">Alarm sound length</string>
+    <string name="apex_calc_battery_type">Battery type for calculation</string>
+    <string name="apex_firmware_ver">Firmware version</string>
+
+    <!-- Alarm Type options -->
+    <string name="apex_alarm_type_sound">Sound</string>
+    <string name="apex_alarm_type_vibration">Vibration</string>
+    <string name="apex_alarm_type_vibration_and_sound">Vibration and sound</string>
+
+    <!-- Bolus Speed options -->
+    <string name="apex_bolus_delivery_speed">Bolus delivery speed</string>
+    <string name="apex_bolus_speed_standard">Standard (1 step/sec, ~20 sec per 0.5U)</string>
+    <string name="apex_bolus_speed_low">Low (1 step/5 sec, ~100 sec per 0.5U)</string>
+
+    <!-- Alarm Length options -->
+    <string name="apex_alarm_length_short">Short</string>
+    <string name="apex_alarm_length_medium">Medium</string>
+    <string name="apex_alarm_length_long">Long</string>
+
+    <!-- Firmware Version options -->
+    <string name="apex_fw_auto">Auto</string>
+    <string name="apex_fw_6_24">v6.24</string>
+    <string name="apex_fw_6_25">v6.25</string>
+    <string name="apex_fw_6_27">v6.27</string>
+    <string name="apex_fw_6_28">v6.28</string>
+    <string name="apex_fw_1_1">v1.1</string>
+
+    <!-- Status screen strings -->
+    <string name="overview_pump_status_alarm">⚠️ ALARM</string>
+    <string name="overview_pump_status_suspended">⏸ SUSPENDED</string>
+    <string name="overview_pump_status_normal">✓</string>
+    <string name="overview_pump_battery_approximate">Battery ~%1$d%%</string>
+    <string name="overview_pump_battery_exact">Battery %1$d%% (%2$d mV)</string>
+    <string name="overview_pump_reservoir">Reservoir %1$.0f U</string>
+    <string name="overview_pump_tempbasal_h">TBR %1$.2f U/h (%2$d h %3$d min left)</string>
+    <string name="overview_pump_tempbasal_percentage_h">TBR %1$d%% (%2$d h %3$d min left)</string>
+    <string name="overview_pump_tempbasal">TBR %1$.2f U (%2$d min left)</string>
+    <string name="overview_pump_tempbasal_percentage">TBR %1$d%% (%2$d min left)</string>
+    <string name="overview_pump_basal">Basal %1$.2f U/h</string>
+    <string name="overview_fill_history_label">Fill history</string>
+    <string name="overview_fill_history_never">never (%1$d failed reads)</string>
+    <string name="notification_fill_history_stale">Cannula/reservoir fill history has not been readable for %1$d h (%2$d consecutive failed reads). Insulin and cannula changes may be missing from history.</string>
+    <string name="ago" comment="Time suffix, e.g. \'5 min ago\'">ago</string>
+
+    <!-- Connection status -->
+    <string name="overview_connection_status_connected">Connected</string>
+    <string name="overview_connection_status_connecting">Connecting</string>
+    <string name="overview_connection_status_disconnected">Disconnected</string>
+    <string name="overview_connection_status_unknown">Unknown</string>
+
+    <!-- Settings -->
+    <string name="apex_settings">Apex Settings</string>
+    <string name="setting_serial_number">Serial Number</string>
+    <string name="firmware_version">Firmware Version</string>
+    <string name="setting_alarm_length">Alarm Sound Length</string>
+    <string name="setting_alarm_length_long">Long</string>
+    <string name="setting_alarm_length_medium">Medium</string>
+    <string name="setting_alarm_length_short">Short</string>
+    <string name="setting_calc_battery_title">Calculate Battery Percentage</string>
+    <string name="setting_calc_battery_summary">Use voltage to calculate battery level</string>
+    <string name="setting_calc_battery_type_title">Battery Type</string>
+    <string name="setting_calc_battery_type_alkaline">Alkaline</string>
+    <string name="setting_calc_battery_type_lithium">Lithium</string>
+    <string name="setting_calc_battery_type_ni_mh">Ni-MH</string>
+    <string name="setting_calc_battery_type_ni_zn">Ni-Zn</string>
+    <string name="setting_calc_battery_type_custom">Custom</string>
+    <string name="setting_calc_battery_low_vtg">Low Voltage</string>
+    <string name="setting_calc_battery_high_vtg">High Voltage</string>
+    <string name="setting_max_basal">Max Basal</string>
+    <string name="setting_max_bolus">Max Bolus</string>
+    <string name="setting_log_insulin_change">Log Insulin Changes</string>
+    <string name="setting_log_battery_change">Log Battery Changes</string>
+    <string name="setting_hide_serial">Hide Serial</string>
+    <string name="auto">Auto</string>
+
+    <!-- Actions/Commands -->
+    <string name="action_fallback_getting_obj">Getting %1$s</string>
+    <string name="action_fallback_executing_obj">Executing %1$s</string>
+    <string name="action_reconnecting">Reconnecting to pump</string>
+    <string name="action_checking_pump">Checking pump status</string>
+    <string name="action_updating_dt">Updating date/time</string>
+    <string name="action_requesting_heartbeat">Requesting heartbeat</string>
+    <string name="action_setting_smb">Setting SMB %1$.3f U</string>
+    <string name="action_setting_bolus">Setting bolus %1$.3f U</string>
+    <string name="action_canceling_bolus">Canceling bolus</string>
+    <string name="action_setting_ext_bolus">Setting extended bolus %1$.3f U for %2$d min</string>
+    <string name="action_setting_tbr">Setting temp basal %1$.3f U/h for %2$d min</string>
+    <string name="action_canceling_tbr">Canceling temp basal</string>
+    <string name="action_updating_settings">Updating pump settings</string>
+    <string name="action_updating_sys_state">Updating system state</string>
+    <string name="action_setting_basal_no">Setting basal profile number</string>
+    <string name="action_setting_basal_profile">Setting basal profile</string>
+    <string name="action_getting_tdds">Getting TDD values</string>
+    <string name="action_getting_boluses">Getting bolus history</string>
+    <string name="action_getting_status_v">Getting pump status v%1$d</string>
+    <string name="action_getting_status">Getting pump status</string>
+    <string name="action_getting_basal">Getting basal rates</string>
+    <string name="action_bolusing_smb">Delivering SMB %1$.3f U / %2$.3f U</string>
+    <string name="action_bolusing">Delivering bolus %1$.3f U / %2$.3f U</string>
+    <string name="status_bolus_cancelled">Bolus cancelled</string>
+
+    <!-- Errors -->
+    <string name="error_not_ready">Pump not ready</string>
+    <string name="error_failed_to_update_basal_profile">Failed to update basal profile</string>
+    <string name="error_failed_to_switch_basal_profile_index">Failed to switch basal profile index</string>
+    <string name="error_bolus_start_failed">Bolus start failed</string>
+    <string name="error_tbr_cancel_failed">Failed to cancel TBR</string>
+    <string name="error_tbr_set_failed">Failed to set TBR</string>
+    <string name="error_only_absolute_supported">Only absolute TBR supported</string>
+    <string name="error_pump_suspended">Pump suspended</string>
+
+    <!-- Status strings for UI -->
+    <string name="status_conn_status">Connection Status</string>
+    <string name="status_pump_status">Pump Status</string>
+    <string name="status_last_bolus">Last Bolus</string>
+    <string name="status_tbr">Temp Basal Rate</string>
+    <string name="status_basal">Basal Rate</string>
+    <string name="status_reservoir">Reservoir</string>
+    <string name="status_battery">Battery</string>
+
+    <!-- Missing layout resources -->
+    <string name="connection_status">Connection Status</string>
+    <string name="status_label">Status</string>
+    <string name="updated_at">Updated</string>
+    <string name="base_basal_rate_label">Base Basal</string>
+    <string name="battery_label">Battery</string>
+    <string name="last_bolus_label">Last Bolus</string>
+    <string name="refresh">Refresh</string>
+    <string name="reservoir_label">Reservoir</string>
+    <string name="tempbasal_label">Temp Basal</string>
+    <string name="uel_cancel_bolus">Cancel Bolus</string>
+
+    <!-- Alarm and notification strings -->
+    <string name="error_partial_bolus">Bolus partially delivered: %.2fU requested, %.2fU delivered (reservoir depleted?)</string>
+    <string name="alarm_occlusion">Occlusion</string>
+    <string name="alarm_reservoir_empty">Reservoir empty</string>
+    <string name="alarm_battery_dead">Battery dead</string>
+    <string name="alarm_w_battery_low">Warning: Low battery</string>
+    <string name="alarm_w_reservoir_low">Warning: Low reservoir</string>
+    <string name="alarm_hardware_fault">Hardware fault (%1$s)</string>
+    <string name="alarm_unknown_error">Unknown error</string>
+    <string name="alarm_unknown_error_name">Unknown alarm: %s</string>
+    <string name="alarm_check_bg">Check BG</string>
+    <string name="alarm_button_error">Button error</string>
+    <string name="alarm_battery_error">Battery error</string>
+    <string name="alarm_reset_error">Reset error</string>
+    <string name="alarm_communication_error">Communication error</string>
+    <string name="alarm_tdd_limit">Daily dose limit reached</string>
+    <string name="alarm_dose_abnormal">Dose delivery abnormal</string>
+    <string name="alarm_screen_error">Screen error</string>
+    <string name="alarm_pressure_abnormal">Pressure abnormal</string>
+    <string name="alarm_connection_anomaly">Connection anomaly</string>
+    <string name="alarm_label">Alarm: %1$s</string>
+    <string name="notification_pump_is_suspended">Pump suspended</string>
+    <string name="notification_pump_unsupported">Pump unsupported</string>
+    <string name="pump_is_locked">Pump is locked</string>
+    <string name="error_pump_unreachable">Pump unreachable</string>
+    <string name="bolus_error_pump_special_mode">Pump in special mode</string>
+    <string name="pump_special_mode">Special mode</string>
+    <string name="bolus_error_pending_confirmation">A previous %1$.2fU bolus command was not confirmed by the pump (connection lost) and may still be delivering. Please wait a bit and check your bolus history before trying again.</string>
+    <string name="pump_pending_confirmation">Previous bolus not confirmed</string>
+    <string name="action_initializing">Initializing pump</string>
+    <string name="action_getting_version">Getting pump version</string>
+    <string name="action_heartbeat">Getting heartbeat</string>
+    <string name="overview_pump_last_bolus_h">%1$.3fU (%2$d h %3$d min ago)</string>
+    <string name="overview_pump_last_bolus_min">%1$.3fU (%2$d min ago)</string>
+    <string name="overview_pump_fw">v%1$d.%2$d (v%3$d.%4$d)</string>
+
+    <!-- Overview screen labels -->
+    <string name="apex_overview_title">APEX TruCare III</string>
+    <string name="apex_connection_label">Connection</string>
+    <string name="apex_last_update_label">Last Update</string>
 </resources>

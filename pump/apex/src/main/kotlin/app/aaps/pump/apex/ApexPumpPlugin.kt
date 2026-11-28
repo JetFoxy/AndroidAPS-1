@@ -1,20 +1,26 @@
 package app.aaps.pump.apex
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.data.pump.defs.DoseStepSize
 import app.aaps.core.data.pump.defs.ManufacturerType
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.data.pump.defs.TimeChangeType
-import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.constraints.Constraint
+import app.aaps.core.interfaces.constraints.ConstraintsChecker
+import app.aaps.core.interfaces.constraints.PluginConstraints
+import app.aaps.core.interfaces.constraints.PumpPluginConstraints
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.notifications.NotificationId
-import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
-import app.aaps.core.interfaces.plugin.OwnDatabasePlugin
-import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
-import app.aaps.core.interfaces.pump.BlePreCheck
+import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.PumpEnactResult
@@ -23,327 +29,549 @@ import app.aaps.core.interfaces.pump.PumpPluginBase
 import app.aaps.core.interfaces.pump.PumpProfile
 import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSync
-import app.aaps.core.interfaces.pump.defs.determineCorrectBasalSize
+import app.aaps.core.interfaces.di.PumpDriver
+import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.pump.defs.fillFor
-import app.aaps.core.interfaces.pump.mapState
 import app.aaps.core.interfaces.queue.CommandQueue
-import app.aaps.core.interfaces.queue.CustomCommand
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
-import app.aaps.core.interfaces.rx.collectResilient
-import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.rx.events.EventAppExit
+import app.aaps.core.interfaces.di.ApplicationScope
+import app.aaps.core.interfaces.rx.events.EventProfileChangeRequested
+import app.aaps.pump.apex.events.EventApexPumpDataChanged
+import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.keys.interfaces.TextRef
-import app.aaps.core.ui.compose.icons.IcPluginVirtualPump
+import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.ui.compose.icons.IcPluginApex
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
-import app.aaps.pump.apex.clock.ApexPumpClock
-import app.aaps.pump.apex.command.ApexPumpSetup
-import app.aaps.pump.apex.command.ApexBolusDelivery
-import app.aaps.pump.apex.command.ApexPair
-import app.aaps.pump.apex.command.ApexSetBtPassword
-import app.aaps.pump.apex.command.ApexSetupForAaps
-import app.aaps.pump.apex.command.BolusCommand
-import app.aaps.pump.apex.basal.TbrCommand
+import app.aaps.core.utils.waitMillis
+import app.aaps.pump.apex.connectivity.ApexBluetooth
+import app.aaps.pump.apex.connectivity.FirmwareVersion
+import app.aaps.pump.apex.connectivity.ProtocolVersion
+import app.aaps.pump.apex.connectivity.commands.pump.AlarmLength
+import app.aaps.pump.apex.misc.BatteryType
 import app.aaps.pump.apex.compose.ApexComposeContent
-import app.aaps.pump.apex.pulse.ApexHeartbeatOverdue
-import app.aaps.pump.apex.pulse.HeartbeatOverdue
-import app.aaps.pump.apex.keys.ApexBooleanKey
-import app.aaps.pump.apex.keys.ApexIntKey
-import app.aaps.pump.apex.keys.ApexIntNonKey
-import app.aaps.pump.apex.keys.ApexStringKey
-import app.aaps.pump.apex.link.ApexConnection
-import app.aaps.pump.apex.manager.ApexManager
-import app.aaps.pump.apex.pulse.ApexHeartbeatTick
-import app.aaps.pump.apex.pulse.ApexLinkSetup
-import app.aaps.pump.apex.pulse.HeartbeatTick
-import app.aaps.pump.apex.pulse.LinkSetup
-import app.aaps.pump.apex.state.ApexPumpState
-import app.aaps.pump.apex.store.ApexDatabase
-import app.aaps.pump.apex.trace.ApexTrace
-import app.aaps.pump.apex.trace.ApexTraceCat
+import app.aaps.pump.apex.utils.keys.ApexBooleanKey
+import app.aaps.pump.apex.utils.keys.ApexDoubleKey
+import app.aaps.pump.apex.utils.keys.ApexStringKey
+import app.aaps.pump.apex.utils.toApexReadableProfile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.IntKey as MetroIntKey
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
+import dev.zacsweers.metro.IntKey as MetroIntKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import app.aaps.core.interfaces.rx.collectResilient
+import app.aaps.core.keys.interfaces.TextRef
+
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
- * The Apex pump in AAPS, third driver.
- *
- * The pump is read at its own heartbeat and nowhere else: the heartbeat queues one reconciliation
- * turn on the AAPS queue, so nothing else of the driver is on the air while it runs. Between
- * heartbeats the loop decides on the rows in AAPS and its commands run as they come. The link is
- * held: the heartbeat comes over it. A bolus or a temporary basal is confirmed in its own turn,
- * by the pump's record or state, see [BolusCommand] and [TbrCommand].
- *
- * Not written yet: the verification of the picture, step 2 of the reconciliation.
+ * @author Roman Rikhter (teledurak@gmail.com)
  */
-// Pump plugin registration: the key range 1000-1200 is the pump drivers.
+// Pump plugin registration — @IntKey range 1000-1200
 @ContributesIntoMap(AppScope::class, binding = binding<PluginBase>())
 @PumpDriver
 @MetroIntKey(1140)
 @SingleIn(AppScope::class)
-@Inject
-class ApexPumpPlugin(
+class ApexPumpPlugin @Inject constructor(
     aapsLogger: AAPSLogger,
     override val rh: ResourceHelper,
     preferences: Preferences,
     commandQueue: CommandQueue,
-    notificationManager: NotificationManager,
-    private val pumpState: ApexPumpState,
-    private val manager: ApexManager,
-    private val connection: ApexConnection,
-    private val database: ApexDatabase,
-    private val heartbeatTick: HeartbeatTick,
-    private val linkSetup: LinkSetup,
-    private val heartbeatOverdue: HeartbeatOverdue,
-    private val bolusCommand: BolusCommand,
-    private val bolusDelivery: ApexBolusDelivery,
-    private val tbrCommand: TbrCommand,
-    private val pumpSetup: ApexPumpSetup,
-    private val pumpClock: ApexPumpClock,
-    private val trace: ApexTrace,
-    private val rxBus: RxBus,
-    private val blePreCheck: BlePreCheck,
-    private val pumpEnactResultProvider: () -> PumpEnactResult
-) : PumpPluginBase(
+    val context: Context,
+    val rxBus: RxBus,
+    val fabricPrivacy: FabricPrivacy,
+    private val pumpEnactResultProvider: () -> PumpEnactResult,
+    val dateUtil: DateUtil,
+    val pump: ApexPump,
+    val config: Config,
+    private val constraintsChecker: ConstraintsChecker,
+    private val profileFunction: ProfileFunction,
+    @ApplicationScope private val appScope: CoroutineScope,
+    notificationManager: NotificationManager
+): PumpPluginBase(
     pluginDescription = PluginDescription()
         .mainType(PluginType.PUMP)
-        .icon(IcPluginVirtualPump)
-        .composeContent { _ ->
-            ApexComposeContent(
-                pluginName = rh.gs(R.string.apex_pump),
-                blePreCheck = blePreCheck
-            )
-        }
-        .pluginName(TextRef.AndroidRes(R.string.apex_pump))
-        .description(TextRef.AndroidRes(R.string.apex_description)),
-    ownPreferences = ApexStringKey.entries + ApexBooleanKey.entries + ApexIntKey.entries + ApexIntNonKey.entries,
+        .composeContent { _ -> ApexComposeContent() }
+        .icon(IcPluginApex)
+        .pluginName(TextRef.AndroidRes(R.string.apex_plugin_name))
+        .description(TextRef.AndroidRes(R.string.apex_plugin_description)),
+    ownPreferences = ApexBooleanKey.entries + ApexDoubleKey.entries + ApexStringKey.entries,
     aapsLogger, rh, preferences, commandQueue, notificationManager
-), Pump, OwnDatabasePlugin {
+), Pump, PluginConstraints, PumpPluginConstraints {
 
-    override val pumpDescription: PumpDescription = PumpDescription().fillFor(PumpType.APEX_TRUCARE_III)
+    private val eventJobs = mutableListOf<Job>()
+    private var lastProfileCheckMs = 0L
+    private var service: ApexService? = null
+    private val connection: ServiceConnection = object : ServiceConnection {
+        override fun onServiceDisconnected(name: ComponentName) {
+            aapsLogger.debug(LTag.PUMP, "Service is disconnected")
+            service = null
+        }
 
-    /** The Maintenance screen of AAPS clears the driver's database with the rest. */
-    override fun clearAllTables() = database.clearAllTables()
+        override fun onServiceConnected(name: ComponentName, service: IBinder) {
+            aapsLogger.debug(LTag.PUMP, "Service is connected")
+            val mLocalBinder = service as ApexService.LocalBinder
+            this@ApexPumpPlugin.service = mLocalBinder.serviceInstance.also {
+                it.startConnection()
+            }
+        }
+    }
 
-    /** The watch on the link going up, for as long as the plugin runs. */
-    private var linkWatch: Job? = null
-
-    /** The watch over the pump's heartbeat, for as long as the plugin runs, see [HeartbeatOverdue]. */
-    private var beatWatch: Job? = null
 
     override suspend fun onStart() {
         super.onStart()
-        aapsLogger.debug(LTag.PUMP, "Apex: driver version ${ApexConst.DRIVER_VERSION}")
-        if (pumpState.serialNumber.isEmpty()) pumpState.serialNumber = preferences.get(ApexStringKey.ApexSerialNumber)
-        connection.askOnHeartbeat = { onHeartbeat() }
-        // A new link is set up once, in its turn on the queue, before the first heartbeat is answered.
-        linkWatch = rxBus.toFlow(EventPumpStatusChanged::class)
-            .filter { it.status == EventPumpStatusChanged.Status.CONNECTED }
-            .collectResilient(pluginScope, aapsLogger, LTag.PUMP) { commandQueue.customCommand(ApexLinkSetup()) }
-        heartbeatOverdue.start(System.currentTimeMillis())
-        beatWatch = pluginScope.launch {
-            while (isActive) {
-                delay(HeartbeatOverdue.CHECK_MS)
-                // The asking is launched: the read itself runs in its turn on the queue.
-                if (heartbeatOverdue.check(System.currentTimeMillis())) launch { commandQueue.customCommand(ApexHeartbeatOverdue()) }
+        updatePumpDescription()
+        aapsLogger.debug(LTag.PUMP, "Starting APEX plugin")
+        context.bindService(Intent(context, ApexService::class.java), connection, Context.BIND_AUTO_CREATE)
+        eventJobs += rxBus.toFlow(EventAppExit::class)
+            .collectResilient(appScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) {
+                context.unbindService(connection)
             }
-        }
+        eventJobs += rxBus.toFlow(EventApexPumpDataChanged::class)
+            .collectResilient(appScope, aapsLogger, LTag.PUMP, start = CoroutineStart.UNDISPATCHED) {
+                checkProfileAfterHeartbeat()
+            }
     }
 
     override suspend fun onStop() {
-        linkWatch?.cancel()
-        linkWatch = null
-        beatWatch?.cancel()
-        beatWatch = null
-        connection.askOnHeartbeat = null
+        aapsLogger.debug(LTag.PUMP, "Stopping APEX plugin")
+        service?.disconnect()
+        context.unbindService(connection)
+        eventJobs.forEach { it.cancel() }
+        eventJobs.clear()
         super.onStop()
     }
 
-    /**
-     * The heartbeat came: the reconciliation is queued, so that it runs in its turn among the
-     * commands. While our bolus runs there is no reconciliation: the bolus command notes the
-     * heartbeat and answers it once the bolus is settled, see `BolusCommand`. A queue busy with another command, or
-     * with one waiting, gets the reconciliation queued behind it: it runs late by the length of
-     * that command, not skipped. One waiting reconciliation is enough for any number of heartbeats.
-     */
-    private fun onHeartbeat() {
+    private fun checkProfileAfterHeartbeat() {
         val now = System.currentTimeMillis()
-        pumpState.lastHeartbeatAtMs = now
-        if (bolusDelivery.heartbeatCame(now)) {
-            aapsLogger.debug(LTag.PUMP, "Apex: heartbeat during our bolus, answered when the bolus ends")
-            return
-        }
-        val busy = commandQueue.performing()?.status() ?: "${commandQueue.size()} waiting".takeIf { commandQueue.size() > 0 }
-        if (busy != null) {
-            if (commandQueue.isCustomCommandInQueue(ApexHeartbeatTick::class)) {
-                aapsLogger.debug(LTag.PUMP, "Apex: heartbeat while a reconciliation already waits behind $busy, nothing more queued")
-                trace.event(ApexTraceCat.STATE, "heartbeat_skipped", "performing" to busy)
-                return
+        if (now - lastProfileCheckMs < 5000) return
+        lastProfileCheckMs = now
+        appScope.launch(Dispatchers.IO) {
+            if (profileFunction.isProfileChangePending()) {
+                aapsLogger.debug(LTag.PUMP, "Profile mismatch detected after heartbeat, triggering resync")
+                rxBus.send(EventProfileChangeRequested())
             }
-            aapsLogger.debug(LTag.PUMP, "Apex: heartbeat while the queue is busy with $busy, the reconciliation is queued behind it")
-            trace.event(ApexTraceCat.STATE, "heartbeat_queued_late", "performing" to busy)
         }
-        // The queue is asked from the Bluetooth thread: the asking is launched, the turn itself runs in the queue.
-        pluginScope.launch { commandQueue.customCommand(ApexHeartbeatTick(now)) }
     }
 
-    // The link
+    override fun applyBasalConstraints(absoluteRate: Constraint<Double>, profile: Profile): Constraint<Double> {
+        if (pump.maxBasal > 0) {
+            absoluteRate.setIfSmaller(
+                pump.maxBasal,
+                rh.gs(app.aaps.core.ui.R.string.limitingbasalratio, pump.maxBasal, rh.gs(app.aaps.core.ui.R.string.pumplimit)),
+                this
+            )
+        }
+        return absoluteRate
+    }
 
-    override fun isInitialized(): Boolean = pumpState.isInitialized
+    override fun applyBolusConstraints(insulin: PumpInsulin): PumpInsulin =
+        if (pump.maxBolus > 0) PumpInsulin(insulin.cU.coerceAtMost(pump.maxBolus)) else insulin
 
-    /** Stopped, under an alarm or locked: the pump takes no command and delivers nothing. */
-    override fun isSuspended(): Boolean = pumpState.takesNoCommands
-    override fun isBusy(): Boolean = manager.isBusy
-    override fun isConnected(): Boolean = connection.isConnected
-    override fun isConnecting(): Boolean = connection.isConnecting
-    override fun isHandshakeInProgress(): Boolean = false
+    override fun applyExtendedBolusConstraints(insulin: PumpInsulin): PumpInsulin = applyBolusConstraints(insulin)
 
+    override val isFakingTempsByExtendedBoluses = false
+    override fun canHandleDST() = false
+
+    override fun manufacturer() = ManufacturerType.Apex
+    override fun model() = PumpType.APEX_TRUCARE_III
+    override fun serialNumber() = preferences.get(ApexStringKey.LastConnectedSerialNumber)
+
+    private val reservoirFlowConverted: StateFlow<PumpInsulin> by lazy {
+        pump.reservoirLevelFlow.map { PumpInsulin(it) }.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, PumpInsulin(0.0))
+    }
+    private val lastBolusAmountFlowConverted: StateFlow<PumpInsulin?> by lazy {
+        pump.lastBolusAmountFlow.map { it?.let { amount -> PumpInsulin(amount) } }.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    }
+
+    override val baseBasalRate: PumpRate
+        get() = PumpRate(pump.basalRateFlow.value)
+    override val reservoirLevel: StateFlow<PumpInsulin>
+        get() = reservoirFlowConverted
+    override val batteryLevel: StateFlow<Int?>
+        get() = pump.batteryLevelFlow
+    override val pumpDescription = PumpDescription().fillFor(model())
+
+    override fun isBusy() = false //service?.isBusy ?: false
+    override fun isSuspended() = pump.isSuspended
+    override fun isInitialized() = pump.isInitialized && service != null
+    override fun isConnecting() = when (service?.connectionStatus) {
+        ApexBluetooth.Status.CONNECTING -> true
+        ApexBluetooth.Status.CONNECTED -> service?.isReadyForExecutingCommands == false
+        else -> false
+    }
+    override fun isHandshakeInProgress() = false
+    override fun isConnected() = service?.connectionStatus == ApexBluetooth.Status.CONNECTED && service?.isReadyForExecutingCommands == true
+    override fun isBatteryChangeLoggingEnabled() = preferences.get(ApexBooleanKey.LogBatteryChange)
+    override val lastDataTime: StateFlow<Long> get() = pump.lastDataTimeFlow
+    override val lastBolusTime: StateFlow<Long?> get() = pump.lastBolusTimeFlow
+    override val lastBolusAmount: StateFlow<PumpInsulin?> get() = lastBolusAmountFlowConverted
+
+    // We should be always connected to the pump.
     override fun connect(reason: String) {
-        connection.connect(reason)
+        aapsLogger.debug(LTag.PUMP, "Triggered connect: $reason")
+        if (service?.apexBluetooth?.status == ApexBluetooth.Status.DISCONNECTED) {
+            service?.startConnection()
+        }
     }
-
     override fun disconnect(reason: String) {
-        connection.disconnect(reason)
+        aapsLogger.debug(LTag.PUMP, "Triggered disconnect: $reason")
+    }
+    override fun stopConnecting() {
+        aapsLogger.debug(LTag.PUMP, "Triggered stopConnecting")
+        service?.stopConnectionLoop()
     }
 
-    override fun stopConnecting() = connection.disconnect("stopConnecting")
+    override fun extendedStatus(): JsonObject = buildJsonObject {
+        val now = System.currentTimeMillis()
+        if (!isInitialized() || !isConnected()) return@buildJsonObject
 
-    /**
-     * The core asks for the pump's status: an empty tick. The pump is read only at its heartbeat.
-     * When the link was down, the queue raised it before calling here, and that is all this request
-     * is for: the heartbeat was long overdue, else the link would have been held.
-     */
+        val date = pump.dateTime
+        if (date.millis + 60 * 60 * 1000L < now) return@buildJsonObject
+        val status = pump.status ?: return@buildJsonObject
+
+        val lastBolus = pump.lastBolus
+        if (lastBolus != null) {
+            put("lastBolus", dateUtil.dateAndTimeString(lastBolus.dateTime.millis))
+            put("lastBolusAmount", lastBolus.standardPerformed * 0.025)
+        }
+        if (status.tbr != null) {
+            put("TempBasalAbsoluteRate", status.tbr.rate ?: (baseBasalRate.cU * status.tbr.percentage!! / 100.0))
+            put("TempBasalStart", dateUtil.dateAndTimeString(now - status.tbr.elapsedMinutes * 1000))
+            put("TempBasalRemaining", status.tbr.elapsedMinutes - status.tbr.durationMinutes)
+        }
+        put("BaseBasalRate", baseBasalRate.cU)
+    }
+
+    override fun pumpSpecificShortStatus(veryShort: Boolean): String {
+        if (!isInitialized() || !isConnected()) return rh.gs(app.aaps.pump.common.R.string.pump_status_not_initialized)
+        val status = pump.status!!
+
+        val ret = "${rh.gs(R.string.status_conn_status)}: ${service!!.connectionStatus.toLocalString(rh)}\n" +
+            "${rh.gs(R.string.status_pump_status)}: ${status.getPumpStatus(rh)}\n" +
+            "${rh.gs(R.string.status_last_bolus)}: ${pump.lastBolus?.toShortLocalString(rh) ?: "-"}\n" +
+            "${rh.gs(R.string.status_tbr)}: ${status.getTBR(rh)}\n" +
+            "${rh.gs(R.string.status_basal)}: ${status.getBasal(rh)}\n" +
+            "${rh.gs(R.string.status_reservoir)}: ${status.getReservoirLevel(rh)}\n" +
+            "${rh.gs(R.string.status_battery)}: ${status.getBatteryLevel(rh)}"
+
+        aapsLogger.debug(LTag.PUMP, "Short status: $ret")
+        return ret
+    }
+
+    fun updatePumpDescription() {
+        val maxBasal = pump.maxBasal.takeIf { it > 0.0 }
+            ?: preferences.get(ApexDoubleKey.MaxBasal).takeIf { it > 0.0 }
+            ?: ApexDoubleKey.MaxBasal.max
+        aapsLogger.debug(LTag.PUMP, "Updating pump description, maxBasal=$maxBasal")
+        pumpDescription.maxTempAbsolute = maxBasal
+        pumpDescription.basalMaximumRate = maxBasal
+    }
+
+    override suspend fun loadTDDs(): PumpEnactResult {
+        val ret = pumpEnactResultProvider()
+        if (!isInitialized() || !isConnected()) {
+            return ret.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_not_ready)
+            }
+        }
+
+        val status = service!!.getTDDs("ApexPumpPlugin-loadTDDs")
+        return ret.apply {
+            success = status
+            enacted = status
+        }
+    }
+
     override suspend fun getPumpStatus(reason: String) {
-        aapsLogger.debug(LTag.PUMP, "Apex: getPumpStatus ($reason), nothing to do: the pump is read at its heartbeat")
+        if (!isInitialized() || !isConnected()) return
+        aapsLogger.debug(LTag.PUMP, "Requested pump status cause of $reason")
+        if (!service!!.getStatus("ApexPumpPlugin-getPumpStatus")) return
     }
 
-    override fun executeCustomCommand(customCommand: CustomCommand): PumpEnactResult? = when (customCommand) {
-        is ApexHeartbeatTick -> pumpEnactResultProvider().success(heartbeatTick.run(customCommand.heartbeatAtMs)).enacted(false)
-        is ApexLinkSetup     -> pumpEnactResultProvider().success(linkSetup.run()).enacted(false)
-        is ApexHeartbeatOverdue -> pumpEnactResultProvider().success(heartbeatOverdue.ask()).enacted(false)
-        is ApexPair          -> pumpEnactResultProvider().success(manager.readStatus() != null).enacted(false)
-        is ApexSetupForAaps  -> pumpSetup.setupForAaps()
-        is ApexSetBtPassword -> pumpSetup.changeBtPassword()
-        else                 -> {
-            aapsLogger.error(LTag.PUMP, "Apex: unsupported custom command ${customCommand.statusDescription}")
-            null
-        }
-    }
-
-    /** The phone's time moved: the pump's clock follows at the next heartbeat, see [ApexPumpClock]. */
-    override suspend fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) = pumpClock.onPhoneTimeChanged(timeChangeType)
-
-    // What the pump last said
-
-    override val lastDataTime: StateFlow<Long> = pumpState.lastConnectionFlow
-
-    /** The pump's records are the bolus history; the core's own "last bolus" is not kept here. */
-    override val lastBolusTime: StateFlow<Long?> = MutableStateFlow<Long?>(null).asStateFlow()
-    override val lastBolusAmount: StateFlow<PumpInsulin?> = MutableStateFlow<PumpInsulin?>(null).asStateFlow()
-    override val baseBasalRate: PumpRate get() = PumpRate(pumpState.scheduledBasalRate)
-    override val reservoirLevel: StateFlow<PumpInsulin> = pumpState.statusCardFlow.mapState { PumpInsulin(it?.status?.reservoirUnits ?: 0.0) }
-    override val batteryLevel: StateFlow<Int?> = pumpState.batteryPercentFlow
-    override fun serialNumber(): String = pumpState.serialNumber.ifEmpty { preferences.get(ApexStringKey.ApexSerialNumber) }
-
-    // Insulin
-
-    /** Stopped, under an alarm, locked, or with extended boluses allowed on the pump: no insulin command goes. */
-    private fun refusedByPumpState(): PumpEnactResult? = when {
-        !connection.isConnected                          -> failed(rh.gs(R.string.apex_not_connected))
-        isSuspended()                                    -> failed(rh.gs(R.string.apex_pump_not_taking_commands))
-        !heartbeatTick.startIfNeeded()                  -> failed(rh.gs(R.string.apex_no_reconciliation))
-        pumpState.settings?.extendedBolusAllowed == true -> {
-            notificationManager.post(NotificationId.PUMP_ERROR, rh.gs(R.string.apex_extended_allowed), level = NotificationLevel.URGENT)
-            failed(rh.gs(R.string.apex_extended_allowed))
-        }
-
-        else                                             -> null
-    }
-
-    override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
-        require(detailedBolusInfo.carbs == 0.0) { detailedBolusInfo.toString() }
-        refusedByPumpState()?.let { return it }
-        val result = bolusCommand.deliver(detailedBolusInfo, serialNumber())
-        return pumpEnactResultProvider().success(result.success).enacted(result.enacted).bolusDelivered(result.deliveredUnits)
-            .also { r -> result.comment?.let { r.comment(it) } }
-    }
-
-    override fun stopBolusDelivering() {
-        bolusDelivery.stopBolus()
-    }
-
-    override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
-        refusedByPumpState()?.let { return it }
-        val rate = PumpType.APEX_TRUCARE_III.determineCorrectBasalSize(absoluteRate)
-        val outcome = tbrCommand.set(serialNumber(), rate, durationInMinutes, tbrType)
-        outcome.failure?.let { return failed(it) }
-        return pumpEnactResultProvider().success(true).enacted(true).absolute(outcome.rate).duration(outcome.durationMinutes)
-    }
-
-    override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult =
-        failed(rh.gs(R.string.apex_tbr_percent_unsupported))
-
-    override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
-        refusedByPumpState()?.let { return it }
-        val outcome = tbrCommand.cancel(serialNumber())
-        outcome.failure?.let { return failed(it) }
-        return pumpEnactResultProvider().success(true).enacted(outcome.enacted).isTempCancel(true)
-    }
-
-    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult = failed(rh.gs(R.string.apex_extended_unsupported))
-    override suspend fun cancelExtendedBolus(): PumpEnactResult = failed(rh.gs(R.string.apex_extended_unsupported))
-
-    /** Not written yet: the daily totals will come from the pump's daily statistics. */
-    override suspend fun loadTDDs(): PumpEnactResult = failed(rh.gs(R.string.apex_not_ready))
-
-    // Basal profile
-
-    /** The AAPS profile goes into the pump's slot and is read back; AAPS keeps the two equal, and tells the user the outcome itself. */
     override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
-        if (!connection.isConnected) return failed(rh.gs(R.string.apex_not_connected))
-        val rates = ApexPumpState.buildBasalSlots(profile) { PumpType.APEX_TRUCARE_III.determineCorrectBasalSize(it) }
-        val failure = manager.writeBasalProfile(rates)
-        return if (failure == null) {
-            pumpEnactResultProvider().success(true).enacted(true)
-        } else {
-            aapsLogger.error(LTag.PUMP, "Apex: setNewBasalProfile failed, $failure")
-            failed(failure)
+        val ret = pumpEnactResultProvider()
+        if (!isInitialized() || !isConnected()) {
+            return ret.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_not_ready)
+            }
+        }
+
+        pump.lastWrittenProfile = null // Clear cache before attempting write
+
+        val profileDoses = profile.toApexReadableProfile()
+        var result = service!!.updateCurrentBasalPattern(profileDoses, "ApexPumpPlugin-setNewBasalProfile")
+        if (!result) {
+            return ret.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_failed_to_update_basal_profile)
+            }
+        }
+
+        result = service!!.updateBasalPatternIndex(ApexService.USED_BASAL_PATTERN_INDEX, "ApexPumpPlugin-setNewBasalProfile")
+        if (!result) {
+            return ret.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_failed_to_switch_basal_profile_index)
+            }
+        }
+
+        pump.lastWrittenProfile = profileDoses // Cache successful write to avoid re-reading stale pump data
+        return ret.apply {
+            success = true
+            enacted = true
         }
     }
 
     override fun isThisProfileSet(profile: PumpProfile): Boolean {
-        // Nothing read yet: a mismatch would queue a write that cannot be carried out.
-        val stored = pumpState.profiles?.rates?.getOrNull(ApexConst.DRIVER_PROFILE_INDEX) ?: return true
-        if (pumpState.activeProfileIndex != ApexConst.DRIVER_PROFILE_INDEX) return false
-        val wanted = ApexPumpState.buildBasalSlots(profile) { PumpType.APEX_TRUCARE_III.determineCorrectBasalSize(it) }
-        return ApexPumpState.differingSlots(wanted, stored).isEmpty()
+        if (!isInitialized() || !isConnected()) return true
+
+        // Check cached last-written profile to avoid reading stale data from pump immediately after write
+        val lastWritten = pump.lastWrittenProfile
+        if (lastWritten != null) {
+            val profileDoses = profile.toApexReadableProfile()
+            val matches = profileDoses.indices.all { i ->
+                abs(profileDoses[i] - lastWritten[i]) <= DoseStepSize.Apex.getStepSizeForAmount(profileDoses[i]) / 2
+            }
+            if (matches) {
+                aapsLogger.debug(LTag.PUMP, "isThisProfileSet: profile matches cached write, skipping BLE read")
+                return true
+            }
+            // Profile changed since last write — clear cache and do a fresh read
+            pump.lastWrittenProfile = null
+        }
+
+        val pumpBasalProfiles = service!!.getBasalProfiles("ApexPumpPlugin-isThisProfileSet") ?: return true
+        val pumpBasalProfile = pumpBasalProfiles[ApexService.USED_BASAL_PATTERN_INDEX]
+        for (i in 0..<48) {
+            val profileBasal = profile.getBasalTimeFromMidnight(i * 30 * 60)
+            val pumpBasal = pumpBasalProfile!![i]
+            val precision = DoseStepSize.Apex.getStepSizeForAmount(profileBasal) / 2
+            if (abs(pumpBasal - profileBasal) > precision) {
+                aapsLogger.info(LTag.PUMP, "Profiles are not same: req $profileBasal != pump $pumpBasal, block $i, time ${i * 30 * 60}")
+                return false
+            }
+        }
+        return true
     }
 
-    override fun manufacturer(): ManufacturerType = PumpType.APEX_TRUCARE_III.manufacturer()
-    override fun model(): PumpType = PumpType.APEX_TRUCARE_III
-    override val isFakingTempsByExtendedBoluses: Boolean = false
-    override fun canHandleDST(): Boolean = true
+    override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
+        // Insulin value must be greater than 0
+        require(detailedBolusInfo.carbs == 0.0) { detailedBolusInfo.toString() }
+        require(detailedBolusInfo.insulin > 0) { detailedBolusInfo.toString() }
+        val pumpEnactResult = pumpEnactResultProvider()
+        detailedBolusInfo.insulin = constraintsChecker
+            .applyBolusConstraints(ConstraintObject(detailedBolusInfo.insulin, aapsLogger))
+            .value()
 
-    private fun failed(comment: String): PumpEnactResult = pumpEnactResultProvider().success(false).enacted(false).comment(comment)
+        if (!isInitialized() || !isConnected()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_not_ready)
+            }
+        }
 
-    // Settings
+        if (isSuspended()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_pump_suspended)
+            }
+        }
 
-    /** The driver's own switches, for the AAPS settings list and its search. The pump is picked on the pump screen. */
+        val result = service!!.bolus(detailedBolusInfo, "ApexPumpPlugin-deliverTreatment")
+        if (!result) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_bolus_start_failed)
+            }
+        }
+
+        // Wait for the same deadline ApexService.bolus() already computed and stamped onto
+        // inProgressBolus (its own watchdog force-fails the bolus against this same deadlineMs).
+        // Do not recompute an independent timeout here: a second, separately-maintained formula
+        // previously used /0.05 instead of /0.025 for insulin >1U, halving the wait budget and
+        // making deliverTreatment() return "success" while the pump was still only ~40% through
+        // delivery (bolus-notification-hang bug, beta-3.4.2.3-apex, see log 1784109378384).
+        pump.inProgressBolus?.let {
+            synchronized(it) {
+                it.waitMillis(it.deadlineMs - System.currentTimeMillis())
+            }
+        }
+
+        val bolus = pump.inProgressBolus
+        val successful = bolus != null && !bolus.failed
+        return pumpEnactResult.apply {
+            success = successful
+            if (successful) {
+                enacted = bolus.currentDose > 0.024
+                bolusDelivered = bolus.currentDose
+            }
+        }
+    }
+
+    override fun stopBolusDelivering() {
+        if (!isInitialized() || !isConnected()) return
+        service!!.cancelBolus("ApexPumpPlugin-stopBolusDelivering")
+    }
+
+    override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+        val pumpEnactResult = pumpEnactResultProvider()
+        val rate = absoluteRate
+        val duration = durationInMinutes - durationInMinutes % 15
+
+        if (!isInitialized() || !isConnected()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_not_ready)
+            }
+        }
+
+        if (isSuspended()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_pump_suspended)
+            }
+        }
+
+        val status = pump.status!!
+        if (enforceNew && status.tbr != null) {
+            val result = service!!.cancelTemporaryBasal("ApexPumpPlugin-setTempBasal")
+            if (!result) {
+                return pumpEnactResult.apply {
+                    success = false
+                    enacted = false
+                    comment = rh.gs(R.string.error_tbr_cancel_failed)
+                }
+            }
+        }
+
+        val result = service!!.temporaryBasal(rate, duration, tbrType, "ApexPumpPlugin-setTempBasal")
+        if (!result) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_tbr_set_failed)
+            }
+        }
+
+        return pumpEnactResult.apply {
+            success = true
+            enacted = true
+        }
+    }
+
+    override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+        return pumpEnactResultProvider().apply {
+            success = false
+            enacted = false
+            comment = rh.gs(R.string.error_only_absolute_supported)
+        }
+    }
+
+    override suspend fun cancelTempBasal(enforceNew: Boolean): PumpEnactResult {
+        val pumpEnactResult = pumpEnactResultProvider()
+        if (!isInitialized() || !isConnected()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_not_ready)
+            }
+        }
+
+        if (isSuspended()) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_pump_suspended)
+            }
+        }
+
+        val status = service!!.cancelTemporaryBasal("ApexPumpPlugin-cancelTempBasal")
+        if (!status) {
+            return pumpEnactResult.apply {
+                success = false
+                enacted = false
+                comment = rh.gs(R.string.error_tbr_cancel_failed)
+            }
+        }
+
+        return pumpEnactResult.apply {
+            success = true
+            enacted = true
+        }
+    }
+
+    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+        // Not yet supported
+        return pumpEnactResultProvider().apply {
+            success = false
+            enacted = false
+            comment = rh.gs(R.string.error_not_ready)
+        }
+    }
+
+    override suspend fun cancelExtendedBolus(): PumpEnactResult {
+        // Not yet supported
+        return pumpEnactResultProvider().apply {
+            success = false
+            enacted = false
+            comment = rh.gs(R.string.error_not_ready)
+        }
+    }
+
+    override suspend fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) {
+        if (!isInitialized() || !isConnected()) return
+        service!!.syncDateTime("ApexService-timezoneOrDSTChanged")
+    }
+
     override fun getPreferenceScreenContent() = PreferenceSubScreenDef(
         key = "apex_settings",
-        title = TextRef.AndroidRes(R.string.apex_pump),
-        items = listOf(ApexBooleanKey.HoldLink, ApexBooleanKey.Trace),
+        titleResId = R.string.apex_plugin_name,
+        items = listOf(
+            ApexStringKey.SerialNumber,
+            ApexBooleanKey.UseBluetoothPassword,
+            ApexStringKey.BluetoothPassword,
+            ApexStringKey.FirmwareVer,
+            ApexStringKey.AlarmSignalType,
+            ApexStringKey.AlarmSoundLength,
+            ApexStringKey.BolusSpeed,
+            ApexDoubleKey.MaxBasal,
+            ApexDoubleKey.MaxBolus,
+            ApexBooleanKey.LogInsulinChange,
+            ApexBooleanKey.LogCannulaChange,
+            ApexBooleanKey.LogBatteryChange,
+            ApexBooleanKey.CalculateBatteryPercentage,
+            ApexBooleanKey.HideSerial,
+            ApexBooleanKey.FetchFillHistory
+        ),
         icon = pluginDescription.icon
     )
+
 }
