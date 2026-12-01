@@ -126,6 +126,14 @@ internal class SibionicsBleManager(
      */
     private val emissionFloorMs: Long = clock()
 
+    /**
+     * The highest live index already processed (the reference's lastLiveAlgorithmIndexSeen). A
+     * live re-serve at or below it is a sensor block reset the restart policy has not
+     * recognised; re-emitting it would duplicate the reading in AAPS and Nightscout.
+     */
+    @Volatile
+    private var lastLiveAlgorithmIndexSeen = -1
+
     /** First index below the cursor the source journal is missing, or -1 when it is whole. */
     @Volatile
     private var journalBackfillFromIndex = -1
@@ -233,6 +241,10 @@ internal class SibionicsBleManager(
         }
         if (lastIndex <= 0) return
         if (algorithm.restore(registry.loadAlgorithmState(record.sensorId))) {
+            // Restored state already covered every index below the cursor: a live re-serve of
+            // those minutes must not be inserted again (the reference seeds its live marker
+            // the same way).
+            lastLiveAlgorithmIndexSeen = lastIndex - 1
             startJournalBackfillIfGap()
             return
         }
@@ -326,6 +338,9 @@ internal class SibionicsBleManager(
             },
         )
         algorithm = rebuilt.context
+        // The rebuild replayed every journal minute below the cursor: those indices are
+        // processed as far as live emission is concerned.
+        lastLiveAlgorithmIndexSeen = lastIndex - 1
         journalBackfillFromIndex = -1
         journalBackfillTurn = false
         backfillRebuildPending = false
@@ -731,6 +746,9 @@ internal class SibionicsBleManager(
         // exactly those, and the journal de-duplicates by index.
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) return@forEach
+            // Placeholder records never reach the journal: a rebuild would replay them into
+            // the exact core.
+            if (sample.rawMmol < SibionicsConstants.MIN_SAMPLE_MMOL) return@forEach
             journal.append(
                 SibionicsSourceSample(
                     index = sample.index,
@@ -745,7 +763,21 @@ internal class SibionicsBleManager(
         val readings = ArrayList<EmittedReading>(samples.size)
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
-            if (sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            if (sample.rawMmol < SibionicsConstants.MIN_SAMPLE_MMOL) {
+                // A placeholder still occupies the sensor's minute: advance the cursor past it,
+                // but it never reaches the model, the journal or the graph.
+                listener.onStatus("drop-warmup-${sample.index}-${sample.rawMmol}")
+                if (sample.index + 1 > lastIndex) lastIndex = sample.index + 1
+                if (sample.eventMs > lastSeenMs) lastSeenMs = sample.eventMs
+                return@forEach
+            }
+            if (!sample.live && lastIndex > 0 && sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
+            if (sample.live && lastLiveAlgorithmIndexSeen >= 0 && sample.index <= lastLiveAlgorithmIndexSeen) {
+                // A live re-serve of an index already processed (the reference's
+                // lastLiveAlgorithmIndexSeen gate): re-emitting would duplicate the reading.
+                listener.onStatus("drop-live-behind-${sample.index}-$lastLiveAlgorithmIndexSeen")
+                return@forEach
+            }
             val emit = sample.eventMs >= emissionFloorMs
             if (!emit) listener.onStatus("drop-pre-start-${sample.index}")
             val noiseEstimate = noiseEstimator.observe(sample.eventMs, sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL)
@@ -773,7 +805,10 @@ internal class SibionicsBleManager(
             )
             val glucoseMgdl = displayMmol * SibionicsConstants.MGDL_PER_MMOLL
             if (!SibionicsConstants.isValidAlgorithmGlucoseMgdl(glucoseMgdl)) { listener.onStatus("drop-glucose-$glucoseMgdl"); return@forEach }
-            lastIndex = sample.index + 1
+            // Forward-only, like the reference's advanceLastIndex(): a live record behind the
+            // cursor (journal-gap backfill) must not rewind the cursor.
+            if (sample.index + 1 > lastIndex) lastIndex = sample.index + 1
+            if (sample.live) lastLiveAlgorithmIndexSeen = sample.index
             if (sample.eventMs > lastSeenMs) lastSeenMs = sample.eventMs
             latestRateMgdlPerMin = if (latestReadingTimeMs > 0L &&
                 latestGlucoseMgdl.isFinite() &&
@@ -911,6 +946,7 @@ internal class SibionicsBleManager(
         noiseEstimator.reset()
         journal.clear()
         lastIndex = 0
+        lastLiveAlgorithmIndexSeen = -1
         lastSeenMs = 0L
         startTimeMs = 0L
         latestGlucoseMgdl = Float.NaN
@@ -992,6 +1028,7 @@ internal class SibionicsBleManager(
         connectionRequestedBackfillPage = false
         backfillRebuildPending = false
         unrequestedPageConnections = 0
+        lastLiveAlgorithmIndexSeen = -1
         algorithm.reset()
         noiseEstimator.reset()
         lastIndex = 1

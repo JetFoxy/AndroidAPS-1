@@ -138,6 +138,17 @@ object SibionicsConstants {
             name.substring(1, 4).all(Char::isDigit)
     }
 
+    /**
+     * Below this the CN firmware is not reporting glucose: unmeasured minutes are filled with
+     * placeholder records (raw=1 -> 0.1 mmol/L -> 1.8 mg/dL; the 2026-11-30 field log inserted
+     * four of them and suspended the loop). The JugglucoNG reference has no input floor - its
+     * MIN_ALGORITHM_MMOL only decides whether the exact-core candidate is trusted, and a
+     * display app tolerates the result. AAPS doses insulin on the value, and 1.0 mmol/L
+     * (18 mg/dL) is under anything a wearable sensor can really measure, so anything below it
+     * is dropped before the model, the journal or the graph.
+     */
+    const val MIN_SAMPLE_MMOL = 1f
+
     fun isValidAlgorithmGlucoseMgdl(value: Float): Boolean =
         value.isFinite() && value > 0f && value <= MAX_ALGORITHM_GLUCOSE_MGDL
 

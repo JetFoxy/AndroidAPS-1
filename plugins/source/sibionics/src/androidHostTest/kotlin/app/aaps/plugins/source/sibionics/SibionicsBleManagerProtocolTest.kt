@@ -109,7 +109,12 @@ class SibionicsBleManagerProtocolTest {
     }
 
     /** A valid AA55 Chinese history page holding one record with the given index. */
-    private fun chineseDataPage(index: Int, addTimeSeconds: Int = 0, numOfUnreceived: Int = 0): ByteArray {
+    private fun chineseDataPage(
+        index: Int,
+        addTimeSeconds: Int = 0,
+        numOfUnreceived: Int = 0,
+        rawGlucose: Int = 0x42,
+    ): ByteArray {
         val raw = ByteArray(19)
         raw[0] = 0xAA.toByte()
         raw[1] = 0x55
@@ -118,7 +123,7 @@ class SibionicsBleManagerProtocolTest {
         raw[4] = ((index shr 8) and 0xFF).toByte(); raw[5] = (index and 0xFF).toByte()
         raw[6] = 0; raw[7] = 0 // temperature
         raw[8] = 0; raw[9] = 0 // impedance
-        raw[10] = 0; raw[11] = 0x42 // raw glucose: 66 -> 6.6 mmol/L (u16BE)
+        raw[10] = ((rawGlucose shr 8) and 0xFF).toByte(); raw[11] = (rawGlucose and 0xFF).toByte() // u16BE, 0.1 mmol/L units
         raw[12] = 0; raw[13] = 0 // status
         raw[14] = 0; raw[15] = numOfUnreceived.toByte()
         raw[16] = ((addTimeSeconds shr 8) and 0xFF).toByte(); raw[17] = (addTimeSeconds and 0xFF).toByte()
@@ -452,6 +457,93 @@ class SibionicsBleManagerProtocolTest {
         assertEquals(12, listener.readings[0].index)
         assertEquals(SibionicsConstants.ProtocolMode.CHINESE, registry.loadProtocolMode(record.sensorId))
         manager.stop()
+    }
+
+    @Test
+    fun warmupPlaceholderReadingsAreDroppedButAdvanceTheCursor() {
+        val baseSeconds = 1_700_000_000L
+        val f = Fixture(clock = { baseSeconds * 1000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        // The CN firmware fills unmeasured minutes with placeholder records: raw=1 -> 0.1 mmol/L
+        // -> 1.8 mg/dL, inserted four times in the 2026-11-30 field log, suspending the loop.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 5, rawGlucose = 1)))
+        assertEquals("statuses=" + f.listener.statuses, 0, f.listener.readings.size)
+        assertTrue(f.listener.statuses.any { it.startsWith("drop-warmup-5") })
+
+        // The placeholder still occupies the sensor's minute: the cursor moved past it, so a
+        // non-live re-serve of idx 5 is stale against the advanced cursor.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 5, rawGlucose = 101, numOfUnreceived = 1)))
+        assertTrue("statuses=" + f.listener.statuses, f.listener.statuses.any { it == "drop-stale-5-6" })
+        assertEquals(0, f.listener.readings.size)
+
+        // A real record streams normally, and the journal never holds the placeholder.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 6, rawGlucose = 101)))
+        assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
+        assertEquals(6, f.listener.readings[0].index)
+        assertEquals(7, f.registry.loadLastIndex(f.record.sensorId))
+        val journal = SibionicsSampleJournal(
+            File(f.dir, "sibionics-managed/${SibionicsJournalPath.directoryFor(f.record.sensorId)}/source-samples-v1.bin"),
+        )
+        val snapshot = journal.snapshot()
+        // The journal may hold the later real re-serve of idx 5, but never the placeholder.
+        assertTrue("journal=$snapshot", snapshot.none { it.index == 5 && it.rawMmol < SibionicsConstants.MIN_SAMPLE_MMOL })
+        assertTrue("journal=$snapshot", snapshot.any { it.index == 6 })
+        f.manager.stop()
+    }
+
+    @Test
+    fun liveReServeBehindTheProcessedLiveIndexIsDropped() {
+        val baseSeconds = 1_700_000_000L
+        val f = Fixture(clock = { baseSeconds * 1000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 5, rawGlucose = 101)))
+        assertEquals(1, f.listener.readings.size)
+
+        // The sensor re-serves an index already processed live (a block reset the restart
+        // policy has not recognised); the reference drops it behind lastLiveAlgorithmIndexSeen.
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 5, rawGlucose = 101)))
+        assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
+        assertTrue(f.listener.statuses.any { it == "drop-live-behind-5-5" })
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 4, rawGlucose = 101)))
+        assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
+        assertTrue(f.listener.statuses.any { it == "drop-live-behind-4-5" })
+        f.manager.stop()
+    }
+
+    @Test
+    fun restoredStateDropsLiveReServesUntilTheSensorMovesPastTheCursor() {
+        val baseSeconds = 1_700_000_000L
+        val f = Fixture(clock = { baseSeconds * 1000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, chineseDataPage(index = 5, rawGlucose = 101)))
+        assertEquals(1, f.listener.readings.size)
+        f.manager.stop()
+
+        val s2 = Session(f.prefs, f.registry, f.record, f.dir, clock = { (baseSeconds + 60) * 1000L })
+        s2.connect()
+
+        // The restored checkpoint seeds the live high-water mark: a re-served live idx=5 is
+        // behind the last processed live index and must not be inserted again.
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, chineseDataPage(index = 5, rawGlucose = 101)))
+        assertEquals("statuses=" + s2.listener.statuses, 0, s2.listener.readings.size)
+        assertTrue(s2.listener.statuses.any { it == "drop-live-behind-5-5" })
+
+        // A fresh record past the cursor streams normally.
+        s2.transport.onEvent(SibionicsGattClient.Event.Packet(s2.transport.generation, chineseDataPage(index = 6, rawGlucose = 101)))
+        assertEquals("statuses=" + s2.listener.statuses, 1, s2.listener.readings.size)
+        assertEquals(6, s2.listener.readings[0].index)
+        s2.manager.stop()
     }
 
     @Test

@@ -60,3 +60,30 @@ the 2026-11-22 field log:
   late packets into the new manager (the dispatcher's session token covers the transport side).
 - **Frame-level `rx` logging** through the `SibionicsLog` facade (installed by the plugin under
   `LTag.BGSOURCE`), so hardware logs show the raw exchange: bytes, protocol mode and phase.
+
+## Reading-layer fixes (2026-12-01, from the 2026-11-30 CN field log)
+
+The hotfix held on hardware (563 AA55 frames, no storms, the full 4980-record replay fully gated),
+but the reading layer poisoned the loop: four warmup placeholder inserts of 1.8 mg/dL
+(raw_glucose=1 → 0.1 mmol/L) tripped BgQualityCheck's "doubled values" into LGS for the whole
+hour, and the sensor's block resets re-inserted the same indices with changed content.
+
+- **Input floor, deliberate divergence from the reference**: JugglucoNG has NO input floor —
+  its `isValidAlgorithmGlucoseMgdl` is ours verbatim (`> 0 && <= max`), `MIN_ALGORITHM_MMOL = 1f`
+  only decides whether the exact-core candidate is trusted (below it the driver falls back to
+  raw + delta and still emits), the CN record's `status` field is parsed but never used, and the
+  adaptive model's output clamp is not the default STOCK path. AAPS doses insulin on the value,
+  so `SibionicsConstants.MIN_SAMPLE_MMOL = 1f` (18 mg/dL, under anything a wearable really
+  measures) drops placeholder records before the model, the journal or the graph
+  (`drop-warmup-<idx>`); the cursor still advances past the minute they occupy.
+- **Live high-water mark, ported from the reference** (`lastLiveAlgorithmIndexSeen`): a live
+  re-serve of an already-processed index is dropped (`drop-live-behind-<idx>-<mark>`); the mark
+  is seeded on exact-state restore and journal rebuild (`lastIndex - 1`), updated on every live
+  sample, reset on session restart and rehydration. The stale gate now applies to non-live
+  samples only, exactly like the reference's `processEntry`.
+- **Forward-only cursor**, like the reference's `advanceLastIndex()` — a live journal-gap page
+  behind the cursor no longer rewinds it.
+- Known follow-up (not fixed here): the CN history pages' `eventTimeMs` is computed from
+  `addTime - numOfUnreceived*60`, which on this firmware yields timestamps ~7.5 days stale for
+  real 61-hour history; the poisoned `startTimeMs` is what let repeated live re-serves falsely
+  fire `session-restart` (twice in the field log). The reference shares the computation.
