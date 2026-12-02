@@ -45,10 +45,12 @@ internal class Libre2NfcBootstrap(
             throw IOException("Not an Abbott ISO 15693 sensor")
         }
         val patchInfo = command(byteArrayOf(2, 0xa1.toByte(), 7), 6).copyOf(6)
+        // Generation 0 (US scan-only Libre 1 patches, type 0x03..0x0f) has no Bluetooth at all:
+        // the sensor's FRAM carries an inner cipher, but the driver has no NFC reading path.
         val generation2 = when (Libre2PatchProfile.securityGeneration(patchInfo[2].toInt() and 0xff)) {
             2 -> true
             1 -> false
-            else -> throw IOException("Unknown Libre 2 sensor generation")
+            else -> throw IOException("This Libre sensor has no Bluetooth streaming")
         }
         val gen2 = if (generation2) Libre2Gen2Nfc(nfc, random) else null
 
