@@ -52,6 +52,8 @@ internal class Libre2BleSession(
     private val onConnected: () -> Unit,
     private val onFrame: (frame: ByteArray, decrypted: Boolean) -> Unit,
     private val onFailure: (Exception) -> Unit,
+    /** The sensor rejects our login record; only a fresh NFC scan can pair it again. */
+    private val onPairingLost: () -> Unit = {},
     /** Reason, complete frames and duration of a link that had reached streaming. */
     private val onLinkEnd: (String, Int, Long) -> Unit = { _, _, _ -> },
     private val onStage: (String, Int?, Long) -> Unit = { _, _, _ -> },
@@ -73,6 +75,7 @@ internal class Libre2BleSession(
     private var openedAt = 0L
     private var linkWasUp = false
     private var linkPackets = 0
+    private var loginFailures = 0
     private val deadline = Runnable { checkDeadline() }
 
     /** Milliseconds since [connect], so a slow first callback can be told from a slow sensor. */
@@ -261,6 +264,12 @@ internal class Libre2BleSession(
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(connection: BluetoothGatt, status: Int, newState: Int) = dispatch(connection) {
             onStage(stage.name, status, elapsed())
+            // Juggluco resets the pairing when a first-generation link dies right after enable-data
+            // and no frame ever arrived; that is the sensor refusing the stored unlock record.
+            if (status == STATUS_REMOTE_TERMINATED && !pairing.generation2 && linkPackets == 0) {
+                pairingLost()
+                return@dispatch
+            }
             if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
                 throw IOException("Libre2 Bluetooth disconnected (status=$status, stage=${stage.name})")
             }
@@ -334,14 +343,29 @@ internal class Libre2BleSession(
 
     private fun fail(error: Exception) {
         if (stopped) return
+        // A login that keeps failing is a stale pairing record, not a radio problem.
+        if (stage != Stage.STREAMING) ++loginFailures else loginFailures = 0
         endLink(error.message ?: "failed")
         close()
-        onFailure(error)
+        if (loginFailures >= LOGIN_FAILURE_LIMIT) {
+            onPairingLost()
+        } else {
+            onFailure(error)
+        }
+    }
+
+    private fun pairingLost() {
+        if (stopped) return
+        endLink("pairing lost")
+        close()
+        onPairingLost()
     }
 
     companion object {
         /** The stream watchdog window from JugglucoNG PR #937. */
         private const val STREAM_TIMEOUT_MS = 150_000L
+        private const val STATUS_REMOTE_TERMINATED = 19
+        private const val LOGIN_FAILURE_LIMIT = 2
         private const val HANDSHAKE_TIMEOUT_MS = 30_000L
         private val SERVICE = UUID.fromString("0000fde3-0000-1000-8000-00805f9b34fb")
         private val LOGIN = UUID.fromString("0000f001-0000-1000-8000-00805f9b34fb")

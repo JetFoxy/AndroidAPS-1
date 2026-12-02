@@ -48,6 +48,7 @@ internal class Libre2Client(
     private var closedAt = 0L
     private var lastEmittedMinute = -1
     private var counter = 0
+    private var needsPairing = false
 
     @Volatile
     var status: Libre2Status = Libre2Status.STOPPED
@@ -56,6 +57,7 @@ internal class Libre2Client(
     fun start() = handler.post {
         if (enabled) return@post
         enabled = true
+        needsPairing = false
         Libre2Provisioning.submitted = { adopt(it) }
         pairing = store.pairing()
         state = store.loadState()
@@ -83,6 +85,7 @@ internal class Libre2Client(
         )
         store.savePairing(adopted)
         store.saveState(provisioned.state)
+        needsPairing = false
         pairing = adopted
         state = provisioned.state
         lastEmittedMinute = -1
@@ -92,6 +95,7 @@ internal class Libre2Client(
     }
 
     fun reconnectNow() = handler.post {
+        needsPairing = false
         handler.removeCallbacks(reconnect)
         close()
         if (enabled) connect()
@@ -107,6 +111,10 @@ internal class Libre2Client(
 
     private fun connect() {
         if (!enabled) return
+        if (needsPairing) {
+            status = Libre2Status.STOPPED
+            return
+        }
         close()
         val current = pairing ?: run {
             aapsLogger.error(LTag.BGSOURCE, "Libre2 has no paired sensor")
@@ -129,6 +137,11 @@ internal class Libre2Client(
             onConnected = { status = Libre2Status.STREAMING },
             onFrame = ::frame,
             onFailure = ::failed,
+            onPairingLost = {
+                needsPairing = true
+                status = Libre2Status.STOPPED
+                aapsLogger.warn(LTag.BGSOURCE, "Libre2 sensor rejected the login record; scan it again to pair")
+            },
             onLinkEnd = { reason, packets, elapsed ->
                 aapsLogger.info(LTag.BGSOURCE, "Libre2 link ended: $reason, $packets frames in ${elapsed}ms")
             },

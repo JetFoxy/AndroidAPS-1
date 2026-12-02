@@ -95,15 +95,23 @@ That covers Speck-64/128, the CMAC KDF, the nonce layout, the CTR keystream, the
 frame decryption against real hardware. It does **not** cover the FRAM block decrypt, the numeric
 result for that frame (which needs the sensor's saved state) or anything on the NFC side.
 
-## Parity check against Libre2GattCallback (2026-12-02)
+## Parity check against `premnirmal/AndroidAPS` `libre2plus` (2026-12-02, branch head `1b1d850`)
 
-| JugglucoNG behaviour | This driver |
-|---|---|
-| 150 s stream silence deadline, re-armed after every complete packet | `Libre2BleSession` STREAM_TIMEOUT_MS, armed at streaming start and after each assembled frame; expiry fails the link and the client reconnects |
-| 2 s disconnect deadline because Android may omit `DISCONNECTED` | no state waits for that callback: `close()` disconnects and closes synchronously, and the client builds a new session. A link that dies silently is caught by the stream or handshake deadline |
-| a repeated `onServicesDiscovered` must not restart the login | `onServicesDiscovered` returns unless the stage is `DISCOVERING` |
-| 10-byte legacy login record, retried with the default root slot | `Libre2Gen2Provisioning.parse` accepts 10 or 12 bytes; `usableRootSlot(null)` is slot 1, which is what the vendor's `numb = -1` → `0` retry reaches |
-| one line per link with its end reason | added: reason, complete frames and duration at debug level |
+Both branches carry the same `libre2_imp` open backend; that one calls it through JNI, this module
+is a Kotlin port.
+
+| Behaviour | `libre2plus` | Here |
+|---|---|---|
+| Stream silence watchdog, re-armed per frame | yes, 180 s (`armWatchdog`, armed at streaming start and after every frame) | yes, 150 s (the window PR #937 chose) |
+| Disconnect deadline, because Android may omit `DISCONNECTED` | **missing**: `dropConnection` only calls `disconnect()`, and `retryLater` waits for `gatt == null`, which only `onConnectionStateChange` sets | no state waits for that callback: `close()` disconnects and closes synchronously, and the stream/handshake deadlines cover a link that dies silently |
+| Repeated `onServicesDiscovered` restarts the login | **missing**: no phase guard, the auth branch runs again | returns unless the stage is `DISCOVERING` |
+| 10-byte legacy login record | **missing**: `provisioning.size != 12` drops the link | accepted; `usableRootSlot(null)` is slot 1 |
+| Pairing lost after repeated login failures | yes, `UNLOCK_FAILURE_LIMIT = 2`, and status 19 right after enable-data; stops until an NFC scan | ported: two consecutive pre-stream failures, or status 19 on a first-generation link with no frame, stop the client until the sensor is scanned again |
+| One line per link with its end reason | no | yes |
+
+Differences that are not defects: `libre2plus` labels 15-day patches "Libre 2 Plus" and ships a
+HealthConnect export; this module derives the wear from the patch profile and has no HealthConnect
+path.
 
 ## Driver shell status
 
