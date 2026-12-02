@@ -95,6 +95,16 @@ That covers Speck-64/128, the CMAC KDF, the nonce layout, the CTR keystream, the
 frame decryption against real hardware. It does **not** cover the FRAM block decrypt, the numeric
 result for that frame (which needs the sensor's saved state) or anything on the NFC side.
 
+## Parity check against Libre2GattCallback (2026-12-02)
+
+| JugglucoNG behaviour | This driver |
+|---|---|
+| 150 s stream silence deadline, re-armed after every complete packet | `Libre2BleSession` STREAM_TIMEOUT_MS, armed at streaming start and after each assembled frame; expiry fails the link and the client reconnects |
+| 2 s disconnect deadline because Android may omit `DISCONNECTED` | no state waits for that callback: `close()` disconnects and closes synchronously, and the client builds a new session. A link that dies silently is caught by the stream or handshake deadline |
+| a repeated `onServicesDiscovered` must not restart the login | `onServicesDiscovered` returns unless the stage is `DISCOVERING` |
+| 10-byte legacy login record, retried with the default root slot | `Libre2Gen2Provisioning.parse` accepts 10 or 12 bytes; `usableRootSlot(null)` is slot 1, which is what the vendor's `numb = -1` → `0` retry reaches |
+| one line per link with its end reason | added: reason, complete frames and duration at debug level |
+
 ## Driver shell status
 
 Implemented in `androidMain`:

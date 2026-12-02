@@ -52,6 +52,8 @@ internal class Libre2BleSession(
     private val onConnected: () -> Unit,
     private val onFrame: (frame: ByteArray, decrypted: Boolean) -> Unit,
     private val onFailure: (Exception) -> Unit,
+    /** Reason, complete frames and duration of a link that had reached streaming. */
+    private val onLinkEnd: (String, Int, Long) -> Unit = { _, _, _ -> },
     private val onStage: (String, Int?, Long) -> Unit = { _, _, _ -> },
 ) {
     private enum class Stage { CONNECTING, DISCOVERING, LOGIN_NOTIFY, CHALLENGE, PROOF, UNLOCK, RAW_NOTIFY, STREAMING }
@@ -69,6 +71,8 @@ internal class Libre2BleSession(
     private val assembler = Libre2PacketAssembler()
     private var lastCompleteFrameAt = 0L
     private var openedAt = 0L
+    private var linkWasUp = false
+    private var linkPackets = 0
     private val deadline = Runnable { checkDeadline() }
 
     /** Milliseconds since [connect], so a slow first callback can be told from a slow sensor. */
@@ -84,9 +88,18 @@ internal class Libre2BleSession(
         arm(HANDSHAKE_TIMEOUT_MS)
     }
 
+    /** One line per link, so a stream that went quiet can be told from one the sensor dropped. */
+    private fun endLink(reason: String) {
+        if (!linkWasUp) return
+        linkWasUp = false
+        onLinkEnd(reason, linkPackets, elapsed())
+        linkPackets = 0
+    }
+
     fun close() {
         if (stopped) return
         stopped = true
+        endLink("closed")
         handler.removeCallbacks(deadline)
         exchange?.close()
         exchange = null
@@ -233,6 +246,7 @@ internal class Libre2BleSession(
         }
         if (uuid != RAW || stage != Stage.STREAMING) return
         val packet = assembler.accept(value, receivedAt) ?: return
+        ++linkPackets
         lastCompleteFrameAt = receivedAt
         armStreamDeadline()
         if (!pairing.generation2) {
@@ -285,6 +299,7 @@ internal class Libre2BleSession(
                 }
                 descriptor.characteristic.uuid == RAW && stage == Stage.RAW_NOTIFY -> {
                     stage = Stage.STREAMING
+                    linkWasUp = true
                     lastCompleteFrameAt = SystemClock.elapsedRealtime()
                     connection.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
                     armStreamDeadline()
@@ -319,6 +334,7 @@ internal class Libre2BleSession(
 
     private fun fail(error: Exception) {
         if (stopped) return
+        endLink(error.message ?: "failed")
         close()
         onFailure(error)
     }
