@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libre2">Libre 2</string>
+    <string name="description_source_libre2">Direct Libre 1 and Libre 2 reader over Bluetooth, without the vendor library.</string>
+    <string name="libre2_setup_title">Libre 2 sensor setup</string>
+    <string name="libre2_setup_hold">Hold the phone against the sensor and keep it still.</string>
+    <string name="libre2_setup_new_sensor">This is a new, not yet started sensor</string>
+    <string name="libre2_setup_progress">Reading the sensor…</string>
+    <string name="libre2_setup_done">Sensor set up, Bluetooth address %1$s. Streaming links on the next attempt.</string>
+    <string name="libre2_setup_failed">Sensor setup failed: %1$s</string>
+    <string name="libre2_setup_nfc_off">NFC is not available or switched off</string>
+    <string name="libre2_setup_button">Set up sensor</string>
+</resources>
