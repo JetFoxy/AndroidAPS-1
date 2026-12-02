@@ -129,6 +129,9 @@ internal class Libre2Client(
             onConnected = { status = Libre2Status.STREAMING },
             onFrame = ::frame,
             onFailure = ::failed,
+            onLinkEnd = { reason, packets, elapsed ->
+                aapsLogger.info(LTag.BGSOURCE, "Libre2 link ended: $reason, $packets frames in ${elapsed}ms")
+            },
             onStage = { stage, code, elapsed -> aapsLogger.debug(LTag.BGSOURCE, "Libre2 $stage status=$code at ${elapsed}ms") },
         ).also {
             runCatching { it.connect() }.onFailure(::failed)
