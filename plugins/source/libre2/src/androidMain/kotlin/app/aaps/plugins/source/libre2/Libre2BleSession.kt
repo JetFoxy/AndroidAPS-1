@@ -52,14 +52,14 @@ internal class Libre2BleSession(
     private val onConnected: () -> Unit,
     private val onFrame: (frame: ByteArray, decrypted: Boolean) -> Unit,
     private val onFailure: (Exception) -> Unit,
-    private val onStage: (String, Int?) -> Unit = { _, _ -> },
+    private val onStage: (String, Int?, Long) -> Unit = { _, _, _ -> },
 ) {
     private enum class Stage { CONNECTING, DISCOVERING, LOGIN_NOTIFY, CHALLENGE, PROOF, UNLOCK, RAW_NOTIFY, STREAMING }
 
     private var stage = Stage.CONNECTING
         set(value) {
             field = value
-            onStage(value.name, null)
+            onStage(value.name, null, elapsed())
         }
 
     private var gatt: BluetoothGatt? = null
@@ -68,9 +68,14 @@ internal class Libre2BleSession(
     private var proofPrefix: ByteArray? = null
     private val assembler = Libre2PacketAssembler()
     private var lastCompleteFrameAt = 0L
+    private var openedAt = 0L
     private val deadline = Runnable { checkDeadline() }
 
+    /** Milliseconds since [connect], so a slow first callback can be told from a slow sensor. */
+    private fun elapsed(): Long = if (openedAt == 0L) 0L else SystemClock.elapsedRealtime() - openedAt
+
     fun connect() {
+        openedAt = SystemClock.elapsedRealtime()
         val connection = pairing.address
             .let { address -> requireNotNull(deviceFor(address)) { "No Libre2 device for the saved address" } }
             .let { device -> device.connectGatt(context, false, callback, android.bluetooth.BluetoothDevice.TRANSPORT_LE) }
@@ -241,7 +246,7 @@ internal class Libre2BleSession(
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(connection: BluetoothGatt, status: Int, newState: Int) = dispatch(connection) {
-            onStage(stage.name, status)
+            onStage(stage.name, status, elapsed())
             if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
                 throw IOException("Libre2 Bluetooth disconnected (status=$status, stage=${stage.name})")
             }
@@ -253,7 +258,7 @@ internal class Libre2BleSession(
         }
 
         override fun onServicesDiscovered(connection: BluetoothGatt, status: Int) = dispatch(connection) {
-            onStage(stage.name, status)
+            onStage(stage.name, status, elapsed())
             if (stage != Stage.DISCOVERING) return@dispatch
             if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("Libre2 service discovery failed")
             characteristic(LOGIN)
@@ -271,7 +276,7 @@ internal class Libre2BleSession(
         }
 
         override fun onDescriptorWrite(connection: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) = dispatch(connection) {
-            onStage(stage.name, status)
+            onStage(stage.name, status, elapsed())
             if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("Libre2 notification setup failed")
             when {
                 descriptor.characteristic.uuid == LOGIN && stage == Stage.LOGIN_NOTIFY -> {
@@ -289,7 +294,7 @@ internal class Libre2BleSession(
         }
 
         override fun onCharacteristicWrite(connection: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) = dispatch(connection) {
-            onStage(stage.name, status)
+            onStage(stage.name, status, elapsed())
             if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("Libre2 GATT write failed")
             if (characteristic.uuid == LOGIN && stage == Stage.UNLOCK) {
                 stage = Stage.RAW_NOTIFY
