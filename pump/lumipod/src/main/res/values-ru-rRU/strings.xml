@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lumipod_devices_number_hint">Серийный номер пода</string>
+    <string name="lumipod_pair">Сопрячь</string>
+    <string name="lumipod_pair_error">Сопряжение не удалось</string>
+    <string name="lumipod_pair_title">Сопряжение Lumipod</string>
+    <string name="lumipod_name">Lumipod</string>
+    <string name="lumipod_name_short">Lumipod</string>
+    <string name="lumipod_pump_description">Драйвер помпы Lumipod — поддерживаются сопряжение, болюс, подача базала/временного базала и тревоги; история ССД пока не реализована</string>
+    <string name="lumipod_tdd_not_implemented">Драйвер Lumipod: история ССД пока не реализована</string>
+    <string name="lumipod_pair_rejected">Помпа отклонила это приложение: она всё ещё привязана к другому приложению или аккаунту. Сначала отвяжите её там (в официальном приложении — «Отменить контроль помпы»), затем повторите.</string>
+    <string name="lumipod_pair_binding_warning">Сопряжение привязывает помпу к AAPS. Официальное приложение не сможет ею управлять, пока вы не отвяжете её здесь. Если помпа сейчас сопряжена с официальным приложением, сначала отвяжите её там («Отменить контроль помпы»).</string>
+    <string name="lumipod_unpair_binding_warning">Отвязка также освобождает помпу, чтобы её можно было сопрячь заново. Держите помпу включённой и рядом, пока подтверждаете.</string>
+    <string name="lumipod_unpair_not_released">Помпа недоступна и может оставаться привязанной к AAPS. AAPS забыл её локально, но сохранил идентификатор сопряжения; чтобы подключиться снова, сопрягите ещё раз.</string>
+    <string name="lumipod_not_paired">Не сопряжено</string>
+    <string name="lumipod_paired_status">Сопряжено: %1$s (%2$s)</string>
+    <string name="lumipod_fill">Заполнить под</string>
+    <string name="lumipod_fill_instructions">Удерживайте «Заполнить» во время заполнения. Отпустите кнопку, чтобы остановить. Перед продолжением проверьте, что на кончике иглы появилась капля инсулина.</string>
+    <string name="lumipod_fill_check_drop">Капля появилась; завершить настройку и начать подачу</string>
+    <string name="lumipod_fill_done">Заполнение завершено</string>
+    <string name="lumipod_fill_failed">Команда заполнения не выполнена</string>
+    <string name="lumipod_fill_limit_reached">Достигнут предел безопасности заполнения. Отпустите кнопку и проверьте под.</string>
+    <string name="lumipod_fill_connecting">Подключение к поду...</string>
+    <string name="lumipod_fill_connect_failed">Не удалось установить сессию с подом</string>
+    <string name="lumipod_fill_prepare">Подготовить под</string>
+    <string name="lumipod_fill_preparing">Подготовка пода; дождитесь остановки мотора...</string>
+    <string name="lumipod_fill_prepare_timeout">Подготовка пода не завершилась; проверьте под перед повтором.</string>
+    <string name="lumipod_fill_may_be_complete">Заполнение остановлено. Возможно, оно завершено; проверьте кончик иглы перед продолжением.</string>
+    <string name="lumipod_fill_prepare_first">Перед заполнением подготовьте под.</string>
+    <string name="lumipod_fill_starting_delivery">Запуск подачи для завершения настройки...</string>
+    <string name="lumipod_fill_step_prepare">Шаг 1 из 4: подготовка пода</string>
+    <string name="lumipod_fill_step_fill">Шаг 2 из 4: заполнение пода</string>
+    <string name="lumipod_fill_step_confirm">Шаг 3 из 4: подтверждение капли на игле</string>
+    <string name="lumipod_fill_step_done">Шаг 4 из 4: готово</string>
+    <string name="lumipod_fill_keepalive_failed">Связь с подом потеряна. Остановитесь и проверьте под перед повтором.</string>
+    <string name="lumipod_fill_reconnecting">Связь с подом прервана; переподключение и продолжение заполнения...</string>
+    <string name="lumipod_fill_reconnect_failed">Не удалось переподключиться к поду. Остановитесь и проверьте под.</string>
+    <string name="lumipod_fill_check_pump">Проверьте под; переподключение выполняется в фоне.</string>
+    <string name="lumipod_fill_contact_detected">Помпа сообщает о достижении резервуара. Проверьте кончик иглы и подтвердите каплю.</string>
+    <string name="lumipod_settings_alarm_battery">Тревога низкого заряда батареи</string>
+    <string name="lumipod_settings_alarm_insulin">Тревога низкого уровня инсулина</string>
+    <string name="lumipod_extended_bolus_not_supported">Продлённый болюс не поддерживается Lumipod</string>
+    <string name="lumipod_tone">Звук оповещения</string>
+    <string name="lumipod_tone_mode_mute">Без звука</string>
+    <string name="lumipod_tone_mode_tone">Только звук</string>
+    <string name="lumipod_tone_mode_shake">Только вибрация</string>
+    <string name="lumipod_tone_mode_tone_and_shake">Вибрация и звук</string>
+    <string name="lumipod_settings_bolus_speed">Скорость болюса (Ед/мин)</string>
+    <string name="lumipod_bolus_speed_1_5">1.5</string>
+    <string name="lumipod_bolus_speed_3">3</string>
+    <string name="lumipod_bolus_speed_15">15</string>
+    <string name="lumipod_settings_low_insulin_threshold">Порог низкого уровня инсулина (Ед)</string>
+    <string name="lumipod_settings_auto_off_enabled">Включить таймер автоотключения подачи помпы</string>
+    <string name="lumipod_settings_auto_off_time">Таймер автоотключения подачи (часы)</string>
+    <string name="lumipod_reservoir_low">Низкий уровень резервуара: осталось %1$d Ед</string>
+    <string name="lumipod_reservoir_critical">Критически низкий уровень резервуара: осталось %1$d Ед</string>
+    <string name="lumipod_battery_low">Низкий заряд батареи помпы: %1$d%%</string>
+    <string name="lumipod_retry">Повторить</string>
+    <string name="lumipod_error_must_be_6_hex_digits">Должно быть 6 шестнадцатеричных цифр</string>
+    <string name="lumipod_clear_pump_alarm">Сбросить тревогу помпы</string>
+    <string name="lumipod_clear_pump_alarm_summary">Подтверждает собственную индикацию тревоги на помпе (LED), а не тревогу на телефоне. Экспериментально: сбрасывает ли это LED — не проверено — нажимайте, только если под показывает тревогу.</string>
+
+    <!-- Overview screen -->
+    <string name="lumipod_connection_label">Соединение</string>
+    <string name="lumipod_connect">Подключить</string>
+    <string name="lumipod_disconnect">Отключить</string>
+    <string name="lumipod_fill_prime">Заполнить / прайм</string>
+    <string name="lumipod_change_reservoir">Заменить резервуар</string>
+    <string name="lumipod_unpair">Отменить сопряжение</string>
+
+    <!-- Driver result comments -->
+    <string name="lumipod_command_owner_unavailable">Владелец команд Lumipod недоступен</string>
+    <string name="lumipod_command_unknown_stalled">Lumipod: результат команды НЕИЗВЕСТЕН (связь с помпой зависла) — команда может всё ещё дойти до помпы, не отправляйте повторно вслепую</string>
+    <string name="lumipod_settings_read_failed">Lumipod: не удалось прочитать настройки, запись лимитов базала/болюса вслепую отклонена</string>
+    <string name="lumipod_percent_tbr_not_supported">Процентный временный базал не поддерживается</string>
+    <string name="lumipod_invalid_input">Недопустимое значение</string>
+    <string name="lumipod_bolus_unknown_lost_link">Lumipod: результат болюса НЕИЗВЕСТЕН — связь с помпой прервалась до подтверждения подачи. Инсулин мог быть подан частично или полностью. Проверьте экран/историю помпы, прежде чем делать болюс снова — не считайте, что эта попытка ничего не подала.</string>
+</resources>

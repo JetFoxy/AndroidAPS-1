@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lumipod_devices_number_hint">Pod serial</string>
+    <string name="lumipod_pair">Pair</string>
+    <string name="lumipod_pair_error">Pairing failed</string>
+    <string name="lumipod_pair_title">Lumipod pairing</string>
+    <string name="lumipod_name">Lumipod</string>
+    <string name="lumipod_name_short">Lumipod</string>
+    <string name="lumipod_pump_description">Lumipod pump driver — pairing, bolus, basal/temp basal delivery and alarms are supported; TDD history is not implemented yet</string>
+    <string name="lumipod_tdd_not_implemented">Lumipod driver: TDD history is not implemented yet</string>
+    <string name="lumipod_pair_rejected">The pump rejected this app: it is still bound to another app or account. Release it there first (official app: “Cancel pump control”), then try again.</string>
+    <string name="lumipod_pair_binding_warning">Pairing binds this pump to AAPS. The official app cannot control it until you unpair it here. If the pump is currently paired with the official app, release it there first (“Cancel pump control”).</string>
+    <string name="lumipod_unpair_binding_warning">Unpairing also releases the pump so it can be paired again. Keep the pump powered and within range while you confirm.</string>
+    <string name="lumipod_unpair_not_released">The pump could not be reached and may still be bound to AAPS. AAPS has forgotten it locally and keeps the pairing identity; pair again to reconnect.</string>
+    <string name="lumipod_not_paired">Not paired</string>
+    <string name="lumipod_paired_status">Paired: %1$s (%2$s)</string>
+    <string name="lumipod_fill">Fill pod</string>
+    <string name="lumipod_fill_instructions">Hold Fill while filling. Release the button to stop. Check the needle tip for a drop of insulin before continuing.</string>
+    <string name="lumipod_fill_check_drop">I see a drop; finish setup and start delivery</string>
+    <string name="lumipod_fill_done">Fill completed</string>
+    <string name="lumipod_fill_failed">Fill command failed</string>
+    <string name="lumipod_fill_limit_reached">Fill safety limit reached. Release the button and check the pod.</string>
+    <string name="lumipod_fill_connecting">Connecting to the pod...</string>
+    <string name="lumipod_fill_connect_failed">Could not establish a pod session</string>
+    <string name="lumipod_fill_prepare">Prepare pod</string>
+    <string name="lumipod_fill_preparing">Preparing pod; please wait for the motor to stop...</string>
+    <string name="lumipod_fill_prepare_timeout">Pod preparation did not finish; check the pod before retrying.</string>
+    <string name="lumipod_fill_may_be_complete">Fill stopped. It may be complete; check the needle tip before continuing.</string>
+    <string name="lumipod_fill_prepare_first">Prepare the pod before filling.</string>
+    <string name="lumipod_fill_starting_delivery">Starting delivery to finish setup...</string>
+    <string name="lumipod_fill_step_prepare">Step 1 of 4: Prepare pod</string>
+    <string name="lumipod_fill_step_fill">Step 2 of 4: Fill pod</string>
+    <string name="lumipod_fill_step_confirm">Step 3 of 4: Confirm needle drop</string>
+    <string name="lumipod_fill_step_done">Step 4 of 4: Done</string>
+    <string name="lumipod_fill_keepalive_failed">Pod connection lost. Stop and check the pod before retrying.</string>
+    <string name="lumipod_fill_reconnecting">Pod link dropped; reconnecting and continuing fill...</string>
+    <string name="lumipod_fill_reconnect_failed">Could not reconnect to the pod. Stop and check the pod.</string>
+    <string name="lumipod_fill_check_pump">Check the pod; reconnecting in the background.</string>
+    <string name="lumipod_fill_contact_detected">Pump reports the reservoir reached. Check the needle tip and confirm the drop.</string>
+    <string name="lumipod_settings_alarm_battery">Low battery alarm</string>
+    <string name="lumipod_settings_alarm_insulin">Low reservoir alarm</string>
+    <string name="lumipod_extended_bolus_not_supported">Extended bolus is not supported by Lumipod</string>
+    <string name="lumipod_tone">Alert tone</string>
+    <string name="lumipod_tone_mode_mute">Mute</string>
+    <string name="lumipod_tone_mode_tone">Tone only</string>
+    <string name="lumipod_tone_mode_shake">Vibrate only</string>
+    <string name="lumipod_tone_mode_tone_and_shake">Vibrate and tone</string>
+    <string name="lumipod_settings_bolus_speed">Bolus speed (U/min)</string>
+    <string name="lumipod_bolus_speed_1_5">1.5</string>
+    <string name="lumipod_bolus_speed_3">3</string>
+    <string name="lumipod_bolus_speed_15">15</string>
+    <string name="lumipod_settings_low_insulin_threshold">Low insulin threshold (U)</string>
+    <string name="lumipod_settings_auto_off_enabled">Enable pump auto-off delivery timer</string>
+    <string name="lumipod_settings_auto_off_time">Auto-off delivery timer (hours)</string>
+    <string name="lumipod_reservoir_low">Reservoir low: %1$d U left</string>
+    <string name="lumipod_reservoir_critical">Reservoir critically low: %1$d U left</string>
+    <string name="lumipod_battery_low">Pump battery low: %1$d%%</string>
+    <string name="lumipod_retry">Retry</string>
+    <string name="lumipod_error_must_be_6_hex_digits">Must be 6 hexadecimal digits</string>
+    <string name="lumipod_clear_pump_alarm">Clear pump alarm</string>
+    <string name="lumipod_clear_pump_alarm_summary">Acknowledges the pump\'s own alarm LED (not the phone-side alarm). Experimental: whether this clears the LED is unverified — tap only if the pod is showing an alarm.</string>
+    <string name="lumipod_tone_probe">Read-only tone probe (diagnostic)</string>
+    <string name="lumipod_tone_probe_summary">Sends up to 194 read-only GET commands to look for an undocumented sound/vibration setting on the pod. Writes nothing, but occupies the pump queue for several minutes — use on a test pod only.</string>
+    <!-- Overview screen -->
+    <string name="lumipod_connection_label">Connection</string>
+    <string name="lumipod_connect">Connect</string>
+    <string name="lumipod_disconnect">Disconnect</string>
+    <string name="lumipod_fill_prime">Fill / Prime</string>
+    <string name="lumipod_change_reservoir">Change Reservoir</string>
+    <string name="lumipod_unpair">Unpair</string>
+
+    <!-- Driver result comments -->
+    <string name="lumipod_command_owner_unavailable">Lumipod command owner unavailable</string>
+    <string name="lumipod_command_unknown_stalled">Lumipod: command outcome UNKNOWN (pump link stalled) — it may still reach the pump, do not resend blindly</string>
+    <string name="lumipod_settings_read_failed">Lumipod: settings read failed, refusing blind basal/bolus-limit write</string>
+    <string name="lumipod_percent_tbr_not_supported">Percent temp basal not supported</string>
+    <string name="lumipod_invalid_input">Invalid input</string>
+    <string name="lumipod_pump_priming">Pump is still priming — bolus is blocked until priming completes.</string>
+    <string name="lumipod_bolus_unknown_lost_link">Lumipod: bolus outcome UNKNOWN — pump link dropped before confirming delivery. Insulin may have been partially or fully delivered. Check the pump display/history before bolusing again — do not assume this attempt delivered nothing.</string>
+
+    <!-- Pump alarm texts for the official 2.4.2 ALERT_TYPE events that equil's shared alarm table
+         cannot resolve (those keep equil's own localized strings). Texts follow the official app. -->
+    <string name="lumipod_alert_reservoir_low">Reservoir low</string>
+    <string name="lumipod_alert_battery_low">Pump battery low!</string>
+    <string name="lumipod_alert_battery_empty">Out of battery — delivery stopped!</string>
+    <string name="lumipod_alert_button_error">Pump button malfunction!</string>
+    <string name="lumipod_alert_about_to_auto_off">The pump is about to switch itself off</string>
+</resources>
