@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Plugin metadata -->
+    <string name="apex_plugin_name">APEX TruCare III</string>
+    <string name="apex_plugin_shortname">APEX</string>
+    <string name="apex_plugin_description">Драйвер помпы APEX TruCare III</string>
+
+    <!-- ApexBooleanKey titles -->
+    <string name="apex_log_insulin_change">Записывать смену инсулина</string>
+    <string name="apex_log_cannula_change">Записывать смену канюли</string>
+    <string name="apex_log_battery_change">Записывать смену батареи</string>
+    <string name="apex_calc_battery_percentage">Рассчитывать процент заряда</string>
+    <string name="apex_hide_serial">Скрыть серийный номер</string>
+    <string name="apex_fetch_fill_history">Получать историю заправок канюли/резервуара</string>
+    <string name="apex_fetch_fill_history_summary">Считывает точные события смены инсулина/канюли с помпы на каждом heartbeat. Отключите, если помпа отвечает на этот запрос медленно или ненадёжно. На прошивках ниже proto 4.11 сработает более грубая оценка по уровню резервуара; на proto 4.11+ смена инсулина/канюли не будет фиксироваться автоматически, пока опция не будет снова включена.</string>
+
+    <!-- ApexDoubleKey titles -->
+    <string name="apex_max_basal">Максимальный базал [Ед/ч]</string>
+    <string name="apex_max_bolus">Максимальный болюс [Ед]</string>
+    <string name="apex_battery_low_voltage">Низкое напряжение батареи [В]</string>
+    <string name="apex_battery_high_voltage">Высокое напряжение батареи [В]</string>
+
+    <!-- ApexStringKey titles -->
+    <string name="apex_serial_number">Серийный номер помпы</string>
+    <string name="apex_last_connected_serial">Последний подключённый серийный номер</string>
+    <string name="apex_bluetooth_address">Bluetooth адрес</string>
+    <string name="apex_alarm_sound_length">Длительность тревог</string>
+    <string name="apex_calc_battery_type">Тип батареи для расчёта</string>
+    <string name="apex_firmware_ver">Версия прошивки</string>
+
+    <!-- Bolus Speed options -->
+    <string name="apex_bolus_delivery_speed">Скорость введения болюса</string>
+    <string name="apex_bolus_speed_standard">Стандартная (1 шаг/сек, ~20 сек на 0.5 Ед)</string>
+    <string name="apex_bolus_speed_low">Медленная (1 шаг/5 сек, ~100 сек на 0.5 Ед)</string>
+
+    <!-- Alarm Length options -->
+    <string name="apex_alarm_length_short">Короткая</string>
+    <string name="apex_alarm_length_medium">Средняя</string>
+    <string name="apex_alarm_length_long">Длинная</string>
+
+    <!-- Firmware Version options -->
+    <string name="apex_fw_auto">Авто</string>
+    <string name="apex_fw_6_24">v6.24</string>
+    <string name="apex_fw_6_25">v6.25</string>
+    <string name="apex_fw_6_27">v6.27</string>
+    <string name="apex_fw_6_28">v6.28</string>
+    <string name="apex_fw_1_1">v1.1</string>
+
+    <!-- Settings -->
+    <string name="apex_settings">Настройки помпы APEX</string>
+    <string name="setting_alarm_length">Длительность тревог</string>
+    <string name="setting_alarm_length_short">Короткая</string>
+    <string name="setting_alarm_length_medium">Средняя</string>
+    <string name="setting_alarm_length_long">Длинная</string>
+    <string name="setting_max_bolus">Максимальный болюс [Ед]</string>
+    <string name="setting_max_basal">Максимальный базал [Ед/ч]</string>
+    <string name="setting_serial_number">Серийный номер помпы</string>
+    <string name="setting_calc_battery_high_vtg">Высокое напряжение батареи [В]</string>
+    <string name="overview_connection_status_disconnected">Отключено</string>
+    <string name="overview_connection_status_connecting">Подключение</string>
+    <string name="overview_connection_status_connected">Подключено</string>
+    <string name="overview_pump_status_normal">Нормальное</string>
+    <string name="overview_pump_status_suspended">Приостановлена</string>
+    <string name="overview_pump_status_alarm">Тревога</string>
+    <string name="overview_pump_battery_approximate">%1$d%%</string>
+    <string name="overview_pump_battery_exact">%1$d%% (%2$d мВ)</string>
+    <string name="overview_pump_reservoir">%1$.3f Ед</string>
+    <string name="overview_pump_basal">%1$.3f Ед/ч</string>
+    <string name="overview_pump_tempbasal">%1$.3f Ед/ч (%2$d мин осталось)</string>
+    <string name="overview_pump_tempbasal_percentage">%1$d%% (%2$d мин осталось)</string>
+    <string name="overview_pump_tempbasal_h">%1$.3f Ед/ч (%2$d ч %3$d мин осталось)</string>
+    <string name="overview_pump_tempbasal_percentage_h">%1$d%% (%2$d ч %3$d мин осталось)</string>
+    <string name="overview_pump_last_bolus_min">%1$.3f Ед (%2$d мин назад)</string>
+    <string name="overview_pump_last_bolus_h">%1$.3f Ед (%2$d ч %3$d мин назад)</string>
+    <string name="overview_pump_fw">v%1$d.%2$d (v%3$d.%4$d)</string>
+    <string name="status_pump_status">Статус помпы</string>
+    <string name="status_conn_status">Статус BT</string>
+    <string name="status_last_bolus">Посл. болюс</string>
+    <string name="status_reservoir">Инсулин</string>
+    <string name="status_battery">Батарея</string>
+    <string name="status_tbr">TBR</string>
+    <string name="status_basal">Базовый базал</string>
+    <string name="auto">Авто</string>
+    <string name="action_canceling_tbr">Отмена TBR</string>
+    <string name="action_setting_bolus">Запрос болюса %1$.3f Ед</string>
+    <string name="notification_pump_is_suspended">Помпа приостановлена</string>
+    <string name="notification_pump_unsupported">Прошивка помпы не поддерживается</string>
+    <string name="alarm_label">Тревога помпы: %1$s</string>
+    <string name="alarm_occlusion">Закупорка</string>
+    <string name="alarm_w_battery_low">Низкий заряд батареи</string>
+    <string name="alarm_w_reservoir_low">Низкий уровень инсулина</string>
+    <string name="alarm_battery_dead">Батарея разряжена</string>
+    <string name="alarm_reservoir_empty">Резервуар пуст</string>
+    <string name="alarm_hardware_fault">Аппаратная ошибка (%1$s)</string>
+    <string name="alarm_check_bg">Проверьте ГК</string>
+    <string name="alarm_unknown_error_name">Неизвестная ошибка %1$s, сообщите разработчикам</string>
+    <string name="alarm_unknown_error">Неизвестная ошибка</string>
+    <string name="status_bolus_cancelled">Болюс отменен</string>
+    <string name="error_not_ready">Помпа не готова</string>
+    <string name="error_failed_to_switch_basal_profile_index">Не удалось сменить № базального профиля</string>
+    <string name="error_failed_to_update_basal_profile">Не удалось обновить базальный профиль</string>
+    <string name="error_pump_unreachable">Помпа недоступна</string>
+    <string name="error_pump_suspended">Помпа приостановлена</string>
+    <string name="error_bolus_start_failed">Не удалось начать болюс</string>
+    <string name="error_tbr_cancel_failed">Не удалось отменить TBR</string>
+    <string name="error_tbr_set_failed">Не удалось установить TBR</string>
+    <string name="error_only_absolute_supported">Поддерживаются только абсолютные TBR (в Ед/ч)</string>
+    <string name="firmware_version">Версия прошивки</string>
+    <string name="connection_status">Статус подключения</string>
+    <string name="status_label">Статус помпы</string>
+    <string name="updated_at">Посл. обновление</string>
+    <string name="pump_is_locked">Помпа заблокирована! Подача болюсов невозможна.</string>
+    <string name="setting_log_battery_change">Записывать смену батареи</string>
+    <string name="setting_calc_battery_title">Рассчитывать процент заряда</string>
+    <string name="setting_calc_battery_summary">Рассчитывать процент по напряжению батареи</string>
+    <string name="setting_calc_battery_type_title">Тип батареи</string>
+    <string name="setting_calc_battery_type_custom">Пользовательская</string>
+    <string name="setting_calc_battery_low_vtg">Низкое напряжение батареи [В]</string>
+    <string name="setting_calc_battery_type_alkaline">Щелочная</string>
+    <string name="setting_calc_battery_type_lithium">Литиевая</string>
+    <string name="setting_calc_battery_type_ni_mh">NiMh</string>
+    <string name="setting_calc_battery_type_ni_zn">NiZn</string>
+    <string name="setting_log_insulin_change">Записывать смену инсулина</string>
+    <string name="action_canceling_bolus">Отмена болюса</string>
+    <string name="action_setting_ext_bolus">Запрос дл. болюса %1$.3f Ед на %2$d мин</string>
+    <string name="action_setting_smb">Запрос SMB %1$.3f Ед</string>
+    <string name="action_setting_tbr">Запрос TBR %1$.3f Ед/ч на %2$d мин</string>
+    <string name="action_bolusing">Ввод болюса %1$.3f Ед / %2$.3f Ед</string>
+    <string name="action_bolusing_smb">Ввод SMB %1$.3f Ед / %2$.3f Ед</string>
+    <string name="action_requesting_heartbeat">Запрос heartbeat</string>
+    <string name="action_updating_dt">Обновление даты и времени</string>
+    <string name="action_setting_basal_profile">Установка базала</string>
+    <string name="action_setting_basal_no">Установка № базала</string>
+    <string name="action_updating_settings">Обновление настроек</string>
+    <string name="action_updating_sys_state">Обновление состояния</string>
+    <string name="action_getting_version">Получение версии</string>
+    <string name="action_getting_tdds">Получение TDD</string>
+    <string name="action_getting_boluses">Получение болюсов</string>
+    <string name="action_getting_status">Получение статуса</string>
+    <string name="action_getting_status_v">Получение статуса v%1$d</string>
+    <string name="action_getting_basal">Получение базала</string>
+    <string name="action_fallback_executing_obj">Выполнение %1$s</string>
+    <string name="action_initializing">Инициализация</string>
+    <string name="action_reconnecting">Переподключение</string>
+    <string name="action_checking_pump">Проверка помпы</string>
+    <string name="action_heartbeat">Обработка heartbeat</string>
+    <string name="action_fallback_getting_obj">Получение %1$s</string>
+    <string name="pump_special_mode">Особый режим</string>
+    <string name="bolus_error_pump_special_mode">Помпа находится в особом режиме (приостановлена, либо в состоянии заправки). Пожалуйста, отключайте помпу в AAPS ПЕРЕД входом в такие режимы. Болюс не может быть подан.</string>
+    <string name="pump_pending_confirmation">Предыдущий болюс не подтверждён</string>
+    <string name="bolus_error_pending_confirmation">Помпа не подтвердила предыдущую команду болюса на %1$.2f ед (потеряна связь) — возможно, она всё ещё вводится. Подождите немного и проверьте историю болюсов, прежде чем повторить попытку.</string>
+    <string name="battery_label">Батарея</string>
+    <string name="last_bolus_label">Предыдущий болюс</string>
+    <string name="overview_connection_status_unknown">Неизвестно</string>
+    <string name="refresh">Обновить</string>
+    <string name="reservoir_label">Резервуар</string>
+    <string name="tempbasal_label">Временный базал</string>
+    <string name="uel_cancel_bolus">Отменить болюс</string>
+    <string name="setting_hide_serial">Скрыть серийный номер</string>
+    <string name="base_basal_rate_label">Базовый базал</string>
+    <string name="apex_overview_title">APEX TruCare III</string>
+    <string name="apex_connection_label">Соединение</string>
+    <string name="apex_last_update_label">Последнее обновление</string>
+
+    <string name="ago">назад</string>
+
+    <!-- Bluetooth password -->
+    <string name="apex_use_bt_password">Требовать Bluetooth-пароль</string>
+    <string name="apex_use_bt_password_summary">Помпа запрашивает шестизначный пароль перед началом обмена. Отключите, чтобы сбросить его на помпе — это также убирает строку «B/P» из меню помпы. AAPS устанавливает и сбрасывает его сам — поле ниже нужно только для входа AAPS.</string>
+    <string name="apex_bt_password">Bluetooth-пароль помпы</string>
+    <string name="apex_bt_password_summary">Оставьте 000000, если помпа не сопрягалась с фирменным приложением производителя — оно устанавливает собственный пароль, который помпа затем показывает как «B/P» на экране статуса. Введите эти шесть цифр здесь.</string>
+    <string name="apex_wrong_bt_password">Неверный Bluetooth-пароль помпы — помпа отклонила подключение</string>
+    <string name="apex_bt_password_required">На этой помпе установлен Bluetooth-пароль. Найдите строку «B/P» на экране статуса помпы и введите эти шесть цифр в настройках Apex.</string>
+
+    <!-- Alarm type -->
+    <string name="apex_alarm_type">Тип тревоги</string>
+    <string name="apex_alarm_type_sound">Звук</string>
+    <string name="apex_alarm_type_vibration">Вибрация</string>
+    <string name="apex_alarm_type_vibration_and_sound">Вибрация и звук</string>
+
+    <!-- Alarm names -->
+    <string name="alarm_button_error">Ошибка кнопки</string>
+    <string name="alarm_battery_error">Ошибка батареи</string>
+    <string name="alarm_reset_error">Ошибка сброса</string>
+    <string name="alarm_communication_error">Ошибка связи</string>
+    <string name="alarm_tdd_limit">Достигнут предел суточной дозы</string>
+    <string name="alarm_dose_abnormal">Аномалия подачи дозы</string>
+    <string name="alarm_screen_error">Ошибка экрана</string>
+    <string name="alarm_pressure_abnormal">Аномальное давление</string>
+    <string name="alarm_connection_anomaly">Аномалия соединения</string>
+
+    <!-- Fill history -->
+    <string name="overview_fill_history_label">История заправок</string>
+    <string name="overview_fill_history_never">никогда (%1$d неудачных чтений)</string>
+    <string name="notification_fill_history_stale">История заправок канюли/резервуара недоступна уже %1$d ч (%2$d неудачных чтений подряд). В истории могут отсутствовать смены инсулина и канюли.</string>
+
+    <string name="error_partial_bolus">Болюс подан частично: запрошено %.2f Ед, подано %.2f Ед (резервуар опустошён?)</string>
+</resources>
