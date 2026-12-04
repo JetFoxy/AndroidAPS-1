@@ -46,6 +46,7 @@ fun UserEntry.Sources.fromDb(): Sources =
         UserEntry.Sources.Ottai               -> Sources.Ottai
         UserEntry.Sources.SyaiTag             -> Sources.SyaiTag
         UserEntry.Sources.SiBionic            -> Sources.SiBionic
+        UserEntry.Sources.Sibionics           -> Sources.Sibionics
         UserEntry.Sources.Sino                -> Sources.Sino
         UserEntry.Sources.Instara             -> Sources.Instara
         UserEntry.Sources.NotificationReader  -> Sources.NotificationReader
@@ -70,6 +71,7 @@ fun UserEntry.Sources.fromDb(): Sources =
         UserEntry.Sources.Omnipod             -> Sources.Omnipod
         UserEntry.Sources.OmnipodEros         -> Sources.OmnipodEros
         UserEntry.Sources.OmnipodDash         -> Sources.OmnipodDash
+        UserEntry.Sources.Omnipod5            -> Sources.Omnipod5
         UserEntry.Sources.EOPatch2            -> Sources.EOPatch2
         UserEntry.Sources.Equil               -> Sources.Equil
         UserEntry.Sources.Medtrum             -> Sources.Medtrum
@@ -134,6 +136,7 @@ fun Sources.toDb(): UserEntry.Sources =
         Sources.Ottai               -> UserEntry.Sources.Ottai
         Sources.SyaiTag             -> UserEntry.Sources.SyaiTag
         Sources.SiBionic            -> UserEntry.Sources.SiBionic
+        Sources.Sibionics           -> UserEntry.Sources.Sibionics
         Sources.Sino                -> UserEntry.Sources.Sino
         Sources.Instara             -> UserEntry.Sources.Instara
         Sources.NotificationReader  -> UserEntry.Sources.NotificationReader
@@ -158,6 +161,7 @@ fun Sources.toDb(): UserEntry.Sources =
         Sources.Omnipod             -> UserEntry.Sources.Omnipod
         Sources.OmnipodEros         -> UserEntry.Sources.OmnipodEros
         Sources.OmnipodDash         -> UserEntry.Sources.OmnipodDash
+        Sources.Omnipod5            -> UserEntry.Sources.Omnipod5
         Sources.EOPatch2            -> UserEntry.Sources.EOPatch2
         Sources.Equil               -> UserEntry.Sources.Equil
         Sources.Medtrum             -> UserEntry.Sources.Medtrum

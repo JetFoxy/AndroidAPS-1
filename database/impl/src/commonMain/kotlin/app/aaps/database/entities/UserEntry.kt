@@ -192,6 +192,7 @@ data class UserEntry(
         Omnipod,            //No entry currently
         OmnipodEros,
         OmnipodDash,        //No entry currently
+        Omnipod5,
         EOPatch2,
         Equil,
         Medtrum,
@@ -207,6 +208,7 @@ data class UserEntry(
         Ottai,              //From Ottai plugin
         SyaiTag,            //From Syai Tag plugin
         SiBionic,
+        Sibionics,
         Sino,
         Instara,            // From Instara plugin
         NotificationReader,

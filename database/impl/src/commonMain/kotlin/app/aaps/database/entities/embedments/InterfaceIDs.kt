@@ -55,7 +55,12 @@ data class InterfaceIDs @Ignore constructor(
         USER,
         CACHE,
         CARELEVO,
-        EQUIL;
+        EQUIL,
+        APEX_TRUCARE_III,
+        XINDANA,
+        AARUY,
+        MEDLINK_MEDTRONIC_554_754_VEO,
+        OMNIPOD_5;
 
         companion object {
 
