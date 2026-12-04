@@ -279,11 +279,7 @@ class EquilBLE(
             bleConnectErrorForResult()
             return
         }
-        val mac: String = when (baseCmd) {
-            is CmdPair -> baseCmd.address
-            is CmdDevicesOldGet -> baseCmd.address
-            else -> equilManager?.equilState?.address ?: error("Unknown MAC address")
-        }
+        val mac: String = baseCmd.pairAddress ?: equilManager?.equilState?.address ?: error("Unknown MAC address")
         autoScan = baseCmd is CmdRunningModeGet || baseCmd is CmdInsulinGet
         if (isConnected) {
             synchronized(notifyLock) {

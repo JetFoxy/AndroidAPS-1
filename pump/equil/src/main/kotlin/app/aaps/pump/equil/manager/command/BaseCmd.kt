@@ -51,7 +51,11 @@ abstract class BaseCmd(
     abstract fun decode(): EquilResponse?
     abstract fun decodeConfirm(): EquilResponse?
 
+    open val pairAddress: String? = null
+
     abstract fun getEventType(): EquilHistoryRecord.EventType?
+
+    open fun fillHistoryRecord(record: EquilHistoryRecord) = Unit
 
     override val statusDescription: String = this.javaClass.getSimpleName()
 

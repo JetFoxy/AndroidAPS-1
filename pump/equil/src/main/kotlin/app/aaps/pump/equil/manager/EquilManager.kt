@@ -1025,6 +1025,8 @@ class EquilManager(
         return getActivationProgress() == ActivationProgress.COMPLETED
     }
 
+    fun isDeliveryStopped(): Boolean = equilState?.deliveryStoppedAt != null
+
     fun getStartHistoryIndex(): Int? = equilState?.startHistoryIndex
 
     fun setStartHistoryIndex(startHistoryIndex: Int) {
@@ -1128,7 +1130,7 @@ class EquilManager(
         uncertainBolus?.onLogEntry(index, port, type, level, largeRate, eventTime)
         uncertainExtended?.onLogEntry(index, port, type, largeRate, eventTime)
         val errorTips = getEquilError(port, type, level)
-        if (errorTips.isNotEmpty()) raiseAlarm(errorTips, eventTime)
+        if (errorTips.isNotEmpty()) raiseAlarm(errorTips, eventTime, port, type, level, parm, index)
         syncDeliveryStoppedGap(port, type, level, rate, eventTime)
         recordInCareportal(port, type, level, errorTips, eventTime)
         rxBus.send(EventEquilDataChanged())
@@ -1139,14 +1141,14 @@ class EquilManager(
      * The advertisement is caught only some of the time, and it showed the same alarm again on every
      * connection (#5077). An alarm that is only read late does not sound as if it had just happened.
      */
-    private fun raiseAlarm(text: String, eventTime: Long) {
+    private fun raiseAlarm(text: String, eventTime: Long, port: Int, type: Int, level: Int, parm: Int, index: Int) {
         val record = EquilHistoryRecord(EquilHistoryRecord.EventType.EQUIL_ALARM, eventTime, getSerialNumber())
         record.resolvedAt = System.currentTimeMillis()
         record.resolvedStatus = ResolvedResult.SUCCESS
         record.note = text
         equilHistoryRecordDao.insert(record)
         val recent = dateUtil.now() - eventTime < T.mins(ALARM_SOUND_MAX_AGE_MINUTES).msecs()
-        rxBus.send(EventEquilAlarm(text, sound = recent))
+        rxBus.send(EventEquilAlarm(text, sound = recent, port = port, type = type, level = level, parm = parm, eventIndex = index))
     }
 
     /**
