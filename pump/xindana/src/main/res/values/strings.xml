@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="xindana_plugin_name">Xindana</string>
+	<string name="xindana_plugin_shortname">Xindana</string>
+	<string name="xindana_plugin_description">Chinese version of Apex pump support</string>
+	<string name="xindana_overview_title">Apex-CN Pump</string>
+	<string name="xindana_connection_label">Connection</string>
+	<string name="xindana_connect">Connect</string>
+	<string name="xindana_disconnect">Disconnect</string>
+	<string name="xindana_not_implemented">Not implemented</string>
+</resources>

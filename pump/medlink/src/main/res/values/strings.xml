@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="medlink_plugin_name">MedLink Medtronic 554/754</string>
+    <string name="medlink_plugin_shortname">MedLink</string>
+    <string name="medlink_plugin_description">Integration with Medtronic Veo 554/754 pump via Med-Link BLE dongle</string>
+    <string name="medlink_mac_address_title">Med-Link MAC address</string>
+    <string name="medlink_mac_address_summary">Leave empty to auto-scan for MED-LINK / HMSoft devices</string>
+    <string name="medlink_not_connected">Med-Link not connected</string>
+    <string name="medlink_status_running">Pump running</string>
+    <string name="medlink_status_stopped">Pump stopped</string>
+    <string name="medlink_overview_title">MedLink Pump</string>
+    <string name="medlink_connection_label">Connection</string>
+    <string name="medlink_connect">Connect</string>
+    <string name="medlink_disconnect">Disconnect</string>
+    <string name="medlink_basal_profile_not_supported">Not supported — set basal profile directly on pump</string>
+    <string name="medlink_invalid_bolus">Invalid bolus amount</string>
+    <string name="medlink_extended_bolus_not_supported">Extended bolus not supported</string>
+    <string name="medlink_not_supported">Not supported</string>
+</resources>
