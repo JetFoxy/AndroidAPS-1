@@ -28,7 +28,7 @@ internal class Libre2Pairing(
     /** The 10- or 12-byte enable-streaming record; unused for the first generation. */
     val auth: ByteArray,
     val generation2: Boolean,
-    /** Sensor time used when streaming was enabled; first generation only. */
+    /** Sensor time at enable-streaming, in seconds since 2010-01-01; first generation unlock only. */
     val enabledAtSeconds: Long,
     /** Sensor start in seconds since 2010-01-01, or 0 when unknown. */
     val sensorStartSeconds: Long,
@@ -54,6 +54,8 @@ internal class Libre2BleSession(
     private val onFailure: (Exception) -> Unit,
     /** The sensor rejects our login record; only a fresh NFC scan can pair it again. */
     private val onPairingLost: () -> Unit = {},
+    /** The sensor refused our login record once; the client decides when that is final. */
+    private val onAuthRejected: () -> Unit = {},
     /** Reason, complete frames and duration of a link that had reached streaming. */
     private val onLinkEnd: (String, Int, Long) -> Unit = { _, _, _ -> },
     private val onStage: (String, Int?, Long) -> Unit = { _, _, _ -> },
@@ -75,13 +77,14 @@ internal class Libre2BleSession(
     private var openedAt = 0L
     private var linkWasUp = false
     private var linkPackets = 0
-    private var loginFailures = 0
+    private var authRejected = false
     private val deadline = Runnable { checkDeadline() }
 
     /** Milliseconds since [connect], so a slow first callback can be told from a slow sensor. */
     private fun elapsed(): Long = if (openedAt == 0L) 0L else SystemClock.elapsedRealtime() - openedAt
 
     fun connect() {
+        permitted()
         openedAt = SystemClock.elapsedRealtime()
         val connection = pairing.address
             .let { address -> requireNotNull(deviceFor(address)) { "No Libre2 device for the saved address" } }
@@ -224,7 +227,10 @@ internal class Libre2BleSession(
 
     private fun acceptProof(proof: ByteArray) {
         val session = exchange ?: throw IOException("Libre2 authentication was not started")
-        if (!session.acceptAuthentication(proof)) throw IOException("Libre2 rejected BLE authentication")
+        if (!session.acceptAuthentication(proof)) {
+            authRejected = true
+            throw IOException("Libre2 rejected BLE authentication")
+        }
         stage = Stage.RAW_NOTIFY
         subscribe(RAW)
     }
@@ -319,7 +325,11 @@ internal class Libre2BleSession(
 
         override fun onCharacteristicWrite(connection: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) = dispatch(connection) {
             onStage(stage.name, status, elapsed())
-            if (status != BluetoothGatt.GATT_SUCCESS) throw IOException("Libre2 GATT write failed")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                // A rejected unlock write is the sensor refusing the stored login record.
+                if (stage == Stage.UNLOCK) authRejected = true
+                throw IOException("Libre2 GATT write failed")
+            }
             if (characteristic.uuid == LOGIN && stage == Stage.UNLOCK) {
                 stage = Stage.RAW_NOTIFY
                 subscribe(RAW)
@@ -343,15 +353,12 @@ internal class Libre2BleSession(
 
     private fun fail(error: Exception) {
         if (stopped) return
-        // A login that keeps failing is a stale pairing record, not a radio problem.
-        if (stage != Stage.STREAMING) ++loginFailures else loginFailures = 0
+        val rejected = authRejected
+        authRejected = false
         endLink(error.message ?: "failed")
         close()
-        if (loginFailures >= LOGIN_FAILURE_LIMIT) {
-            onPairingLost()
-        } else {
-            onFailure(error)
-        }
+        // Only a rejected login counts: a radio problem must not drop the pairing.
+        if (rejected) onAuthRejected() else onFailure(error)
     }
 
     private fun pairingLost() {
@@ -365,7 +372,6 @@ internal class Libre2BleSession(
         /** The stream watchdog window from JugglucoNG PR #937. */
         private const val STREAM_TIMEOUT_MS = 150_000L
         private const val STATUS_REMOTE_TERMINATED = 19
-        private const val LOGIN_FAILURE_LIMIT = 2
         private const val HANDSHAKE_TIMEOUT_MS = 30_000L
         private val SERVICE = UUID.fromString("0000fde3-0000-1000-8000-00805f9b34fb")
         private val LOGIN = UUID.fromString("0000f001-0000-1000-8000-00805f9b34fb")

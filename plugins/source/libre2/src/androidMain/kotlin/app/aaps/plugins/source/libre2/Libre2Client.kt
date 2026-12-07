@@ -16,9 +16,9 @@ import app.aaps.core.keys.interfaces.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
+import java.io.IOException
 
 internal enum class Libre2Status {
     STOPPED, CONNECTING, STREAMING, ERROR
@@ -47,8 +47,8 @@ internal class Libre2Client(
     private var enabled = false
     private var closedAt = 0L
     private var lastEmittedMinute = -1
-    private var counter = 0
     private var needsPairing = false
+    private var loginFailures = 0
 
     @Volatile
     var status: Libre2Status = Libre2Status.STOPPED
@@ -66,6 +66,7 @@ internal class Libre2Client(
 
     fun stop() = handler.post {
         enabled = false
+        loginFailures = 0
         Libre2Provisioning.submitted = null
         handler.removeCallbacks(reconnect)
         close()
@@ -85,7 +86,9 @@ internal class Libre2Client(
         )
         store.savePairing(adopted)
         store.saveState(provisioned.state)
+        store.resetUnlockCounter()
         needsPairing = false
+        loginFailures = 0
         pairing = adopted
         state = provisioned.state
         lastEmittedMinute = -1
@@ -115,16 +118,18 @@ internal class Libre2Client(
             status = Libre2Status.STOPPED
             return
         }
+        // A link we closed ourselves must wait: the radio keeps the old one for a moment.
+        // The hold is checked before close() so a retry cannot re-arm it and loop forever.
+        val since = closedAt
+        if (since != 0L && SystemClock.elapsedRealtime() - since < RECONNECT_MIN_MS) {
+            handler.postDelayed(reconnect, RECONNECT_MIN_MS - (SystemClock.elapsedRealtime() - since))
+            return
+        }
+        closedAt = 0
         close()
         val current = pairing ?: run {
             aapsLogger.error(LTag.BGSOURCE, "Libre2 has no paired sensor")
             status = Libre2Status.STOPPED
-            return
-        }
-        // A link we closed ourselves must wait: the radio keeps the old one for a moment.
-        val wait = if (closedAt == 0L) 0L else RECONNECT_MIN_MS - (SystemClock.elapsedRealtime() - closedAt)
-        if (wait > 0L) {
-            handler.postDelayed(reconnect, wait)
             return
         }
         status = Libre2Status.CONNECTING
@@ -132,15 +137,22 @@ internal class Libre2Client(
             context = context,
             handler = handler,
             pairing = current,
-            reserveCounter = { counter++ },
+            reserveCounter = { store.nextUnlockCounter() },
             random = { secureRandom.nextBytes(it) },
-            onConnected = { status = Libre2Status.STREAMING },
+            onConnected = {
+                loginFailures = 0
+                status = Libre2Status.STREAMING
+            },
             onFrame = ::frame,
             onFailure = ::failed,
-            onPairingLost = {
-                needsPairing = true
-                status = Libre2Status.STOPPED
-                aapsLogger.warn(LTag.BGSOURCE, "Libre2 sensor rejected the login record; scan it again to pair")
+            onPairingLost = ::pairingLost,
+            onAuthRejected = {
+                // Two consecutive refusals mean the stored login record is stale, not the radio.
+                if (++loginFailures >= LOGIN_FAILURE_LIMIT) {
+                    pairingLost()
+                } else {
+                    failed(IOException("Libre2 sensor refused the login record"))
+                }
             },
             onLinkEnd = { reason, packets, elapsed ->
                 aapsLogger.info(LTag.BGSOURCE, "Libre2 link ended: $reason, $packets frames in ${elapsed}ms")
@@ -152,9 +164,18 @@ internal class Libre2Client(
     }
 
     private fun close() {
+        val hadSession = session != null
         session?.close()
         session = null
-        if (status != Libre2Status.STOPPED) closedAt = SystemClock.elapsedRealtime()
+        // Only a link that existed starts the hold; a connect attempt that never came up may
+        // retry at once, and a retry must not re-arm the hold by closing again.
+        if (hadSession) closedAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun pairingLost() {
+        needsPairing = true
+        status = Libre2Status.STOPPED
+        aapsLogger.warn(LTag.BGSOURCE, "Libre2 sensor rejected the login record; scan it again to pair")
     }
 
     private fun failed(error: Throwable) {
@@ -187,8 +208,11 @@ internal class Libre2Client(
         if (numeric.quality != 0 || numeric.glucose <= 0) return
         if (numeric.state.minute == lastEmittedMinute) return
         lastEmittedMinute = numeric.state.minute
+        // Sensor time, not the phone clock: start + minute, in the algorithm's 2010 epoch.
+        val sensorMillis = (current.sensorStartSeconds + numeric.state.minute * 60L + Libre2Gen1Crypto.EPOCH_OFFSET_SECONDS) * 1000L
+        val readingTimestamp = sensorMillis.takeIf { it in 1..System.currentTimeMillis() + 60_000L } ?: System.currentTimeMillis()
         emit(GV(
-            timestamp = System.currentTimeMillis(),
+            timestamp = readingTimestamp,
             value = numeric.glucose.toDouble(),
             raw = null,
             noise = null,
@@ -221,14 +245,9 @@ internal class Libre2Client(
         else -> TrendArrow.NONE
     }
 
-    fun shutdown() {
-        handler.removeCallbacksAndMessages(null)
-        scope.cancel()
-        handlerThread.quitSafely()
-    }
-
     companion object {
         private const val RETRY_MS = 10_000L
+        private const val LOGIN_FAILURE_LIMIT = 2
         private const val RECONNECT_MIN_MS = 5_000L
     }
 }

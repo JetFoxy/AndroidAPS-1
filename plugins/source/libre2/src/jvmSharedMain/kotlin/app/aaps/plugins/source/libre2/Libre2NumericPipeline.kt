@@ -201,9 +201,9 @@ internal object Libre2NumericPipeline {
         }
         val temperature = r.trendTemperature[p.currentTrendIndex * 5 + 1]
         if (r.quality == 0 && temperature > 0f && temperature < 50f) {
-            r.temperatureTenths = Math.round((temperature * 10f).toDouble()).toInt()
+            r.temperatureTenths = Libre2TemporalComponents.lround((temperature * 10f).toDouble()).toInt()
         }
-        r.rateHundredths = Math.round((r.reportedRate * 100f).toDouble()).toInt().toShort().toInt()
+        r.rateHundredths = Libre2TemporalComponents.lround((r.reportedRate * 100f).toDouble()).toInt().toShort().toInt()
         // Nothing before the sensor settles; during the rest of the warm-up only a reading inside the
         // display range, before clipping, counts as glucose.
         val warm = p.elapsed

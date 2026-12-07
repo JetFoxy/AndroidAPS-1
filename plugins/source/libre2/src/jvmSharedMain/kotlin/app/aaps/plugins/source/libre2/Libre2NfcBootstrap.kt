@@ -11,6 +11,7 @@ internal class Libre2Provisioned(
     /** Enable-streaming record for Gen2; empty for the first generation. */
     val auth: ByteArray,
     val generation2: Boolean,
+    /** Sensor time at enable-streaming, in seconds since 2010-01-01; first generation unlock only. */
     val enabledAtSeconds: Long,
     /** Sensor start in the algorithm's seconds since 2010-01-01; 0 when unknown. */
     val sensorStartSeconds: Long,
@@ -58,7 +59,9 @@ internal class Libre2NfcBootstrap(
             if (gen2 != null) {
                 if (!gen2.activate(uid)) throw IOException("Libre2 activation failed: ${gen2.lastFailure}")
             } else {
-                command(Libre2EuCrypto.activationPayloadEu(uid))
+                // Upstream composes `02 <activationCommand> 07` + payload (AlgNfcV.activate).
+                val activation = Libre2PatchProfile.patchMetadata(patchInfo)?.activationCommand ?: 0xa1
+                command(byteArrayOf(2, activation.toByte(), 7) + Libre2EuCrypto.activationPayloadEu(uid))
             }
         }
 
@@ -69,9 +72,15 @@ internal class Libre2NfcBootstrap(
                 ?: throw IOException("Libre2 FRAM decryption failed")
         }
 
-        val initial = Libre2Activation.makeInitialStateEu(fram)
+        // The state's wear length is the patch's, as in upstream initialize_sensor_eu.
+        val options = Libre2Activation.ActivationOptions()
+        options.wearMinutes = Libre2PatchProfile.patchMetadata(patchInfo)?.wearMinutes ?: Libre2PatchProfile.LIBRE_WEAR_MINUTES
+        // Everything the driver stores is in the algorithm's epoch (seconds since 2010-01-01),
+        // the same clock the BLE path uses for its frames. Unix time only comes in here.
+        val sensorSeconds = nowSeconds - Libre2Gen1Crypto.EPOCH_OFFSET_SECONDS
+        val initial = Libre2Activation.makeInitialStateEu(fram, options)
         if (!initial.accepted) throw IOException("Libre2 FRAM does not hold a readable payload")
-        val start = Libre2Activation.estimateActivationStartEu(fram, nowSeconds)
+        val start = Libre2Activation.estimateActivationStartEu(fram, sensorSeconds)
         val activated = Libre2Activation.activationCompleteEu(
             initial.state, Libre2Activation.activationDayFromStart(start), start,
         )
@@ -85,20 +94,20 @@ internal class Libre2NfcBootstrap(
                 patchInfo = patchInfo,
                 auth = grant.provisioning.toBytes(),
                 generation2 = true,
-                enabledAtSeconds = nowSeconds,
+                enabledAtSeconds = sensorSeconds,
                 sensorStartSeconds = start,
                 address = mac(grant.bleAddress),
                 state = activated.state,
             )
         } else {
-            val payload = Libre2EuCrypto.enableStreamingPayloadEu(uid, patchInfo, nowSeconds)
+            val payload = Libre2EuCrypto.enableStreamingPayloadEu(uid, patchInfo, sensorSeconds)
             val address = command(byteArrayOf(2, 0xa1.toByte(), 7) + payload, 6)
             Libre2Provisioned(
                 uid = uid.copyOf(),
                 patchInfo = patchInfo,
                 auth = ByteArray(0),
                 generation2 = false,
-                enabledAtSeconds = nowSeconds,
+                enabledAtSeconds = sensorSeconds,
                 sensorStartSeconds = start,
                 address = mac(address),
                 state = activated.state,

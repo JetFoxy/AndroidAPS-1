@@ -50,7 +50,7 @@ internal object Libre2TemporalCurrent {
     }
 
     fun projectedRangeCategory(glucose: Float, rate: Float, displayed: Int, quality: Int, low: Int, high: Int): Int {
-        val future = Math.round((rate * 15f + glucose).toDouble()).toInt() and 0xffff
+        val future = Libre2TemporalComponents.lround((rate * 15f + glucose).toDouble()).toInt() and 0xffff
         val short = future.toShort().toInt()
         val initial = if (short < low) 2 else if (short > high) 4 else 3
         return glucoseRangeCategory(displayed, 0, low, high, if (quality != 0) 0 else initial)

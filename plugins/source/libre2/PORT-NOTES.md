@@ -145,6 +145,32 @@ Still missing:
 * The full application build (only `:plugins:source:libre2:*` tasks have been run).
 * A hardware run. Nothing here is proven on a sensor.
 
+## Independent review (2026-12-02)
+
+A reviewer subagent compared every ported file against `d54709218` and re-ran the numeric core
+against the C++ headers on a parameter grid (age 0-30000, factory index 0/1/512/1023, patch types
+0x03/0x31/0x35/0x39/0x74, ADC 0-300, phase 1-5, plus 6 BLE payloads): every intermediate array
+matched bit for bit. Its findings and what was done:
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | **Critical**: the NFC bootstrap stored a Unix `sensorStart` in a state whose clock is the algorithm epoch, so every BLE frame was refused as past wear | Fixed: `Libre2NfcBootstrap` converts to seconds since 2010-01-01 once; the test asserts the stored start is below 1e9 |
+| 2 | Login-failure counter lived in the session, so it could never reach 2 | Fixed: the counter is in `Libre2Client`; two consecutive refused logins stop retries until a scan |
+| 3 | No crypto known-answer tests | Fixed: `Libre2KnownAnswersTest` ports the upstream vectors (Speck block, sensor key, CRC odd-length, CTR wrap, Gen2 BLE login request, NFC enable request, NFC reply keystream, Gen1 vendor payloads and BLE frame) |
+| 4 | The pipeline test only checked determinism | Fixed: the canonical lines are embedded in the test, so a plain `jvmTest` catches a numeric regression |
+| 5 | State file: no fsync, the only good state could be deleted, a torn state was loaded | Fixed: fsync, previous state kept as `state.bin.prev`, `loadState` validates the configuration CRC and falls back to the backup |
+| 6 | `shutdown()` was dead code | Removed; the client thread lives as long as the process by design and `stop()` closes the link |
+| 7 | `connectGatt` before the permission check | Fixed: `permitted()` runs first |
+| 8 | The NFC reader-mode callback wrote Compose state from a binder thread | Fixed: posted to the main thread |
+| 9 | `Math.round` differs from `std::lround` for negative halves | Fixed: an `lround` helper matching C++, used at all four sites |
+
+The multi-vector differential also caught a harness bug: the reference binary processed every
+frame at a fixed minute 240 instead of the frame's own age. Fixed in `libre2-vectors.cpp`.
+
+One deliberate deviation from the upstream Kotlin copy: `Libre2Gen1Crypto.streamingUnlockPayload`
+narrows the unlock counter to 16 bits, as native 0x1a7f84 does; the two only differ past
+65 535 unlocks.
+
 ## Hardware status
 
 None. No sensor has run against this port. Nothing may be published as a reading until the
@@ -173,14 +199,28 @@ they cover app-level lifetimes, not the numeric core.
 python3 plugins/source/libre2/tools/diff-reference.py --upstream /tmp/libre2-src
 ```
 
-It compiles `tools/reference/libre2-vectors.cpp` against the pinned upstream headers, runs the same
-synthetic frame through both sides (`tools/make-synthetic-fram.py`, resources
-`fram-synthetic-1.hex`) and compares the CANONICAL line. Floats are compared as raw bits.
+It compiles `tools/reference/libre2-vectors.cpp` against the pinned upstream headers, runs every
+`src/jvmTest/resources/fram-synthetic-*.hex` through both sides
+(`tools/make-synthetic-fram.py` generates them) and compares the CANONICAL lines field by field.
+Floats are compared as raw bits. Pass `debug` as the reference binary's second argument to dump
+the intermediate arrays (filtered history, corrections, input parameters).
 
-**Result 2026-12-01: MATCH, bit for bit** — glucose, secondary glucose, quality, rate, arrow,
-range category, temperature, history count, filtered and reported glucose, and all 31 history
-points (`minute:glucose:quality`). One synthetic vector at sensor minute 240 through
-activation → `activationComplete` → one scan. Add vectors before extending the supported domain.
+Vectors (all entirely synthetic):
+
+| File | Sensor minute | Patch type | Factory index | ADC |
+|---|---|---|---|---|
+| `fram-synthetic-1.hex` | 240 | 0x31 (15-day) | 512 | 120 |
+| `fram-synthetic-2.hex` | 900 | 0x39 (15-day, family 3) | 200 | 140 |
+| `fram-synthetic-3.hex` | 5000 | 0x74 (10-day, family 7) | 900 | 90 |
+
+**Result 2026-12-02: MATCH, bit for bit on all three** — glucose, secondary glucose, quality,
+rate, arrow, range category, temperature, history count, filtered and reported glucose, and all 31
+history points (`minute:glucose:quality`) per vector. Each goes through activation →
+`activationComplete` → one scan. Add vectors before extending the supported domain.
+
+A first run of vectors 2 and 3 mismatched; the difference was in the harness, not the port: the
+reference binary still processed at a fixed minute 240 instead of the frame's own age. After that
+fix the histories agree even at minute 5000.
 
 ## NFC scope
 

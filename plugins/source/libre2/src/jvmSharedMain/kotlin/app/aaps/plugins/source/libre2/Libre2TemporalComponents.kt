@@ -11,6 +11,10 @@ internal object Libre2TemporalComponents {
 
     class TemporalSample(var glucose: Float = 0f, var status: Int = 0)
 
+    /** C++ std::lround: halfway cases go away from zero, unlike Math.round (half up). */
+    fun lround(value: Double): Long =
+        if (value >= 0.0) Math.floor(value + 0.5).toLong() else Math.ceil(value - 0.5).toLong()
+
     class TemporalFit {
         var slope = 0f
         var intercept = 0f
@@ -208,7 +212,7 @@ internal object Libre2TemporalComponents {
     }
 
     fun roundUnclippedGlucose(v: Float): Int {
-        val rounded = Math.round(v.toDouble())
+        val rounded = lround(v.toDouble())
         return if (rounded < 0) 0 else ((rounded.toFloat()).toLong().toInt() and 0xffff)
     }
 

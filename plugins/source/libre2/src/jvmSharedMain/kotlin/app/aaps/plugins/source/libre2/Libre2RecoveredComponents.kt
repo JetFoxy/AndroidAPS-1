@@ -78,7 +78,8 @@ internal object Libre2RecoveredComponents {
 
     fun decodeFactoryFooter(bytes: ByteArray): FactoryFooter {
         require(bytes.size == 8)
-        var lower = bytes[0].toInt()
+        // The upstream span is uint8_t, so 0x80.. must stay 128..255, not become negative.
+        var lower = bytes[0].toInt() and 0xff
         if (bytes[4].toInt() and 2 != 0) lower = -lower
         return FactoryFooter(
             upper = (bytes[1].toInt() and 0xff) or ((bytes[2].toInt() and 0x3f) shl 8),
