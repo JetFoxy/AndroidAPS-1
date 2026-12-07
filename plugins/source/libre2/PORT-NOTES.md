@@ -1,5 +1,9 @@
 # Libre 2 open driver — port notes
 
+Base branch: **`4.1-dev41-port`** (the upstream AAPS 4.1 dev branch). It was first built on
+`4.0-apex-integration` and rebased onto dev41 on 2026-12-02; only `settings.gradle` and
+`StringOwnerModules.kt` conflicted.
+
 Source of truth: `ctqvva/JugglucoNG` commit **`d54709218`** (merge of PR #937,
 «Remove the Libre 1/2 vendor library»). File paths below are relative to that commit.
 
