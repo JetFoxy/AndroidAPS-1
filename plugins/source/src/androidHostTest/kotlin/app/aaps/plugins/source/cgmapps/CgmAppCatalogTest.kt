@@ -122,6 +122,8 @@ class CgmAppCatalogTest : TestBaseWithProfile() {
         assertThat(apps.missingIds()).isEmpty()
         // The old DexcomPlugin knew this one; the catalog had lost it once
         assertThat(apps.byPackage("com.dexcom.g6.region3.mmol")?.id).isEqualTo(CgmApps.DEXCOM_G6)
+        // JugglucoNG sends the same xDrip broadcast as Juggluco, so the CGM button must find it too
+        assertThat(apps.byPackage("tk.glucodata.ng")?.id).isEqualTo(CgmApps.JUGGLUCO)
         // xDrip broadcasts its readings; the notification reader must not read them a second time
         assertThat(PackageConfig.fromCatalog(apps).isSupportedPackage("com.eveningoutpost.dexdrip")).isFalse()
         assertThat(PackageConfig.fromCatalog(apps).isSupportedPackage("com.dexcom.g7")).isTrue()
