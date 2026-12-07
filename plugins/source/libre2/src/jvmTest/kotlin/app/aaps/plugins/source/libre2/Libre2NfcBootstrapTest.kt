@@ -31,7 +31,8 @@ class Libre2NfcBootstrapTest {
             commands += command.joinToString(",") { "%02x".format(it.toInt() and 0xff) }
             return when {
                 command.size == 3 && command[1].toInt() and 0xff == 0xa1 -> ok(patchInfo)
-                command.size == 5 && command[0].toInt() == 0x1b -> ok(ByteArray(0))
+                command.size == 8 && command[0].toInt() == 2 && (command[1].toInt() and 0xff) == 0xa1 &&
+                    command[3].toInt() == 0x1b -> ok(ByteArray(0))
                 command.size == 4 && command[0].toInt() == 2 && command[1].toInt() == 35 -> {
                     val block = command[2].toInt() and 0xff
                     val count = (command[3].toInt() and 0xff) + 1
@@ -58,8 +59,14 @@ class Libre2NfcBootstrapTest {
         assertEquals("01:02:03:04:05:06", result.address)
         assertEquals(0, result.auth.size)
         assertTrue(Libre2PersistentState.validState(result.state))
+        // The state's start time is in the algorithm epoch, not Unix seconds, or BLE frames
+        // would look past the end of wear.
+        assertTrue(
+            "sensor start must be algorithm seconds",
+            Libre2PersistentState.readU32(result.state, Libre2PersistentState.STATE_HEADER_SIZE) < 1_000_000_000,
+        )
         assertTrue(sensor.commands.first().startsWith("02,a1,07"))
-        assertTrue("activation must be sent", sensor.commands.any { it.startsWith("1b,") })
+        assertTrue("activation must be sent", sensor.commands.any { it.startsWith("02,a1,07,1b,") })
     }
 
     @Test

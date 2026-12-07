@@ -77,7 +77,9 @@ internal object Libre2Gen1Crypto {
 
     fun streamingUnlockPayload(uid: ByteArray, info: ByteArray, enableTime: Int, unlockCount: Int): ByteArray? {
         if (!valid(uid, info)) return null
-        val b = le32(enableTime + unlockCount)
+        // Native 0x1a7f84 narrows the connection counter to 16 bits first; upstream's Kotlin
+        // Gen1 copy does not, which only differs past 65535 unlocks.
+        val b = le32(enableTime + (unlockCount and MASK))
         val ad = usefulFunction(uid, CMD_ACTIVATE, SECRET)
         val ed = usefulFunction(uid, CMD_ENABLE_STREAMING, (enableTime and MASK) xor word(info, 5, 4))
         val t2 = processCrypto(

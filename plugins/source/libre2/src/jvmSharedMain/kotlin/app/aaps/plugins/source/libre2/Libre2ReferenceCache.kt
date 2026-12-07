@@ -55,7 +55,7 @@ internal object Libre2ReferenceCache {
         for (i in 0 until 32) {
             if (first + i > last) break
             if (first + i > previous) {
-                val rounded = Math.round(glucose[i].toDouble()).toInt() and 0xffff
+                val rounded = Libre2TemporalComponents.lround(glucose[i].toDouble()).toInt() and 0xffff
                 cacheFactoryHistory(configuration, rounded.toShort().toInt(), first + i, flags[i])
             }
         }

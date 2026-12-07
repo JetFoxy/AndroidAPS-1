@@ -52,7 +52,9 @@ class Libre2Plugin(
     notificationManager,
 ), BgSource {
 
-    private val client = Libre2Client(context, aapsLogger, Libre2Store(context), persistenceLayer, preferences)
+    // Lazy: a disabled plugin must not start the client's handler thread.
+    private val clientDelegate = lazy { Libre2Client(context, aapsLogger, Libre2Store(context), persistenceLayer, preferences) }
+    private val client by clientDelegate
 
     override fun getPreferenceScreenContent(): PreferenceSubScreenDef = PreferenceSubScreenDef(
         key = "bg_source_settings",
@@ -71,7 +73,7 @@ class Libre2Plugin(
     }
 
     override suspend fun onStop() {
-        client.stop()
+        if (clientDelegate.isInitialized()) client.stop()
         super.onStop()
     }
 }

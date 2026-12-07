@@ -42,6 +42,7 @@ class Libre2SetupActivity : ComponentActivity() {
     private val random = SecureRandom()
 
     private var onTag: ((Tag) -> Unit)? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +63,7 @@ class Libre2SetupActivity : ComponentActivity() {
         runCatching {
             nfc.enableReaderMode(
                 this,
-                { tag -> onTag?.invoke(tag) },
+                { tag -> mainHandler.post { onTag?.invoke(tag) } },
                 NfcAdapter.FLAG_READER_NFC_V or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or
                     NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
                 null,
