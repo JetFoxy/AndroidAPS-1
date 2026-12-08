@@ -548,6 +548,36 @@ The trade-off is the same at every cadence: with the UKF the native series has t
 
 Real 3-minute sessions: two JugglucoNG exports (2026-12-08) yielded 16 three-minute sessions (about 53 days in total, with a 48 h window per dataset). Median MAE with the UKF: grid 1.80 delta / 0.67 short, native 1.19 / 1.08 (native better on delta in 12 of 16 sessions, better on short in 5). Without smoothing: grid 1.67 / 1.49, native 1.98 / 1.81 - native slightly worse on both. Same trade-off as at 1 minute: native wins the smoothed delta, loses the 15 min average. Verdict unchanged: no dominance at 3 minutes, guard stays `< 2.0`. The CSV files stay outside the repo.
 
+### 14.15 Split arms in the full status (delta from one series, averages from the other)
+
+The report also scores the two mixes at the same decision points: delta from the raw arm, short/long from the smoothed one (and the reverse), grouped by cadence.
+
+1-minute (16 datasets), median MAE delta / short:
+
+| arm | delta | short |
+|---|---|---|
+| grid S0 | 0.66 | 1.80 |
+| grid S3 | 3.36 | 0.88 |
+| native S0 | 0.70 | 1.79 |
+| native S3 | 1.82 | 1.32 |
+| raw delta + RTS grid short | 0.70 | 0.88 |
+
+At 1 minute the RTS pass hurts `delta` and helps `shortAvg`, so the mix takes the best of both and Pareto-improves every single arm.
+
+3-minute (17 datasets: `ican` + 16 Juggluco sessions):
+
+| arm | delta | short |
+|---|---|---|
+| grid S0 | 2.53 | 1.61 |
+| grid S3 | 1.69 | 0.57 |
+| native S0 | 2.49 | 1.99 |
+| native S3 | 1.35 | 1.05 |
+| raw delta + RTS grid short | 2.49 | 0.57 |
+
+At 3 minutes RTS helps both windows, so the mix adds nothing over the plain RTS grid, and the native series has the best delta but the worst average. 5-minute controls: native equals grid (S3 0.85 / 0.32 vs S0 1.39 / 0.86).
+
+So the split is an improvement only where RTS attenuates `delta`, which is the 1-minute case; it is not a general fix, and the native series adds nothing to it. The predictive metric stays the gate, and it finds the arms tied after fitting the gain (14.9, 17).
+
 ## 15. Production implementation (2026-12-08)
 
 Next-step 5 is done: the native series was implemented on `4.0-apex-integration` (local commits `63071b21a2`..`8767f89161`) and has since been moved to the research branch `research/ukf-5227`, because it is not production-ready material yet. Deliberate decisions:
