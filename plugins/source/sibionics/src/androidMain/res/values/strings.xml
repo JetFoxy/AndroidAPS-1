@@ -71,6 +71,8 @@
     <string name="sibionics_state_lost">The connection is lost. Connecting again…</string>
     <string name="sibionics_section_link">Connection</string>
     <string name="sibionics_reconnect">Connect again</string>
+    <string name="sibionics_forget_sensor">Forget the sensor</string>
+    <string name="sibionics_forget_sensor_message">The driver stops and does not look for this sensor again. The glucose values already in AAPS stay. To use the sensor again, pair it again.</string>
     <string name="sibionics_row_last_reading">Last reading</string>
     <string name="sibionics_no_reading">No reading yet</string>
     <string name="sibionics_row_battery">Transmitter battery</string>

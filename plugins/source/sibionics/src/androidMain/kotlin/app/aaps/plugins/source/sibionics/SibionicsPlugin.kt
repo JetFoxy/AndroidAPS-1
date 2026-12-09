@@ -196,6 +196,31 @@ class SibionicsPlugin(
         if (manager == null && isEnabled()) startDriver()
     }
 
+    /**
+     * Forgets the paired sensor. The driver stops, the pairing is removed and the sensor is not
+     * looked for again, so no "signal lost" follows a sensor that was taken off. The glucose
+     * values already in AAPS stay. The pairing keys are cleared too: they would pair it again
+     * at the next start.
+     */
+    internal fun forgetSensor() {
+        watchdog?.stop()
+        manager?.stop()
+        manager = null
+        driverListener = null
+        registry.activeRecord()?.let { registry.removeSensor(it.sensorId) }
+        prefs.put(SibionicsPluginKey.QrPayload, "")
+        prefs.put(SibionicsPluginKey.BleAddress, "")
+        listOf(
+            NotificationId.SIBIONICS_SIGNAL_LOST,
+            NotificationId.SIBIONICS_SENSOR_ERROR,
+            NotificationId.SIBIONICS_SENSOR_EXPIRED,
+            NotificationId.SIBIONICS_RESET_REMINDER,
+        ).forEach { aapsNotifications.dismiss(it) }
+        sensorBatteryLevel = -1
+        mutableLastReadingMs.value = 0L
+        mutableLinkState.value = SibionicsLinkState.STOPPED
+    }
+
     /** The user asks to drop the link and connect to the sensor again now. */
     internal fun reconnectNow() {
         val running = manager

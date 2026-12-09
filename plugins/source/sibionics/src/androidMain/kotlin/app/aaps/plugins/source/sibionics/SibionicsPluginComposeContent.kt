@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +45,7 @@ import app.aaps.core.ui.compose.preference.ProvidePreferenceTheme
 /**
  * Plugin screen, in blocks. "Connection" is what happens now: the state of the link, the last
  * reading, and the button that connects again. "Sensor" is what the sensor is: its name, type
- * and life. The two settings blocks are in SibionicsSettingsBlocks.kt and open on a tap.
+ * and life, with the buttons that pair a sensor and forget it. The two settings blocks are in SibionicsSettingsBlocks.kt and open on a tap.
  */
 internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin) : ComposablePluginContent {
 
@@ -56,6 +57,7 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
     ) {
         var pairing by rememberSaveable { mutableStateOf(false) }
         var askToPair by rememberSaveable { mutableStateOf(false) }
+        var askToForget by rememberSaveable { mutableStateOf(false) }
         if (pairing) {
             // The sensor is let go for as long as the wizard is on screen, however it is left.
             // A finished pairing has already started the driver, so resume does nothing then.
@@ -72,14 +74,18 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
             )
             return
         }
-        val record = remember { plugin.activeRecord() }
+        var record by remember { mutableStateOf(plugin.activeRecord()) }
 
         // The section cards read their styling from a composition local that only the plugin
         // preferences screen provides by itself, so this screen provides it.
         ProvidePreferenceTheme {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 if (record != null) LinkBlock()
-                SensorBlock(record, onPair = { if (record == null) pairing = true else askToPair = true })
+                SensorBlock(
+                    record,
+                    onPair = { if (record == null) pairing = true else askToPair = true },
+                    onForget = { askToForget = true },
+                )
                 SibionicsSettingsBlocks(plugin, record?.sensorId)
             }
         }
@@ -93,6 +99,18 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                     pairing = true
                 },
                 onDismiss = { askToPair = false },
+            )
+        }
+        if (askToForget) {
+            OkCancelDialog(
+                title = stringResource(R.string.sibionics_forget_sensor),
+                message = stringResource(R.string.sibionics_forget_sensor_message),
+                onConfirm = {
+                    askToForget = false
+                    plugin.forgetSensor()
+                    record = plugin.activeRecord()
+                },
+                onDismiss = { askToForget = false },
             )
         }
     }
@@ -137,7 +155,7 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
 
     /** What the sensor is: its name, type and address, when it started and when it ends. */
     @Composable
-    private fun SensorBlock(record: SibionicsRegistry.SensorRecord?, onPair: () -> Unit) {
+    private fun SensorBlock(record: SibionicsRegistry.SensorRecord?, onPair: () -> Unit, onForget: () -> Unit) {
         CollapsibleCardSectionContent(
             title = TextRef.AndroidRes(R.string.sibionics_setup_title),
             expanded = true,
@@ -164,6 +182,11 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                     modifier = Modifier.fillMaxWidth().padding(top = AapsSpacing.large),
                     onClick = onPair,
                 ) { Text(stringResource(if (record == null) R.string.sibionics_pair_sensor else R.string.sibionics_pair_new_sensor)) }
+                if (record != null) {
+                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = onForget) {
+                        Text(stringResource(R.string.sibionics_forget_sensor), color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }
