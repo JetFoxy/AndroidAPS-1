@@ -75,6 +75,8 @@ class SibionicsPlugin(
 
     private val registry = SibionicsRegistry(prefs)
     private var manager: SibionicsBleManager? = null
+    /** Made with the first driver start: it needs the real Android context. */
+    private var watchdog: SibionicsWatchdog? = null
 
     override fun getPreferenceScreenContent(): PreferenceSubScreenDef = PreferenceSubScreenDef(
         key = "bg_source_settings",
@@ -183,6 +185,7 @@ class SibionicsPlugin(
      * not advertise, so the wizard could not find it over Bluetooth.
      */
     internal fun pauseForPairing() {
+        watchdog?.stop()
         manager?.stop()
         manager = null
         mutableLinkState.value = SibionicsLinkState.STOPPED
@@ -191,6 +194,16 @@ class SibionicsPlugin(
     /** Connects the paired sensor again when the wizard was left without a new pairing. */
     internal fun resumeAfterPairing() {
         if (manager == null && isEnabled()) startDriver()
+    }
+
+    /** The user asks to drop the link and connect to the sensor again now. */
+    internal fun reconnectNow() {
+        val running = manager
+        if (running == null) {
+            if (isEnabled()) startDriver()
+        } else {
+            running.reconnectNow("user")
+        }
     }
 
     private fun startDriver() {
@@ -227,10 +240,12 @@ class SibionicsPlugin(
             listener = listener,
             anchorSource = AapsCalibrationAnchorSource(persistenceLayer),
         ).also { it.start() }
+        (watchdog ?: SibionicsWatchdog(context) { manager?.watchdogTick() }.also { watchdog = it }).start()
     }
 
     override suspend fun onStop() {
         SibionicsPairingRequest.onSubmitted = null
+        watchdog?.stop()
         manager?.stop()
         manager = null
         mutableLinkState.value = SibionicsLinkState.STOPPED

@@ -43,6 +43,7 @@ internal enum class SibionicsLinkState {
          * detail for the log only and do not change what the user sees.
          */
         fun fromStatus(status: String): SibionicsLinkState? = when (status) {
+            "forced-reconnect-user", "forced-reconnect-watchdog" -> CONNECTING
             "Connected", "Authenticating", "Probing" -> SIGNING_IN
             "Activating"                             -> SIGNED_IN
             "Requesting data"                        -> REQUESTING_DATA

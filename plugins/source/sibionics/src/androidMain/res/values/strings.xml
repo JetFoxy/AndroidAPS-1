@@ -69,22 +69,30 @@
     <string name="sibionics_state_resetting">The reset is sent. The transmitter starts again…</string>
     <string name="sibionics_state_sign_in_failed">The sensor refused the sign-in. Check the sensor type and pair again.</string>
     <string name="sibionics_state_lost">The connection is lost. Connecting again…</string>
-    <string name="sibionics_last_reading" comment="%1$s is a date and time">Last reading: %1$s</string>
-    <string name="sibionics_start_unknown">The sensor has not reported its start time yet.</string>
-    <string name="sibionics_started" comment="%1$s is a date and time">Started: %1$s</string>
-    <string name="sibionics_works_until" comment="%1$s is a date and time">Works until: %1$s</string>
-    <string name="sibionics_end_unknown">The end time is not known for this sensor type.</string>
-    <string name="sibionics_time_over">The sensor time is over.</string>
-    <plurals name="sibionics_days_left">
-        <item quantity="one">%1$d day left</item>
-        <item quantity="other">%1$d days left</item>
+    <string name="sibionics_section_link">Connection</string>
+    <string name="sibionics_reconnect">Connect again</string>
+    <string name="sibionics_row_last_reading">Last reading</string>
+    <string name="sibionics_no_reading">No reading yet</string>
+    <string name="sibionics_row_battery">Transmitter battery</string>
+    <string name="sibionics_battery_value" comment="%1$d is the charge in percent">%1$d%%</string>
+    <string name="sibionics_row_name">Name</string>
+    <string name="sibionics_row_type">Type</string>
+    <string name="sibionics_row_address">Bluetooth address</string>
+    <string name="sibionics_row_started">Started</string>
+    <string name="sibionics_start_unknown">Not reported yet</string>
+    <string name="sibionics_row_works_until">Works until</string>
+    <string name="sibionics_end_unknown">Not known for this type</string>
+    <string name="sibionics_row_time_left">Time left</string>
+    <string name="sibionics_time_over">The sensor time is over</string>
+    <plurals name="sibionics_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
     </plurals>
-    <plurals name="sibionics_hours_left">
-        <item quantity="one">%1$d hour left</item>
-        <item quantity="other">%1$d hours left</item>
+    <plurals name="sibionics_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
     </plurals>
     <string name="sibionics_no_sensor">No sensor paired yet.</string>
-    <string name="sibionics_battery_level">Battery: %1$d%%</string>
     <string name="sibionics_algorithm_selection">Sensor algorithm (advanced)</string>
     <string name="sibionics_algorithm_selection_summary">Calibrated modes use the sensor integrated calibration. Do not combine them with AAPS Linear Calibration: both corrections would stack. Leave STOCK selected and calibrate in AAPS.</string>
     <string name="sibionics_sensitivity_override">Sensitivity override (advanced)</string>
