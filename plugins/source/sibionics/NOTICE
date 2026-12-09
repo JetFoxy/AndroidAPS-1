@@ -65,6 +65,18 @@ as in the port. Changed:
 - Reset: the reset command is sent after the sensor takes the sign-in, as
   Juggluco does (SiGattCallback.java). Before, it was sent ahead of the
   sign-in and the transmitter kept its old session.
+- Connection: the link is opened over Bluetooth LE, and the sensor is first
+  found in a scan when the phone does not know it or the last attempt did
+  not reach it, as Juggluco does (SensorBluetooth.java). Before, the driver
+  connected by the bare address and could not reach the sensor after a
+  phone restart.
+- Watchdog: an Android alarm wakes the driver every two minutes; when the
+  sensor sent nothing for five minutes the link is made anew. The idea is
+  that of Juggluco (SuperGattCallback.reconnect, GattRecoveryAlarm.java).
+  The wait between attempts grows to one minute, not to five.
+- Plugin screen: a "Connect again" button, and the screen is in blocks:
+  the connection, the sensor, and the two settings blocks that open on a
+  tap.
 
 Copyright
 ---------
