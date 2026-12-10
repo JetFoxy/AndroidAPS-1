@@ -8,6 +8,10 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -54,7 +58,7 @@ internal class SibionicsGattClient(
     }
 
     sealed class Event {
-        data class ConnectionState(val generation: Long, val state: Int) : Event()
+        data class ConnectionState(val generation: Long, val state: Int, val status: Int = 0) : Event()
         data class Services(val status: Int) : Event()
         data class NotificationsEnabled(val status: Int) : Event()
         data class Packet(val generation: Long, val bytes: ByteArray) : Event()
@@ -148,7 +152,7 @@ internal class SibionicsGattClient(
                 } else if (event.state == BluetoothProfile.STATE_DISCONNECTED) {
                     connected = false
                     servicesReady = false
-                    listener.onDisconnected(event.generation.toInt())
+                    listener.onDisconnected(event.status)
                 }
             }
 
@@ -267,13 +271,23 @@ internal class SibionicsGattClient(
                 ?.adapter?.getRemoteDevice(address)
         }.getOrNull()
 
+        private val adapter = runCatching {
+            (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        }.getOrNull()
+
         private var gatt: BluetoothGatt? = null
+
+        /** False after a connect attempt that never reached the sensor: the next attempt scans first. */
+        @Volatile
+        private var lastAttemptConnected = true
+        private var scanCallback: ScanCallback? = null
         private var notifyChar: BluetoothGattCharacteristic? = null
         private var writeChar: BluetoothGattCharacteristic? = null
 
         private val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-                onEvent(Event.ConnectionState(generation(), newState))
+                if (newState == BluetoothProfile.STATE_CONNECTED) lastAttemptConnected = true
+                onEvent(Event.ConnectionState(generation(), newState, status))
             }
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -307,13 +321,61 @@ internal class SibionicsGattClient(
             }
         }
 
+        /**
+         * Opens the link. After a phone restart Android no longer knows the sensor: it was only
+         * ever seen in a scan, and that memory is gone. A connect by the bare address then fails
+         * every time. So when the phone does not know the device, or the last attempt did not
+         * reach it, the sensor is first found in a scan and the link is opened to the device the
+         * scan gives. Juggluco scans before it connects as well.
+         */
+        @Synchronized
         override fun connect(): Boolean {
+            stopScan()
             gatt?.close()
-            gatt = device?.connectGatt(appContext, false, callback)
+            gatt = null
+            val device = device ?: return false
+            val known = runCatching { device.type != BluetoothDevice.DEVICE_TYPE_UNKNOWN }.getOrDefault(false)
+            val scanFirst = !known || !lastAttemptConnected
+            lastAttemptConnected = false
+            if (scanFirst && startScan(device.address)) return true
+            return open(device)
+        }
+
+        private fun open(target: BluetoothDevice): Boolean {
+            gatt = target.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
             return gatt != null
         }
 
-        override fun disconnect() { gatt?.disconnect() }
+        private fun startScan(address: String): Boolean {
+            val scanner = runCatching { adapter?.bluetoothLeScanner }.getOrNull() ?: return false
+            val found = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult) = onFound(this, result.device)
+            }
+            val filter = ScanFilter.Builder().setDeviceAddress(address).build()
+            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            return runCatching { scanner.startScan(listOf(filter), settings, found) }
+                .onSuccess { scanCallback = found }
+                .isSuccess
+        }
+
+        @Synchronized
+        private fun onFound(from: ScanCallback, target: BluetoothDevice) {
+            if (scanCallback !== from) return
+            stopScan()
+            open(target)
+        }
+
+        private fun stopScan() {
+            val running = scanCallback ?: return
+            scanCallback = null
+            runCatching { adapter?.bluetoothLeScanner?.stopScan(running) }
+        }
+
+        @Synchronized
+        override fun disconnect() {
+            stopScan()
+            gatt?.disconnect()
+        }
 
         override fun discoverServices(): Boolean = gatt?.discoverServices() != null
 
@@ -343,7 +405,9 @@ internal class SibionicsGattClient(
             return gatt?.readCharacteristic(characteristic) == true
         }
 
+        @Synchronized
         override fun close() {
+            stopScan()
             gatt?.close()
             gatt = null
         }

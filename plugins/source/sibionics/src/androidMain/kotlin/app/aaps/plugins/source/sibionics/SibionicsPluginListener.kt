@@ -26,6 +26,7 @@ internal class SibionicsPluginListener(
     private val onSessionStarted: (Long) -> Unit = {},
     private val onLinkState: (SibionicsLinkState) -> Unit = {},
     private val onReadingTime: (Long) -> Unit = {},
+    private val onDriverError: (String?) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : SibionicsBleManager.Listener {
 
@@ -51,6 +52,7 @@ internal class SibionicsPluginListener(
         notifications.dismiss(NotificationId.SIBIONICS_SENSOR_ERROR)
         notifications.dismiss(NotificationId.SIBIONICS_SIGNAL_LOST)
         sensorError = false
+        onDriverError(null)
         lastReadingAtMs = clock()
         onReadingTime(lastReadingAtMs)
         onLinkState(SibionicsLinkState.STREAMING)
@@ -66,6 +68,7 @@ internal class SibionicsPluginListener(
 
     override fun onError(message: String) {
         sensorError = true
+        onDriverError(message)
         notifications.post(NotificationId.SIBIONICS_SENSOR_ERROR, message)
     }
 

@@ -11,6 +11,7 @@ import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
@@ -167,6 +168,37 @@ class SibionicsPluginTest {
         assertTrue("handleReadings waited for the database insert", returnedBeforeInsert)
         assertTrue("the queued insert never ran", insertEntered.await(5, TimeUnit.SECONDS))
         assertTrue("the commit callback never ran", committed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun aForgottenSensorIsNotPairedAgainAtTheNextStart() {
+        val prefs = FakePreferences()
+        val registry = SibionicsRegistry(prefs.prefs)
+        val other = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
+        registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:02", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_002")
+        prefs.prefs.put(SibionicsPluginKey.QrPayload, "06830130000002")
+        prefs.prefs.put(SibionicsPluginKey.BleAddress, "AA:BB:CC:DD:EE:02")
+        val notifications = mock(NotificationManager::class.java)
+        val plugin = SibionicsPlugin(
+            mock(Context::class.java),
+            mock(AAPSLogger::class.java),
+            mock(TextResolver::class.java),
+            prefs.prefs,
+            mock(Config::class.java),
+            notifications,
+            mock(PersistenceLayer::class.java),
+            mock(ActivePlugin::class.java),
+        )
+
+        plugin.forgetSensor()
+
+        val restored = SibionicsRegistry(prefs.prefs)
+        assertEquals(null, restored.activeRecord())
+        assertEquals(listOf(other.sensorId), restored.persistedRecords().map { it.sensorId })
+        assertEquals("", prefs.prefs.get(SibionicsPluginKey.QrPayload))
+        assertEquals("", prefs.prefs.get(SibionicsPluginKey.BleAddress))
+        assertEquals(null, plugin.activeRecord())
+        verify(notifications).dismiss(NotificationId.SIBIONICS_SIGNAL_LOST)
     }
 
     @Test

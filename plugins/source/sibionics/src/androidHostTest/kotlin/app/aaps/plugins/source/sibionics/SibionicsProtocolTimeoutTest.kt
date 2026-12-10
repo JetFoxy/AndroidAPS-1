@@ -104,6 +104,69 @@ class SibionicsProtocolTimeoutTest {
     }
 
     @Test
+    fun theWatchdogLeavesALinkThatTalksAlone() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.nowMs += SibionicsBleManager.WATCHDOG_SILENCE_MS - 1
+
+        f.manager.watchdogTick()
+
+        assertEquals(1, f.ops.connects)
+        assertFalse(f.listener.statuses.contains("forced-reconnect-watchdog"))
+    }
+
+    @Test
+    fun theWatchdogConnectsAgainWhenTheSensorIsSilent() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.nowMs += SibionicsBleManager.WATCHDOG_SILENCE_MS
+
+        f.manager.watchdogTick()
+
+        assertTrue(f.listener.statuses.contains("forced-reconnect-watchdog"))
+        assertEquals(2, f.ops.connects)
+        // The silence is counted anew, so the next tick does not force one more reconnect.
+        f.manager.watchdogTick()
+        assertEquals(2, f.ops.connects)
+    }
+
+    @Test
+    fun aPacketKeepsTheWatchdogQuiet() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.nowMs += SibionicsBleManager.WATCHDOG_SILENCE_MS - 1
+        f.handshake(DATA_REQUESTED)
+        f.nowMs += SibionicsBleManager.WATCHDOG_SILENCE_MS - 1
+
+        f.manager.watchdogTick()
+
+        assertEquals(1, f.ops.connects)
+    }
+
+    @Test
+    fun theUserCanConnectAgainAtOnce() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+
+        f.manager.reconnectNow("user")
+
+        assertTrue(f.listener.statuses.contains("forced-reconnect-user"))
+        assertEquals(1, f.ops.closes)
+        assertEquals(2, f.ops.connects)
+    }
+
+    @Test
+    fun aStoppedDriverIsNotConnectedAgain() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.manager.stop()
+        f.nowMs += SibionicsBleManager.WATCHDOG_SILENCE_MS
+
+        f.manager.watchdogTick()
+        f.manager.reconnectNow("user")
+
+        assertEquals(1, f.ops.connects)
+    }
+
+    @Test
     fun anUnansweredAuthWalksTheVariantKeyGroups() {
         val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
         f.ready()

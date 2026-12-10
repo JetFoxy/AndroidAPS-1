@@ -14,6 +14,7 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
@@ -75,14 +76,13 @@ class SibionicsPlugin(
 
     private val registry = SibionicsRegistry(prefs)
     private var manager: SibionicsBleManager? = null
+    /** Made with the first driver start: it needs the real Android context. */
+    private var watchdog: SibionicsWatchdog? = null
 
     override fun getPreferenceScreenContent(): PreferenceSubScreenDef = PreferenceSubScreenDef(
         key = "bg_source_settings",
         title = pluginDescription.pluginName!!,
-        items = listOf(
-            BooleanKey.BgSourceUploadToNs,
-            SibionicsAdvancedKey.AutoResetDays,
-        ),
+        items = listOf(BooleanKey.BgSourceUploadToNs),
         icon = pluginDescription.icon,
     )
 
@@ -99,6 +99,15 @@ class SibionicsPlugin(
 
     /** When the last reading came in, or 0 before the first one of this app run. */
     internal val lastReadingMs: StateFlow<Long> = mutableLastReadingMs
+
+    private val mutableDriverError = MutableStateFlow<String?>(null)
+
+    /** The error the driver reported last, or null. The next reading clears it. */
+    internal val driverError: StateFlow<String?> = mutableDriverError
+
+    /** The end of the sensor the alarm was already shown for, so it sounds once. */
+    @Volatile
+    private var endAlarmShownForMs = 0L
     private var cgmInsertChannel: Channel<CgmBatch>? = null
     private var cgmInsertJob: Job? = null
 
@@ -183,6 +192,7 @@ class SibionicsPlugin(
      * not advertise, so the wizard could not find it over Bluetooth.
      */
     internal fun pauseForPairing() {
+        watchdog?.stop()
         manager?.stop()
         manager = null
         mutableLinkState.value = SibionicsLinkState.STOPPED
@@ -191,6 +201,78 @@ class SibionicsPlugin(
     /** Connects the paired sensor again when the wizard was left without a new pairing. */
     internal fun resumeAfterPairing() {
         if (manager == null && isEnabled()) startDriver()
+    }
+
+    /**
+     * Forgets the paired sensor. The driver stops, the pairing is removed and the sensor is not
+     * looked for again, so no "signal lost" follows a sensor that was taken off. The glucose
+     * values already in AAPS stay. The pairing keys are cleared too: they would pair it again
+     * at the next start.
+     */
+    internal fun forgetSensor() {
+        watchdog?.stop()
+        manager?.stop()
+        manager = null
+        driverListener = null
+        registry.activeRecord()?.let { registry.removeSensor(it.sensorId) }
+        prefs.put(SibionicsPluginKey.QrPayload, "")
+        prefs.put(SibionicsPluginKey.BleAddress, "")
+        listOf(
+            NotificationId.SIBIONICS_SIGNAL_LOST,
+            NotificationId.SIBIONICS_SENSOR_ERROR,
+            NotificationId.SIBIONICS_SENSOR_EXPIRED,
+            NotificationId.SIBIONICS_RESET_REMINDER,
+        ).forEach { aapsNotifications.dismiss(it) }
+        sensorBatteryLevel = -1
+        mutableLastReadingMs.value = 0L
+        mutableDriverError.value = null
+        mutableLinkState.value = SibionicsLinkState.STOPPED
+    }
+
+    internal fun autoResetOn(): Boolean = SibionicsResetPolicy.isEnabled(prefs.get(SibionicsAdvancedKey.AutoResetDays).toIntOrNull() ?: SibionicsResetPolicy.ENABLED_DAYS)
+
+    /** Applies at once: the running driver takes the new value without a new connection. */
+    internal fun setAutoReset(on: Boolean) {
+        val days = if (on) SibionicsResetPolicy.ENABLED_DAYS else SibionicsResetPolicy.DISABLED_DAYS
+        prefs.put(SibionicsAdvancedKey.AutoResetDays, days.toString())
+        registry.activeRecord()?.let { registry.saveAutoResetDays(it.sensorId, days) }
+        manager?.reloadAutoResetDays()
+    }
+
+    /** Hours before the end of the sensor at which the alarm sounds; 0 is off. */
+    internal fun endAlarmHours(): Int = prefs.get(SibionicsAdvancedKey.EndAlarmHours).toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    internal fun setEndAlarmHours(hours: Int) {
+        prefs.put(SibionicsAdvancedKey.EndAlarmHours, hours.toString())
+        endAlarmShownForMs = 0L
+    }
+
+    /**
+     * Sounds the alarm once when the sensor is in its last hours. The watchdog calls this, so it
+     * also runs while the phone sleeps.
+     */
+    internal fun checkEndAlarm(nowMs: Long = System.currentTimeMillis()) {
+        val life = sensorLife() ?: return
+        val endMs = life.endMs ?: return
+        if (endAlarmShownForMs == endMs || !life.endAlarmDue(nowMs, endAlarmHours())) return
+        endAlarmShownForMs = endMs
+        val hours = life.hoursToEnd(nowMs)
+        aapsNotifications.post(
+            id = NotificationId.SIBIONICS_SENSOR_EXPIRED,
+            text = context.resources.getQuantityString(R.plurals.sibionics_end_alarm_text, hours, hours),
+            level = NotificationLevel.URGENT,
+            validMinutes = 0,
+        )
+    }
+
+    /** The user asks to drop the link and connect to the sensor again now. */
+    internal fun reconnectNow() {
+        val running = manager
+        if (running == null) {
+            if (isEnabled()) startDriver()
+        } else {
+            running.reconnectNow("user")
+        }
     }
 
     private fun startDriver() {
@@ -217,7 +299,9 @@ class SibionicsPlugin(
             onSessionStarted = { startMs -> pluginScope.launch { ensureSensorChange(record.sensorId, startMs) } },
             onLinkState = { mutableLinkState.value = it },
             onReadingTime = { mutableLastReadingMs.value = it },
+            onDriverError = { mutableDriverError.value = it },
         )
+        mutableDriverError.value = null
         mutableLinkState.value = SibionicsLinkState.CONNECTING
         driverListener = listener
         manager = SibionicsBleManager.create(
@@ -227,10 +311,15 @@ class SibionicsPlugin(
             listener = listener,
             anchorSource = AapsCalibrationAnchorSource(persistenceLayer),
         ).also { it.start() }
+        (watchdog ?: SibionicsWatchdog(context) {
+            manager?.watchdogTick()
+            checkEndAlarm()
+        }.also { watchdog = it }).start()
     }
 
     override suspend fun onStop() {
         SibionicsPairingRequest.onSubmitted = null
+        watchdog?.stop()
         manager?.stop()
         manager = null
         mutableLinkState.value = SibionicsLinkState.STOPPED

@@ -30,6 +30,25 @@ class SibionicsSensorLifeTest {
     }
 
     @Test
+    fun theEndAlarmIsDueOnlyInTheLastHoursOfTheSensor() {
+        val life = SibionicsSensorLife.of(start, SibionicsConstants.Variant.HEMATONIX)!!
+        val end = start + 14 * day
+        assertFalse(life.endAlarmDue(end - 24 * hour - 1, 24))
+        assertTrue(life.endAlarmDue(end - 24 * hour, 24))
+        assertTrue(life.endAlarmDue(end - 1, 24))
+        assertFalse(life.endAlarmDue(end, 24))
+        assertFalse(life.endAlarmDue(end - hour, 0))
+        assertEquals(24, life.hoursToEnd(end - 24 * hour))
+        assertEquals(1, life.hoursToEnd(end - 1))
+    }
+
+    @Test
+    fun noEndAlarmForASensorWithoutAKnownEnd() {
+        val life = SibionicsSensorLife.of(start, SibionicsConstants.Variant.GS3)!!
+        assertFalse(life.endAlarmDue(start + 400 * day, 24))
+    }
+
+    @Test
     fun aGs3HasAStartAndNoEnd() {
         val life = SibionicsSensorLife.of(start, SibionicsConstants.Variant.GS3)
         assertEquals(start, life?.startMs)

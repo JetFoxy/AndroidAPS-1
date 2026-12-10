@@ -117,15 +117,27 @@ internal class SibionicsBleManager(
     /** Consecutive reconnect failures; reset as soon as the sensor delivers a page again. */
     private val reconnectAttempts = AtomicInteger()
 
+    /** When the sensor last sent anything, or when the driver last started to connect anew. */
+    @Volatile
+    private var lastPacketAtMs = 0L
+
     private var latestGlucoseMgdl = Float.NaN
     private var latestRateMgdlPerMin = Float.NaN
     private var latestReadingTimeMs = 0L
 
-    private val autoResetDays = SibionicsResetPolicy.normalizedDays(
+    @Volatile
+    private var autoResetDays = storedAutoResetDays()
+
+    private fun storedAutoResetDays(): Int = SibionicsResetPolicy.normalizedDays(
         record.variant,
         registry.loadAutoResetDays(record.sensorId),
         registry.hasAutoResetSetting(record.sensorId),
     )
+
+    /** Takes the auto reset setting again after the user changed it, without a new connection. */
+    fun reloadAutoResetDays() {
+        autoResetDays = storedAutoResetDays()
+    }
 
     @Volatile
     private var autoResetNotBeforeMs = registry.loadAutoResetNotBeforeMs(record.sensorId)
@@ -210,6 +222,7 @@ internal class SibionicsBleManager(
         }
 
         override fun onPacket(bytes: ByteArray) {
+            lastPacketAtMs = clock()
             dispatcher.dispatch(bytes)
         }
 
@@ -231,6 +244,7 @@ internal class SibionicsBleManager(
         }
 
         override fun onDisconnected(status: Int) {
+            listener.onStatus("disconnected-status-$status")
             dispatcher.invalidateSession()
             clearProtocolTimeouts()
             marshal { resetBatterySession() }
@@ -372,12 +386,41 @@ internal class SibionicsBleManager(
 
     fun start() {
         stopped = false
+        lastPacketAtMs = clock()
         reconnectAttempts.set(0)
         handler.removeCallbacks(expiryCheckRunnable)
         handler.postDelayed(expiryCheckRunnable, EXPIRY_CHECK_INTERVAL_MS)
         scheduleConnectCallbackTimeout(0L)
         transport.connect(0)
     }
+
+    /**
+     * Drops the link and connects again at once, with the wait between attempts back at its
+     * shortest. The user asks for it with a button; the watchdog asks for it too.
+     */
+    fun reconnectNow(reason: String) = marshal(
+        Runnable {
+            if (stopped) return@Runnable
+            listener.onStatus("forced-reconnect-$reason")
+            lastPacketAtMs = clock()
+            reconnectAttempts.set(0)
+            resetAwaitingDisconnect = false
+            reconnect(0L)
+        },
+    )
+
+    /**
+     * The watchdog. Android calls it by an alarm, so it also runs while the phone sleeps and the
+     * timers of the driver stand still. A sensor sends a packet every minute; when nothing came
+     * for [WATCHDOG_SILENCE_MS], whatever the driver is waiting for is given up and the link is
+     * made anew. Juggluco guards its link the same way (SuperGattCallback.reconnect).
+     */
+    fun watchdogTick() = marshal(
+        Runnable {
+            if (stopped || resetAwaitingDisconnect) return@Runnable
+            if (clock() - lastPacketAtMs >= WATCHDOG_SILENCE_MS) reconnectNow("watchdog")
+        },
+    )
 
     fun stop() {
         stopped = true
@@ -1249,7 +1292,8 @@ internal class SibionicsBleManager(
         const val CHINESE_POLL_RETRY_DELAY_MS = 1_000L
         const val UNREQUESTED_PAGE_MAX_CONNECTIONS = 8
         const val ANCHOR_CACHE_TTL_MS = 5L * 60L * 1000L
-        const val MAX_RECONNECT_DELAY_MS = 5L * 60L * 1000L
+        const val MAX_RECONNECT_DELAY_MS = 60L * 1000L
+        const val WATCHDOG_SILENCE_MS = 5L * 60L * 1000L
         private const val MAX_RECONNECT_SHIFT = 6
         const val WORKER_JOIN_TIMEOUT_MS = 2_000L
         const val EXPIRY_CHECK_INTERVAL_MS = 60L * 60L * 1000L
