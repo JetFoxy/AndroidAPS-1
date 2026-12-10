@@ -787,6 +787,8 @@ internal class SibionicsBleManager(
     )
 
     private fun anchorsForSession(nowMs: Long): List<SibionicsCalibrationAnchor> {
+        // A calibration plugin of AAPS corrects the readings itself: no anchors, so nothing stacks.
+        if (anchorSource.suspended()) return emptyList()
         val sessionStartMs = startTimeMs
         if (sessionStartMs <= 0L) {
             anchorCacheStartMs = Long.MIN_VALUE

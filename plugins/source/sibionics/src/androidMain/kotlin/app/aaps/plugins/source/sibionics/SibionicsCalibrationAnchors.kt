@@ -14,6 +14,12 @@ internal interface SibionicsCalibrationAnchorSource {
 
     fun anchors(sessionStartMs: Long): List<SibionicsCalibrationAnchor>
 
+    /**
+     * True while a calibration plugin of AAPS is selected. Then the driver gets no anchors, so its
+     * own calibration does not stack on the one AAPS applies. Checked on every reading, not cached.
+     */
+    fun suspended(): Boolean = false
+
     object None : SibionicsCalibrationAnchorSource {
         override fun anchors(sessionStartMs: Long): List<SibionicsCalibrationAnchor> = emptyList()
     }
@@ -43,7 +49,10 @@ internal object SibionicsCalibrationAnchors {
  */
 internal class AapsCalibrationAnchorSource(
     private val persistenceLayer: PersistenceLayer,
+    private val aapsCalibrationActive: () -> Boolean,
 ) : SibionicsCalibrationAnchorSource {
+
+    override fun suspended(): Boolean = aapsCalibrationActive()
 
     override fun anchors(sessionStartMs: Long): List<SibionicsCalibrationAnchor> =
         runCatching {
