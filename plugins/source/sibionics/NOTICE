@@ -79,6 +79,12 @@ as in the port. Changed:
   tap.
 - A "Forget the sensor" button: the driver stops, the pairing is removed
   and the sensor is not looked for again.
+- Plugin screen: the last error of the driver is shown until the next
+  reading. The auto reset of Sibionics 2 is set on the plugin screen, not
+  in the preferences.
+- An alarm a chosen number of hours before the end of the sensor, for the
+  types with a known lifetime.
+- Russian translation of the plugin strings.
 
 Copyright
 ---------
