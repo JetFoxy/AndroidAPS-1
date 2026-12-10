@@ -27,6 +27,7 @@ import app.aaps.plugins.calibration.CalibrationFit
 internal actual fun CalibrationScatterChart(
     entries: List<CAL>,
     fit: CalibrationFit?,
+    curve: List<Pair<Double, Double>>,
     selectedEntryId: Long?,
     now: Long,
     glucoseUnit: GlucoseUnit,

@@ -24,6 +24,8 @@ import app.aaps.plugins.calibration.CalibrationFit
 internal expect fun CalibrationScatterChart(
     entries: List<CAL>,
     fit: CalibrationFit?,
+    /** Sensor mg/dL to calibrated mg/dL, drawn as a curve when not empty (JugglucoNG calibration). */
+    curve: List<Pair<Double, Double>>,
     selectedEntryId: Long?,
     now: Long,
     glucoseUnit: GlucoseUnit,

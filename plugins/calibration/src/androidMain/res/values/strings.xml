@@ -36,4 +36,8 @@
     <string name="jugglucong_weight_mode_fresh">Fresh: old entries fade fast</string>
     <string name="jugglucong_weight_mode_balanced">Balanced</string>
     <string name="jugglucong_weight_mode_stable">Stable: old entries fade slowly</string>
+    <string name="jugglucong_limit_correction_title">Limit the correction</string>
+    <string name="jugglucong_limit_correction_summary">The calibrated value stays within 3 mmol/L (54 mg/dL) of the sensor value</string>
+    <string name="cal_status_jugglucong_no_entries">Add a fingerstick entry to start the calibration.</string>
+    <string name="cal_status_jugglucong_applied" comment="%1$s is the name of the calibration algorithm">Calibration applied: %1$s</string>
 </resources>

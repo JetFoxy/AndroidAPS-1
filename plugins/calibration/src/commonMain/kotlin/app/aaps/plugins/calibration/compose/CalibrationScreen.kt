@@ -59,10 +59,12 @@ internal fun CalibrationScreen(
     onNavigateBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val title = stringResource(CalibrationStrings.linear_calibration_name)
+    val title = stringResource(
+        if (state.jugglucoNgAlgorithm != null) CalibrationStrings.jugglucong_calibration_name else CalibrationStrings.linear_calibration_name
+    )
     val backDesc = stringResource(CoreUiStrings.back)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(title) {
         setToolbarConfig(
             ToolbarConfig(
                 title = title,
@@ -183,6 +185,12 @@ private fun StatusCard(
                 state.isInWarmUp                       ->
                     stringResource(CalibrationStrings.cal_status_warmup, formatTime(state.warmUpEndsAt ?: 0L))
 
+                state.jugglucoNgAlgorithm != null && state.entries.isEmpty() ->
+                    stringResource(CalibrationStrings.cal_status_jugglucong_no_entries)
+
+                state.jugglucoNgAlgorithm != null      ->
+                    stringResource(CalibrationStrings.cal_status_jugglucong_applied, stringResource(state.jugglucoNgAlgorithm))
+
                 state.fit == null                      ->
                     stringResource(CalibrationStrings.cal_status_need_more_entries, state.entries.size)
 
@@ -238,6 +246,7 @@ private fun ChartCard(
             CalibrationScatterChart(
                 entries = state.entries,
                 fit = state.fit,
+                curve = state.curve,
                 selectedEntryId = state.selectedEntryId,
                 now = state.now,
                 glucoseUnit = state.glucoseUnit

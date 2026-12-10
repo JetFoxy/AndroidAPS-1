@@ -34,4 +34,8 @@
     <string name="jugglucong_weight_mode_fresh">Свежие: старые замеры быстро теряют вес</string>
     <string name="jugglucong_weight_mode_balanced">Сбалансированно</string>
     <string name="jugglucong_weight_mode_stable">Стабильно: старые замеры теряют вес медленно</string>
+    <string name="jugglucong_limit_correction_title">Ограничить поправку</string>
+    <string name="jugglucong_limit_correction_summary">Откалиброванное значение отличается от значения сенсора не больше чем на 3 ммоль/л (54 мг/дл)</string>
+    <string name="cal_status_jugglucong_no_entries">Добавьте замер глюкометром, чтобы калибровка заработала.</string>
+    <string name="cal_status_jugglucong_applied">Калибровка применена: %1$s</string>
 </resources>

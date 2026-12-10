@@ -41,6 +41,7 @@ private const val LONGEST_AXIS_LABEL_SAMPLE = "22.2"
 internal actual fun CalibrationScatterChart(
     entries: List<CAL>,
     fit: CalibrationFit?,
+    curve: List<Pair<Double, Double>>,
     selectedEntryId: Long?,
     now: Long,
     glucoseUnit: GlucoseUnit,
@@ -103,6 +104,7 @@ internal actual fun CalibrationScatterChart(
         fit?.takeIf { it.isApplicable }?.let {
             drawRegressionLine(::xToPx, ::yToPx, axisMin, axisMax, it, regressionColor)
         }
+        drawCurve(::xToPx, ::yToPx, axisMin, axisMax, curve, regressionColor)
         drawEntries(entries, selectedEntryId, now, ::xToPx, ::yToPx, dotColor, selectedColor, selectedHaloColor, density)
     }
 }
@@ -234,6 +236,32 @@ private fun DrawScope.drawRegressionLine(
             end = Offset(xToPx(x2), yToPx(y2)),
             strokeWidth = 2.5.dp.toPx()
         )
+    }
+}
+
+/** The calibration curve as short segments; a segment with an end outside the axis range is not drawn. */
+private fun DrawScope.drawCurve(
+    xToPx: (Float) -> Float,
+    yToPx: (Float) -> Float,
+    axisMin: Float,
+    axisMax: Float,
+    curve: List<Pair<Double, Double>>,
+    color: Color
+) {
+    val range = axisMin..axisMax
+    curve.zipWithNext().forEach { (a, b) ->
+        val x1 = a.first.toFloat()
+        val y1 = a.second.toFloat()
+        val x2 = b.first.toFloat()
+        val y2 = b.second.toFloat()
+        if (x1 in range && y1 in range && x2 in range && y2 in range) {
+            drawLine(
+                color = color,
+                start = Offset(xToPx(x1), yToPx(y1)),
+                end = Offset(xToPx(x2), yToPx(y2)),
+                strokeWidth = 2.5.dp.toPx()
+            )
+        }
     }
 }
 

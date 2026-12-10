@@ -11,12 +11,17 @@ import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.aps.GlucoseStatusSMB
 import app.aaps.core.interfaces.calibration.AddEntryResult
 import app.aaps.core.interfaces.calibration.CalibrationContext
+import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
+import app.aaps.core.interfaces.notifications.NotificationAction
+import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.calibration.jugglucong.CalibrationMath
+import app.aaps.plugins.calibration.keys.JugglucoNgCalibrationBooleanKey
 import app.aaps.plugins.calibration.keys.JugglucoNgCalibrationStringKey
 import app.aaps.shared.tests.TestBase
 import app.aaps.shared.tests.generatedTextResolver
@@ -26,7 +31,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -39,6 +46,7 @@ class JugglucoNgCalibrationPluginTest : TestBase() {
     @Mock lateinit var notificationManager: NotificationManager
     @Mock lateinit var glucoseStatusProvider: GlucoseStatusProvider
     @Mock lateinit var preferences: Preferences
+    @Mock lateinit var config: Config
 
     private lateinit var plugin: JugglucoNgCalibrationPlugin
 
@@ -52,8 +60,101 @@ class JugglucoNgCalibrationPluginTest : TestBase() {
         whenever(persistenceLayer.getValidCalibrationEntriesSince(any())).thenReturn(emptyList())
         whenever(preferences.get(JugglucoNgCalibrationStringKey.Algorithm)).thenReturn(CalibrationMath.ALG_SANE_WEIGHTED_OLS)
         whenever(preferences.get(JugglucoNgCalibrationStringKey.WeightMode)).thenReturn(CalibrationMath.WEIGHT_FRESH)
+        whenever(preferences.get(JugglucoNgCalibrationBooleanKey.LimitCorrection)).thenReturn(true)
+        whenever(persistenceLayer.getTherapyEventDataFromToTime(any(), any())).thenReturn(emptyList())
+        whenever(dateUtil.timeString(any())).thenReturn("12:00")
         plugin = JugglucoNgCalibrationPlugin(
-            aapsLogger, rh, preferences, notificationManager, dateUtil, persistenceLayer, glucoseStatusProvider, rxBus
+            aapsLogger, rh, preferences, notificationManager, dateUtil, persistenceLayer, glucoseStatusProvider, rxBus, config
+        )
+    }
+
+    // ------------ limit of the correction ------------
+
+    @Test
+    fun limitCorrection_keepsTheCorrectionWithin54MgdlEitherWay() {
+        assertThat(JugglucoNgCalibrationPlugin.limitCorrection(100.0, 200.0)).isEqualTo(154.0)
+        assertThat(JugglucoNgCalibrationPlugin.limitCorrection(200.0, 100.0)).isEqualTo(146.0)
+        assertThat(JugglucoNgCalibrationPlugin.limitCorrection(100.0, 130.0)).isEqualTo(130.0)
+    }
+
+    @Test
+    fun calibrate_bigCorrection_isLimitedWhenTheSwitchIsOn() = runTest {
+        // One entry 90 mg/dL above the sensor: a plain offset of +90.
+        whenever(persistenceLayer.getValidCalibrationEntriesSince(any())).thenReturn(listOf(entry(sensor = 100.0, fs = 190.0, hoursAgo = 3)))
+        val data = series()
+        plugin.calibrate(data, CalibrationContext.NONE)
+        assertThat(data.all { it.calibrated == 150.0 + 54.0 }).isTrue()
+    }
+
+    @Test
+    fun calibrate_bigCorrection_isNotLimitedWhenTheSwitchIsOff() = runTest {
+        whenever(preferences.get(JugglucoNgCalibrationBooleanKey.LimitCorrection)).thenReturn(false)
+        whenever(persistenceLayer.getValidCalibrationEntriesSince(any())).thenReturn(listOf(entry(sensor = 100.0, fs = 190.0, hoursAgo = 3)))
+        val data = series()
+        plugin.calibrate(data, CalibrationContext.NONE)
+        assertThat(data.all { it.calibrated == 150.0 + 90.0 }).isTrue()
+    }
+
+    // ------------ curve for the screen ------------
+
+    @Test
+    fun curve_noEntries_isEmpty() {
+        assertThat(plugin.curve(emptyList(), now)).isEmpty()
+    }
+
+    @Test
+    fun curve_followsTheCalibrationAndTheLimit() {
+        val curve = plugin.curve(listOf(entry(sensor = 100.0, fs = 190.0, hoursAgo = 3)), now)
+        assertThat(curve.first().first).isEqualTo(40.0)
+        assertThat(curve.last().first).isEqualTo(400.0)
+        assertThat(curve.all { (sensor, calibrated) -> calibrated == sensor + 54.0 }).isTrue()
+    }
+
+    // ------------ sensor change notice ------------
+
+    @Test
+    fun calibrate_gapDetected_postsNotification() = runTest {
+        plugin.calibrate(gapData(), CalibrationContext.NONE)
+        verify(notificationManager).post(
+            eq(NotificationId.SENSOR_CHANGE_DETECTED),
+            any<String>(),
+            any<NotificationLevel>(),
+            any<Int>(),
+            anyOrNull(),
+            any<List<NotificationAction>>(),
+            anyOrNull()
+        )
+    }
+
+    @Test
+    fun calibrate_gapOnClient_postsNoNotification() = runTest {
+        whenever(config.AAPSCLIENT).thenReturn(true)
+        plugin.calibrate(gapData(), CalibrationContext.NONE)
+        verifyNoNotice()
+    }
+
+    @Test
+    fun calibrate_gapWithNearbySensorChange_postsNoNotification() = runTest {
+        whenever(persistenceLayer.getTherapyEventDataFromToTime(any(), any())).thenReturn(listOf(sensorChange(now - T.mins(35).msecs())))
+        plugin.calibrate(gapData(), CalibrationContext.NONE)
+        verifyNoNotice()
+    }
+
+    private fun gapData() = mutableListOf(
+        value(now, 150.0),
+        value(now - T.mins(60).msecs(), 150.0),
+        value(now - T.mins(65).msecs(), 150.0)
+    )
+
+    private fun verifyNoNotice() {
+        verify(notificationManager, never()).post(
+            any<NotificationId>(),
+            any<String>(),
+            any<NotificationLevel>(),
+            any<Int>(),
+            anyOrNull(),
+            any<List<NotificationAction>>(),
+            anyOrNull()
         )
     }
 
@@ -143,6 +244,9 @@ class JugglucoNgCalibrationPluginTest : TestBase() {
     }
 
     // ------------ helpers ------------
+
+    private fun entry(sensor: Double, fs: Double, hoursAgo: Long) =
+        CAL(id = 0L, timestamp = now - T.hours(hoursAgo).msecs(), fingerstickMgdl = fs, sensorMgdlAtPairing = sensor)
 
     private fun entries() = listOf(
         CAL(id = 0L, timestamp = now - T.hours(6).msecs(), fingerstickMgdl = 110.0, sensorMgdlAtPairing = 100.0),
