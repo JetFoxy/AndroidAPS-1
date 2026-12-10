@@ -22,4 +22,16 @@
     <string name="cal_no_entries">Измерений глюкометром пока нет.</string>
     <string name="cal_entry_pair">Глюкометр %1$s → сенсор %2$s (Δ %3$s)</string>
     <string name="cal_chart_entry_readout">Запись %1$d/%2$d · %3$s · сенсор %4$s → ГК %5$s</string>
+    <string name="jugglucong_calibration_name">Калибровка JugglucoNG</string>
+    <string name="description_jugglucong_calibration">"Калибровка по вашим измерениям глюкометром алгоритмами JugglucoNG. Часть из них нелинейные: поправка может быть разной для низкого и высокого сахара. Правила те же, что у линейной калибровки: действует с начала текущей сессии сенсора, первые 2 часа пропускаются."</string>
+    <string name="jugglucong_algorithm_title">Алгоритм</string>
+    <string name="jugglucong_algorithm_sane_weighted_ols">Взвешенная прямая с подтяжкой к ближайшему замеру</string>
+    <string name="jugglucong_algorithm_xdrip_median_slope">Медианный наклон (как в xDrip)</string>
+    <string name="jugglucong_algorithm_robust_regression">Устойчивая прямая (выбросы весят меньше)</string>
+    <string name="jugglucong_algorithm_elastic_interpolation">Гибкая: своя прямая для каждого уровня сахара (нелинейная)</string>
+    <string name="jugglucong_algorithm_adaptive_ensemble">Адаптивная смесь всех четырёх (нелинейная)</string>
+    <string name="jugglucong_weight_mode_title">Вес старых замеров</string>
+    <string name="jugglucong_weight_mode_fresh">Свежие: старые замеры быстро теряют вес</string>
+    <string name="jugglucong_weight_mode_balanced">Сбалансированно</string>
+    <string name="jugglucong_weight_mode_stable">Стабильно: старые замеры теряют вес медленно</string>
 </resources>
