@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -20,21 +22,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.compose.preference.CollapsibleCardSectionContent
 import java.util.Locale
 
 /**
- * The two settings that change the emitted values: the algorithm and the sensitivity. They are
- * here and not in the generic preference screen, so a model is described in words and the
+ * The settings of the driver. The algorithm and the sensitivity change the emitted values. They
+ * are here and not in the generic preference screen, so a model is described in words and the
  * sensitivity is set with a slider. Both apply at once: the driver starts again with a fresh
  * algorithm state that is rebuilt from the source journal.
+ *
+ * The alarm before the end of the sensor and the auto reset of a Sibionics 2 transmitter follow.
+ * They apply at once and do not touch the connection.
  *
  * Each block is closed until the user taps it, and shows its current choice while closed.
  */
 @Composable
-internal fun SibionicsSettingsBlocks(plugin: SibionicsPlugin, sensorId: String?) {
+internal fun SibionicsSettingsBlocks(plugin: SibionicsPlugin, record: SibionicsRegistry.SensorRecord?) {
+    val sensorId = record?.sensorId
     var algorithmOpen by rememberSaveable { mutableStateOf(false) }
     var sensitivityOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -122,6 +129,65 @@ internal fun SibionicsSettingsBlocks(plugin: SibionicsPlugin, sensorId: String?)
             Text(stringResource(R.string.sibionics_sensitivity_override_summary), style = MaterialTheme.typography.bodySmall)
         }
     }
+
+    EndAlarmBlock(plugin)
+    if (record?.variant == SibionicsConstants.Variant.SIBIONICS2) AutoResetBlock(plugin)
+}
+
+@Composable
+private fun EndAlarmBlock(plugin: SibionicsPlugin) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var hours by remember { mutableStateOf(plugin.endAlarmHours()) }
+    CollapsibleCardSectionContent(
+        title = TextRef.AndroidRes(R.string.sibionics_end_alarm_section),
+        summaryItems = listOf(TextRef.Literal(endAlarmLabel(hours))),
+        expanded = open,
+        onToggle = { open = !open },
+        icon = Icons.Filled.Notifications,
+    ) {
+        BlockColumn {
+            Text(stringResource(R.string.sibionics_end_alarm_summary), style = MaterialTheme.typography.bodySmall)
+            // A value kept from before that is not in the list is shown too, so the choice is never empty.
+            (END_ALARM_CHOICES + hours).distinct().sorted().forEach { candidate ->
+                val pick = {
+                    hours = candidate
+                    plugin.setEndAlarmHours(candidate)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectable(selected = hours == candidate, onClick = pick),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = hours == candidate, onClick = pick)
+                    Text(endAlarmLabel(candidate), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun endAlarmLabel(hours: Int): String =
+    if (hours > 0) pluralStringResource(R.plurals.sibionics_hours, hours, hours) else stringResource(R.string.sibionics_end_alarm_off)
+
+@Composable
+private fun AutoResetBlock(plugin: SibionicsPlugin) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var on by remember { mutableStateOf(plugin.autoResetOn()) }
+    CollapsibleCardSectionContent(
+        title = TextRef.AndroidRes(R.string.sibionics_auto_reset_days),
+        summaryItems = listOf(TextRef.AndroidRes(if (on) R.string.sibionics_auto_reset_22 else R.string.sibionics_auto_reset_off)),
+        expanded = open,
+        onToggle = { open = !open },
+        icon = Icons.Filled.Refresh,
+    ) {
+        BlockColumn {
+            SwitchRow(stringResource(R.string.sibionics_auto_reset_22), on) {
+                on = it
+                plugin.setAutoReset(it)
+            }
+            Text(stringResource(R.string.sibionics_auto_reset_summary), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -147,3 +213,6 @@ private fun modelLabel(model: SibionicsCustomAlgorithmModel): Int = when (model)
 private fun formatSensitivity(value: Float): String = String.format(Locale.getDefault(), "%.2f", value)
 
 private const val DEFAULT_SENSITIVITY = 1.6f
+
+/** Hours before the end of the sensor the user can choose for the alarm; 0 is off. */
+private val END_ALARM_CHOICES = listOf(0, 2, 6, 12, 24)

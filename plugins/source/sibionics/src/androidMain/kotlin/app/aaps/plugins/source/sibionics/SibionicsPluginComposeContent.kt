@@ -45,7 +45,8 @@ import app.aaps.core.ui.compose.preference.ProvidePreferenceTheme
 /**
  * Plugin screen, in blocks. "Connection" is what happens now: the state of the link, the last
  * reading, and the button that connects again. "Sensor" is what the sensor is: its name, type
- * and life, with the buttons that pair a sensor and forget it. The two settings blocks are in SibionicsSettingsBlocks.kt and open on a tap.
+ * and life, with the buttons that pair a sensor and forget it. The settings blocks are in
+ * SibionicsSettingsBlocks.kt and open on a tap.
  */
 internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin) : ComposablePluginContent {
 
@@ -86,7 +87,7 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                     onPair = { if (record == null) pairing = true else askToPair = true },
                     onForget = { askToForget = true },
                 )
-                SibionicsSettingsBlocks(plugin, record?.sensorId)
+                SibionicsSettingsBlocks(plugin, record)
             }
         }
 
@@ -115,11 +116,12 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
         }
     }
 
-    /** What happens now: the state of the link, the last reading, the battery, and "connect again". */
+    /** What happens now: the state of the link, the error of the driver if there is one, the last reading, the battery, and "connect again". */
     @Composable
     private fun LinkBlock() {
         val state by plugin.linkState.collectAsStateWithLifecycle()
         val lastReadingMs by plugin.lastReadingMs.collectAsStateWithLifecycle()
+        val driverError by plugin.driverError.collectAsStateWithLifecycle()
         CollapsibleCardSectionContent(
             title = TextRef.AndroidRes(R.string.sibionics_section_link),
             expanded = true,
@@ -133,6 +135,13 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (state == SibionicsLinkState.SIGN_IN_FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
+                driverError?.let {
+                    Text(
+                        stringResource(R.string.sibionics_driver_error, it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 RowDivider()
                 InfoRow(
                     stringResource(R.string.sibionics_row_last_reading),

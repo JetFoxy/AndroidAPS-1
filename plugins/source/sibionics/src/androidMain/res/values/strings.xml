@@ -70,6 +70,7 @@
     <string name="sibionics_state_sign_in_failed">The sensor refused the sign-in. Check the sensor type and pair again.</string>
     <string name="sibionics_state_lost">The connection is lost. Connecting again…</string>
     <string name="sibionics_section_link">Connection</string>
+    <string name="sibionics_driver_error" comment="%1$s is the error text of the driver">Driver error: %1$s</string>
     <string name="sibionics_reconnect">Connect again</string>
     <string name="sibionics_forget_sensor">Forget the sensor</string>
     <string name="sibionics_forget_sensor_message">The driver stops and does not look for this sensor again. The glucose values already in AAPS stay. To use the sensor again, pair it again.</string>
@@ -102,6 +103,13 @@
     <string name="sibionics_auto_reset_22">Near day 22</string>
     <string name="sibionics_auto_reset_off">Off</string>
     <string name="sibionics_auto_reset_summary">Resets a Sibionics 2 transmitter near day 22, preferring a steady glucose window. A safety reset still runs before expiry when this is off. Other sensor types ignore the setting.</string>
+    <string name="sibionics_end_alarm_section">Alarm before the sensor ends</string>
+    <string name="sibionics_end_alarm_off">Off</string>
+    <string name="sibionics_end_alarm_summary">AAPS sounds an alarm once when this much time is left to the end of the sensor. It works only when the end of the sensor is known.</string>
+    <plurals name="sibionics_end_alarm_text">
+        <item quantity="one">The Sibionics sensor ends in about %1$d hour.</item>
+        <item quantity="other">The Sibionics sensor ends in about %1$d hours.</item>
+    </plurals>
     <string name="sibionics_reset_reminder_text">The sensor reaches its reset point in about %1$d hours. Reset it in time to keep it running.</string>
     <string name="sibionics_reset_now">Reset now</string>
     <string name="sibionics_reset_postpone">Postpone 2 hours</string>

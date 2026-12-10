@@ -56,4 +56,12 @@ enum class SibionicsAdvancedKey(
         ),
         summary = TextRef.AndroidRes(R.string.sibionics_auto_reset_summary),
     ),
+
+    /** Hours before the end of the sensor at which AAPS sounds an alarm; 0 is off. Set on the plugin screen. */
+    EndAlarmHours(
+        "sibionics_end_alarm_hours",
+        "24",
+        TextRef.AndroidRes(R.string.sibionics_end_alarm_section),
+        summary = TextRef.AndroidRes(R.string.sibionics_end_alarm_summary),
+    ),
 }

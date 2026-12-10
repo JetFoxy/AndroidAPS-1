@@ -26,6 +26,13 @@ internal data class SibionicsSensorLife(val startMs: Long, val endMs: Long?) {
 
     fun isOver(nowMs: Long): Boolean = endMs != null && nowMs >= endMs
 
+    /** True in the last [hours] hours of the sensor. Never true when the alarm is off (0) or the end is not known. */
+    fun endAlarmDue(nowMs: Long, hours: Int): Boolean =
+        endMs != null && hours > 0 && nowMs >= endMs - hours * HOUR_MS && nowMs < endMs
+
+    /** Hours left to the end, rounded up. */
+    fun hoursToEnd(nowMs: Long): Int = ((leftMs(nowMs) + HOUR_MS - 1) / HOUR_MS).toInt()
+
     companion object {
 
         private const val HOUR_MS = 60L * 60L * 1000L

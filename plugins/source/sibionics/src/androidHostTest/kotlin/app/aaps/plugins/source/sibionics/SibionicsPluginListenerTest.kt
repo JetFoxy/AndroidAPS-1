@@ -99,8 +99,20 @@ class SibionicsPluginListenerTest {
         onBatteryLevel = {},
         onResetNow = { resetNow++ },
         onPostponeReset = { postponedUntil = it },
+        onDriverError = { driverErrors += it },
         clock = { now },
     )
+
+    private val driverErrors = mutableListOf<String?>()
+
+    @Test
+    fun aDriverErrorIsReportedAndTheNextReadingClearsIt() {
+        val l = listener()
+        l.onError("Sibionics write failed")
+        assertEquals(listOf<String?>("Sibionics write failed"), driverErrors)
+        l.onReadings(emptyList())
+        assertEquals(listOf("Sibionics write failed", null), driverErrors)
+    }
 
     @Test
     fun readingsDismissTheSignalLostNotification() {

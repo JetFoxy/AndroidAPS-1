@@ -125,11 +125,19 @@ internal class SibionicsBleManager(
     private var latestRateMgdlPerMin = Float.NaN
     private var latestReadingTimeMs = 0L
 
-    private val autoResetDays = SibionicsResetPolicy.normalizedDays(
+    @Volatile
+    private var autoResetDays = storedAutoResetDays()
+
+    private fun storedAutoResetDays(): Int = SibionicsResetPolicy.normalizedDays(
         record.variant,
         registry.loadAutoResetDays(record.sensorId),
         registry.hasAutoResetSetting(record.sensorId),
     )
+
+    /** Takes the auto reset setting again after the user changed it, without a new connection. */
+    fun reloadAutoResetDays() {
+        autoResetDays = storedAutoResetDays()
+    }
 
     @Volatile
     private var autoResetNotBeforeMs = registry.loadAutoResetNotBeforeMs(record.sensorId)
