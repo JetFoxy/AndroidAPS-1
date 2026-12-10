@@ -65,6 +65,9 @@ as in the port. Changed:
 - Reset: the reset command is sent after the sensor takes the sign-in, as
   Juggluco does (SiGattCallback.java). Before, it was sent ahead of the
   sign-in and the transmitter kept its old session.
+- Sensor integrated calibration: paused while a calibration plugin of AAPS
+  (any but "No calibration") is selected, so the two corrections do not
+  stack. The plugin screen says so.
 
 Copyright
 ---------

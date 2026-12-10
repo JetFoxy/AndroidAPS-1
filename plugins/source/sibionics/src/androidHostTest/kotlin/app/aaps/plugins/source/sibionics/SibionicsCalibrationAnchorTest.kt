@@ -27,12 +27,17 @@ class SibionicsCalibrationAnchorTest {
         override fun onDisconnected() = Unit
     }
 
-    private class RecordingAnchors(private val anchors: List<SibionicsCalibrationAnchor>) : SibionicsCalibrationAnchorSource {
+    private class RecordingAnchors(
+        private val anchors: List<SibionicsCalibrationAnchor>,
+        private val suspended: Boolean = false,
+    ) : SibionicsCalibrationAnchorSource {
         val requestedStarts = mutableListOf<Long>()
         override fun anchors(sessionStartMs: Long): List<SibionicsCalibrationAnchor> {
             requestedStarts += sessionStartMs
             return anchors
         }
+
+        override fun suspended(): Boolean = suspended
     }
 
     private val baseSeconds = 1_700_000_000L
@@ -165,6 +170,17 @@ class SibionicsCalibrationAnchorTest {
 
         assertTrue("stock=$stock calibrated=$calibrated", calibrated > stock + 20f)
         assertEquals(listOf(sessionStartMs), source!!.requestedStarts)
+    }
+
+    // A calibration plugin of AAPS is selected: the driver's own calibration is paused, nothing stacks.
+    @Test
+    fun aSuspendedSourceGivesTheStockReadingAndIsNotQueried() {
+        val anchor = SibionicsCalibrationAnchor(sensorMmol = 8f, referenceMmol = 10f, timestampMs = sessionStartMs + index * 60_000L)
+        val (stock, _) = emitOne(SibionicsAlgorithmSelection.STOCK, SibionicsCalibrationAnchorSource.None)
+        val (paused, source) = emitOne(SibionicsAlgorithmSelection.STOCK_CALIBRATED, RecordingAnchors(listOf(anchor), suspended = true))
+
+        assertEquals(stock, paused, 0.001f)
+        assertEquals(emptyList<Long>(), source!!.requestedStarts)
     }
 
     @Test

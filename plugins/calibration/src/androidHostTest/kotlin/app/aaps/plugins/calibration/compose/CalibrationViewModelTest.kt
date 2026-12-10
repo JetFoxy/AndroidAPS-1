@@ -4,6 +4,8 @@ import app.aaps.core.data.model.CAL
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.TE
 import app.aaps.core.interfaces.bolus.BatchExecutor
+import app.aaps.core.interfaces.calibration.Calibration
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.profile.ProfileUtil
@@ -50,6 +52,8 @@ internal class CalibrationViewModelTest {
     @Mock private lateinit var rxBus: RxBus
     @Mock private lateinit var config: Config
     @Mock private lateinit var batchExecutor: BatchExecutor
+    @Mock private lateinit var activePlugin: ActivePlugin
+    @Mock private lateinit var calibration: Calibration
 
     @BeforeEach
     fun setUp() {
@@ -60,6 +64,7 @@ internal class CalibrationViewModelTest {
         whenever(persistenceLayer.observeChanges(TE::class)).thenReturn(emptyFlow())
         whenever(dateUtil.now()).thenReturn(0L)
         whenever(profileUtil.units).thenReturn(GlucoseUnit.MGDL)
+        whenever(activePlugin.activeCalibration).thenReturn(calibration)
     }
 
     @AfterEach
@@ -68,7 +73,7 @@ internal class CalibrationViewModelTest {
     }
 
     private fun viewModel() =
-        CalibrationViewModel(persistenceLayer, profileUtil, dateUtil, rh, rxBus, config, batchExecutor)
+        CalibrationViewModel(persistenceLayer, profileUtil, dateUtil, rh, rxBus, config, batchExecutor, activePlugin)
 
     @Test
     fun uiState_hasEmptySessionDefaults() {

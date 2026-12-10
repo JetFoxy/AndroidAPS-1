@@ -52,7 +52,8 @@
     <string name="sibionics_algorithm_model_summary">Stock is the vendor algorithm and the recommended default. The other models re-estimate the sensor signal and are for advanced users.</string>
     <string name="sibionics_algorithm_section">Sensor algorithm</string>
     <string name="sibionics_sensor_calibration">Sensor integrated calibration (advanced)</string>
-    <string name="sibionics_sensor_calibration_summary">Uses the sensor\'s own integrated calibration. Leave this off while AAPS Linear Calibration is active - the two corrections would stack.</string>
+    <string name="sibionics_sensor_calibration_summary">Uses the sensor\'s own integrated calibration. It is paused while a calibration plugin of AAPS is selected, so the two corrections do not stack.</string>
+    <string name="sibionics_sensor_calibration_paused">Paused: a calibration plugin of AAPS is selected and corrects the readings.</string>
     <string name="sibionics_sensitivity_override_title">Override sensor sensitivity</string>
     <string name="sibionics_sensitivity_override_summary">Advanced. The value scales the sensor signal; 1.00 leaves it unchanged. Auto uses the sensitivity carried by the sensor code.</string>
     <string name="sibionics_sensitivity_value">Sensitivity</string>

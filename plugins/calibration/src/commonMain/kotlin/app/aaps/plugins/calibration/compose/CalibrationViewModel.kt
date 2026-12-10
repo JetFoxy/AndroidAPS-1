@@ -12,11 +12,13 @@ import app.aaps.core.interfaces.bolus.BatchExecutor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.observeChanges
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.ui.clientcontrol.RecordRemoval
+import app.aaps.plugins.calibration.JugglucoNgCalibrationPlugin
 import app.aaps.plugins.calibration.fitLinearCalibration
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -52,7 +54,8 @@ class CalibrationViewModel(
     rh: TextResolver,
     rxBus: RxBus,
     config: Config,
-    batchExecutor: BatchExecutor
+    batchExecutor: BatchExecutor,
+    private val activePlugin: ActivePlugin
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CalibrationUiState())
@@ -83,6 +86,10 @@ class CalibrationViewModel(
         val entries = if (sessionStart != null) persistenceLayer.getValidCalibrationEntriesSince(sessionStart) else emptyList()
         val warmUpEndsAt = sessionStart?.plus(WARM_UP_DURATION_MS)
         val isInWarmUp = warmUpEndsAt != null && now < warmUpEndsAt
+        // The JugglucoNG calibration has no single line: the screen shows its curve instead.
+        val jugglucoNg = activePlugin.activeCalibration as? JugglucoNgCalibrationPlugin
+        val curve = jugglucoNg?.curve(entries, now) ?: emptyList()
+        val algorithm = jugglucoNg?.algorithmName
         _uiState.update { previous ->
             val previousSelectionStillPresent = previous.selectedEntryId != null &&
                 entries.any { it.id == previous.selectedEntryId }
@@ -95,10 +102,12 @@ class CalibrationViewModel(
                 warmUpEndsAt = warmUpEndsAt,
                 isInWarmUp = isInWarmUp,
                 entries = entries,
-                fit = fitLinearCalibration(entries, now),
+                fit = if (jugglucoNg == null) fitLinearCalibration(entries, now) else null,
                 now = now,
                 selectedEntryId = selectedEntryId,
-                glucoseUnit = profileUtil.units
+                glucoseUnit = profileUtil.units,
+                jugglucoNgAlgorithm = algorithm,
+                curve = curve
             )
         }
     }

@@ -24,4 +24,20 @@
     <string name="cal_no_entries">No fingerstick entries yet.</string>
     <string name="cal_entry_pair">Fingerstick %1$s → sensor %2$s (Δ %3$s)</string>
     <string name="cal_chart_entry_readout">Entry %1$d/%2$d · %3$s · sensor %4$s → BG %5$s</string>
+    <string name="jugglucong_calibration_name">JugglucoNG calibration</string>
+    <string name="description_jugglucong_calibration">"Calibration from your fingerstick entries with the algorithms of JugglucoNG. Some of them are not linear: the correction can be different for low and for high BG. Same rules as the linear calibration: it starts with the current sensor session and skips the first 2 hours."</string>
+    <string name="jugglucong_algorithm_title">Algorithm</string>
+    <string name="jugglucong_algorithm_sane_weighted_ols">Weighted line with a pull to the nearest entry</string>
+    <string name="jugglucong_algorithm_xdrip_median_slope">Median slope (xDrip style)</string>
+    <string name="jugglucong_algorithm_robust_regression">Robust line (outliers count less)</string>
+    <string name="jugglucong_algorithm_elastic_interpolation">Elastic: own line for each BG level (not linear)</string>
+    <string name="jugglucong_algorithm_adaptive_ensemble">Adaptive mix of all four (not linear)</string>
+    <string name="jugglucong_weight_mode_title">Weight of old entries</string>
+    <string name="jugglucong_weight_mode_fresh">Fresh: old entries fade fast</string>
+    <string name="jugglucong_weight_mode_balanced">Balanced</string>
+    <string name="jugglucong_weight_mode_stable">Stable: old entries fade slowly</string>
+    <string name="jugglucong_limit_correction_title">Limit the correction</string>
+    <string name="jugglucong_limit_correction_summary">The calibrated value stays within 3 mmol/L (54 mg/dL) of the sensor value</string>
+    <string name="cal_status_jugglucong_no_entries">Add a fingerstick entry to start the calibration.</string>
+    <string name="cal_status_jugglucong_applied" comment="%1$s is the name of the calibration algorithm">Calibration applied: %1$s</string>
 </resources>
