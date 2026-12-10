@@ -21,12 +21,16 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.NotificationAction
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.plugin.EnforcedState
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventCalibrationChanged
+import app.aaps.core.interfaces.source.CalibrationMode
+import app.aaps.core.interfaces.source.activeBgSourceOrNull
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
@@ -77,14 +81,18 @@ class JugglucoNgCalibrationPlugin(
     private val persistenceLayer: PersistenceLayer,
     private val glucoseStatusProvider: GlucoseStatusProvider,
     private val rxBus: RxBus,
-    private val config: Config
+    private val config: Config,
+    activePlugin: ActivePlugin
 ) : PluginBaseWithPreferences(
     pluginDescription = PluginDescription()
         .mainType(PluginType.CALIBRATION)
         .icon(IcCalibration)
         .pluginName(CalibrationStrings.jugglucong_calibration_name)
         .description(CalibrationStrings.description_jugglucong_calibration)
-        .composeContent { CalibrationComposeContent() },
+        .composeContent { CalibrationComposeContent() }
+        // The same rule as in LinearCalibrationPlugin: off unless the BG source leaves calibration to AAPS,
+        // so values that are calibrated already are not corrected twice.
+        .enforce(EnforcedState.Disabled) { (activePlugin.activeBgSourceOrNull()?.calibrationMode ?: CalibrationMode.AAPS) != CalibrationMode.AAPS },
     ownPreferences = JugglucoNgCalibrationStringKey.entries + JugglucoNgCalibrationBooleanKey.entries,
     aapsLogger = aapsLogger,
     rh = rh,
@@ -136,6 +144,11 @@ class JugglucoNgCalibrationPlugin(
         context: CalibrationContext
     ): MutableList<InMemoryGlucoseValue> {
         if (data.isEmpty()) return data
+        // Some sources learn their calibration mode only after the plugins are elected: checked here too.
+        if (enforcedState() == EnforcedState.Disabled) {
+            aapsLogger.debug(LTag.GLUCOSE) { "JugglucoNgCalibration: the BG source calibrates its sensor itself, identity" }
+            return data
+        }
 
         val sessionStart = context.sensorSessionStart
             ?: persistenceLayer.getLastTherapyRecordUpToNow(TE.Type.SENSOR_CHANGE)?.timestamp

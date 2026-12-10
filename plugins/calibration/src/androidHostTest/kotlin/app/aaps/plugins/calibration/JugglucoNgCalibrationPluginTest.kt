@@ -18,6 +18,10 @@ import app.aaps.core.interfaces.notifications.NotificationAction
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.plugin.EnforcedState
+import app.aaps.core.interfaces.source.BgSource
+import app.aaps.core.interfaces.source.CalibrationMode
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.calibration.jugglucong.CalibrationMath
@@ -34,6 +38,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -47,6 +52,7 @@ class JugglucoNgCalibrationPluginTest : TestBase() {
     @Mock lateinit var glucoseStatusProvider: GlucoseStatusProvider
     @Mock lateinit var preferences: Preferences
     @Mock lateinit var config: Config
+    @Mock lateinit var activePlugin: ActivePlugin
 
     private lateinit var plugin: JugglucoNgCalibrationPlugin
 
@@ -64,8 +70,41 @@ class JugglucoNgCalibrationPluginTest : TestBase() {
         whenever(persistenceLayer.getTherapyEventDataFromToTime(any(), any())).thenReturn(emptyList())
         whenever(dateUtil.timeString(any())).thenReturn("12:00")
         plugin = JugglucoNgCalibrationPlugin(
-            aapsLogger, rh, preferences, notificationManager, dateUtil, persistenceLayer, glucoseStatusProvider, rxBus, config
+            aapsLogger, rh, preferences, notificationManager, dateUtil, persistenceLayer, glucoseStatusProvider, rxBus, config, activePlugin
         )
+    }
+
+    // ------------ enforcement ------------
+
+    /** The active BG source and its calibration mode. A Mockito mock does not run interface defaults. */
+    private fun bgSource(mode: CalibrationMode) {
+        val source = mock<BgSource>()
+        whenever(source.calibrationMode).thenReturn(mode)
+        whenever(activePlugin.activeBgSource).thenReturn(source)
+    }
+
+    /** The source, its vendor app or the pump calibrates: a fit on top would correct twice. */
+    @Test
+    fun isOff_whileTheSourceCalibratesItself() {
+        for (mode in listOf(CalibrationMode.SOURCE, CalibrationMode.OWN_APP, CalibrationMode.PUMP)) {
+            bgSource(mode)
+            assertThat(plugin.enforcedState()).isEqualTo(EnforcedState.Disabled)
+        }
+    }
+
+    @Test
+    fun isTheUsersChoice_withASourceThatDoesNotCalibrate() {
+        bgSource(CalibrationMode.AAPS)
+        assertThat(plugin.enforcedState()).isNull()
+    }
+
+    @Test
+    fun calibrate_sourceThatCalibratesItself_returnsIdentity() = runTest {
+        bgSource(CalibrationMode.OWN_APP)
+        whenever(persistenceLayer.getValidCalibrationEntriesSince(any())).thenReturn(listOf(entry(sensor = 100.0, fs = 190.0, hoursAgo = 3)))
+        val data = series()
+        plugin.calibrate(data, CalibrationContext.NONE)
+        assertThat(data.all { it.calibrated == null }).isTrue()
     }
 
     // ------------ limit of the correction ------------

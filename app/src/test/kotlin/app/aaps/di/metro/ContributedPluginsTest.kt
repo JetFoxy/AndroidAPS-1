@@ -1,5 +1,6 @@
 package app.aaps.di.metro
 
+import app.aaps.plugins.calibration.JugglucoNgCalibrationPlugin
 import app.aaps.plugins.calibration.LinearCalibrationPlugin
 import app.aaps.plugins.calibration.NoCalibrationPlugin
 import app.aaps.plugins.sensitivity.SensitivityAAPSPlugin
@@ -45,7 +46,7 @@ class ContributedPluginsTest {
             // smoothing
             600, 610, 620, 630,
             // calibration
-            700, 710,
+            700, 710, 720,
             // constraints, every-build bucket only
             800, 850, 860,
             1000
@@ -155,6 +156,7 @@ class ContributedPluginsTest {
         assertThat(plugins[630]).isInstanceOf(UnscentedKalmanFilterPlugin::class.java)
         assertThat(plugins[700]).isInstanceOf(NoCalibrationPlugin::class.java)
         assertThat(plugins[710]).isInstanceOf(LinearCalibrationPlugin::class.java)
+        assertThat(plugins[720]).isInstanceOf(JugglucoNgCalibrationPlugin::class.java)
     }
 
     /**
