@@ -2,12 +2,25 @@ THIRD-PARTY / UPSTREAM NOTICE
 =============================
 Module: :plugins:source:sibionics (Sibionics native CGM driver)
 
+Vendor algorithm code: none
+---------------------------
+This driver contains NO code derived from the vendor's native libraries.
+Glucose is computed from the validated raw sensor value with our own models.
+The values can differ from the values in the Sibionics app.
+
+No author's consent can license the vendor's algorithm. None of it is
+shipped in this repository.
+
+JugglucoNG / Juggluco provenance
+-------------------------------
+The JugglucoNG/Juggluco GPL-3.0 provenance applies only to the BLE protocol
+observations listed in plugins/source/sibionics/PORT-NOTES.md.
+
 This AndroidAPS tree is licensed under the GNU Affero General Public License
-v3 (see the repository root LICENSE.txt). Substantial portions of this module
-are derived from JugglucoNG (GNU GPL v3), which is a fork of Juggluco
-(GNU GPL v3). Combined distribution of this app remains under AGPL-3 with the
-GPL-3 obligations respected for the derived parts (GPLv3 section 13, AGPL
-compatibility).
+v3 (see the repository root LICENSE.txt). JugglucoNG is a fork of Juggluco,
+and both are under GPL-3.0. The combined distribution of this app remains
+under AGPL-3, with the GPL-3 obligations respected for the derived parts
+(GPLv3 section 13, AGPL compatibility).
 
 Upstream projects
 -----------------
@@ -15,7 +28,8 @@ JugglucoNG
   Repository:  https://github.com/ctqvva/JugglucoNG
   License:     GNU General Public License v3.0 (LICENSE.txt in that repository)
   Lineage:     fork of Juggluco by Jaap Korthals Altes
-  Port state:  the files listed in plugins/source/sibionics/PORT-NOTES.md
+  Port state:  the BLE protocol observations listed in
+               plugins/source/sibionics/PORT-NOTES.md
 
 Juggluco
   Repository:  https://github.com/j-kaltes/Juggluco
@@ -31,23 +45,15 @@ AAPS port of the driver
                branch carries it over to AndroidAPS 4.0.1 and changes the
                parts listed under "Changes made on top of the port".
 
-What was ported
----------------
-The Sibionics protocol, BLE state machine and timers, session/reset policy,
-V115G and V116A exact algorithm cores, the adaptive V2 estimator, the source
-journal and rebuild path, noise/trend/battery helpers, and the pairing/settings
-screens were translated from the JugglucoNG Kotlin sources into this AAPS
-module. The algorithm cores deliberately stay close to the upstream structure
-and naming. Plugins/source/sibionics/PORT-NOTES.md records what was ported,
-what was not, and where this module intentionally differs.
-
 Changes made on top of the port
 -------------------------------
-Made in December 2026. The driver core, the protocol and the algorithms are
-as in the port. Changed:
+Made in December 2026. Changed:
 
 - Base: the port is carried on the AAPS `dev41` line, which this pull request
   targets.
+- Algorithm: the vendor-derived exact cores and the probe-sensitivity
+  decoder were removed. The driver now uses a validated raw baseline with
+  our own models. Values can differ from the Sibionics app.
 - Pairing: one wizard inside the plugin screen replaces the setup activity.
   Its order is the order of Juggluco (PhotoScan.java): the sensor code, then
   the sensor type, and for a Sibionics 2 the transmitter code and the

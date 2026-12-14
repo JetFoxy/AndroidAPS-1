@@ -7,7 +7,7 @@ Test task used by P1 (`<TEST>`): `:plugins:source:sibionics:jvmTest` (jvm target
 Exclusion log — every JugglucoNG file NOT ported in P1 gets a line here with its reason.
 - SibionicsStartupRecovery.kt + SibionicsStartupRecoveryTest.kt — deferred to Task 4 (depends on SibionicsAlgorithmRebuilder/SibionicsAlgorithmContext, algorithm-layer cluster).
 - SibionicsObservationCadenceTest.kt — deferred to Task 4 (references SibionicsReplayHarness / sensor-observation types from the algorithm layer).
-- SibionicsProbeSensitivityTest.kt — deferred to Task 4/P2 (exercises SibionicsRegistry.buildIdentity gating alongside the decoder; the decoder itself is covered by the probe TSV replay in the registry tests). Registry is P2.
+- SibionicsProbeSensitivityTest.kt — deferred to Task 4/P2 (exercises SibionicsRegistry.buildIdentity gating alongside the decoder). Registry is P2. The decoder was later removed; see "Vendor algorithm removal" below.
 - SibionicsSessionRestartPersistenceTest.kt — deferred to P2 (android.content.Context/SharedPreferences registry persistence).
 - SibionicsDeviceBindingTest.kt — deferred to P2 (exercises SibionicsRegistry/SensorBluetooth binding, 33 body references).
 - SibionicsProbeSensitivityTest.kt — deferred to P2 (SibionicsRegistry.buildIdentity).
@@ -64,3 +64,12 @@ the 2026-11-22 field log:
   late packets into the new manager (the dispatcher's session token covers the transport side).
 - **Frame-level `rx` logging** through the `SibionicsLog` facade (installed by the plugin under
   `LTag.BGSOURCE`), so hardware logs show the raw exchange: bytes, protocol mode and phase.
+
+## Vendor algorithm removal (2026-12-14)
+
+The vendor-derived exact algorithm cores and the probe-sensitivity decoder were removed from
+this module. Glucose now comes from the validated raw sensor value with our own models
+(Adaptive, Balanced, Responsive, Adaptive V2). The values can differ from the Sibionics app.
+
+The mode that used to be called "STOCK (vendor app)" is now "RAW sensor value". It passes the
+raw value through after a range check. It does not copy the vendor app.
