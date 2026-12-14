@@ -33,7 +33,7 @@ class AdaptiveV2ArtifactContractTest {
         index: Int, value: Float, impedance: Float = 2_900f, flags: Int = 0,
     ) = AdaptiveV2Sample(
         calibratedMmol = value, factorySensitivity = 1.26f, activeSensitivity = 1.26f,
-        sensorStateCompensationMmol = 0.1f, temperatureC = 34f, impedance = impedance,
+        temperatureC = 34f, impedance = impedance,
         qualityFlags = flags, index = index, timestampMs = index * 60_000L,
     )
 

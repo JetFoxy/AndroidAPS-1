@@ -126,6 +126,8 @@ internal class AdaptiveV2TelemetryModel {
         private const val ANOMALY_FRACTION = 0.5f
         private const val LEARNING_RATE = 0.04f
         private const val SLOW_LEARNING_RATE = 0.004f
+        // Production observations always carry qualityFlags = 0 today, so these
+        // mask paths fire only from replayed traces.
         private const val VENDOR_SEVERE_MASK = 0x30
         private const val VENDOR_WARNING_MASK = 0x0F
     }
@@ -254,21 +256,12 @@ internal class AdaptiveV2NoiseModel {
  * Bounded estimate of the lag between the validated raw observation and
  * blood-equivalent glucose.
  *
- * τ is adapted, not filtered as a state, and only from evidence that can
- * actually identify it: a persistent signed correlation between the innovation
- * and the current glucose rate means the model is systematically early or late.
- * Everything else leaves τ at its prior.
- *
- * **The prior is kept, not re-derived from a vendor core.** The value and
- * bounds below were measured in the past against the vendor algorithm, which is
- * gone. The observation is now the validated raw value, so the prior is a
- * conservative starting point that is revalidated against our own replay
- * traces. It stays asymmetric, because over-anticipating a low is the dangerous
- * direction. History: an earlier version of this model assumed a physiological
- * 8-minute blood↔interstitial lag and inverted it in full. That was a four-fold
- * over-extrapolation on falls: at 0.1 mmol/L/min it manufactured 0.8 mmol/L of
- * anticipatory drop where the vendor front end applied 0.2. The remaining
- * uncertainty is carried by the interval rather than by the median.
+ * The prior is physiological: interstitial fluid glucose lags blood glucose by
+ * roughly 5 to 15 minutes in published CGM literature, and 5.5 minutes sits
+ * inside that range. The raw baseline carries no display filtering, so this
+ * prior models the physical sensor-site lag only. It stays asymmetric, because
+ * over-anticipating a low is the dangerous direction, and [lagVariance] carries
+ * the remaining uncertainty into the interval rather than the median.
  */
 internal class AdaptiveV2LagEstimator {
     var lagMinutes = PRIOR_LAG_MINUTES
@@ -337,13 +330,10 @@ internal class AdaptiveV2LagEstimator {
         }
 
     companion object {
-        /** Matches the vendor's measured falling-direction lead; see the class doc. */
         /**
-         * The vendor deconvolution's own effective lead over the calibrated
-         * observation, regressed from (stock - calibrated) against
-         * d(calibrated)/dt on content with realistic sharp excursions: 5.76 min
-         * on V1.1.5G and 7.62 on V1.1.6A. An earlier value of 3.0 came from
-         * fitting slow ramps, where the deconvolution barely engages.
+         * Interstitial glucose lags blood by roughly 5 to 15 minutes in
+         * published CGM work, and 5.5 sits inside that range. With no display
+         * filtering on the raw baseline, this is the physical sensor-site lag.
          */
         const val PRIOR_LAG_MINUTES = 5.5
         const val MIN_LAG_MINUTES = 2.0
@@ -366,7 +356,8 @@ internal class AdaptiveV2LagEstimator {
  * The observation arrives as the validated raw glucose value, already in
  * glucose units, so [V2.LOG_S] is defined *around* that - zero means "the
  * factory value is right" - rather than re-applying the scaling. Its prior is
- * therefore tight by construction and revalidated against real traces.
+ * a placeholder kept wide, because the raw value is unnormalised and the true
+ * sensitivity drifts.
  */
 internal object AdaptiveV2ObservationModel {
     /**

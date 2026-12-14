@@ -35,7 +35,6 @@ class AdaptiveV2SharpEventTest {
         calibratedMmol = value,
         factorySensitivity = 1.26f,
         activeSensitivity = 1.26f,
-        sensorStateCompensationMmol = 0.1f,
         temperatureC = 34f,
         impedance = 2_900f,
         qualityFlags = 0,

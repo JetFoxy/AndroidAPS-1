@@ -17,10 +17,8 @@ internal data class AdaptiveV2Sample(
     val calibratedMmol: Float,
     /** Factory/QR sensitivity decoded at pairing. */
     val factorySensitivity: Float,
-    /** The vendor's running sensitivity estimate, which tracks drift. */
+    /** Sensitivity currently in effect. In production this is the configured value. */
     val activeSensitivity: Float,
-    /** Absolute sensor-state compensation the vendor applied, for diagnostics. */
-    val sensorStateCompensationMmol: Float,
     val temperatureC: Float,
     val impedance: Float,
     val qualityFlags: Int,
@@ -37,9 +35,8 @@ internal data class AdaptiveV2Sample(
      * zero means "the factory value is right". Shrinking it toward zero would
      * pull it toward whatever the active value happens to be, so the state only
      * ever has to explain the small deviation that is left, rather than
-     * inventing a whole calibration from one scalar per minute. The tight
-     * prior is justified by revalidation on real traces, not by any vendor
-     * normalisation.
+     * inventing a whole calibration from one scalar per minute. The prior is
+     * wide on purpose: raw is unnormalised, and the true sensitivity drifts.
      */
     val vendorSensitivityDrift: Double
         get() = if (
@@ -910,7 +907,8 @@ internal class AdaptiveV2Estimator {
             mode.setAt(V2.ACC, V2.ACC, INITIAL_ACCELERATION_VARIANCE)
             // Factory calibration is the prior. It is revalidated every
             // minute: the observation is the validated raw value, and the
-            // state only has to explain the residual left after that prior.
+            // state explains the residual left after that prior. The prior is
+            // deliberately wide, because raw is unnormalised.
             mode.setAt(V2.LOG_S, V2.LOG_S, INITIAL_LOG_SENSITIVITY_VARIANCE)
             mode.setAt(V2.BIAS, V2.BIAS, INITIAL_BIAS_VARIANCE)
             mode.setAt(V2.ARTIFACT, V2.ARTIFACT, INITIAL_ARTIFACT_VARIANCE)
@@ -996,7 +994,6 @@ internal class AdaptiveV2Estimator {
             impedanceQuality = telemetry.impedanceQuality,
             interstitialMmol = interstitial.toFloat(),
             artifactMmol = artifact.toFloat(),
-            sensorStateCompensationMmol = sample.sensorStateCompensationMmol,
             activeSensitivity = sample.activeSensitivity,
             stockMmol = stockComparisonMmol,
             adaptiveV1Mmol = adaptiveV1ComparisonMmol,
@@ -1141,14 +1138,14 @@ internal class AdaptiveV2Estimator {
         private const val INITIAL_RATE_VARIANCE = 0.02
         private const val INITIAL_ACCELERATION_VARIANCE = 0.004
         /**
-         * ~2.5% one-sigma. Tight on purpose: the observation is the validated
-         * raw value, so this state only carries the residual that the factory
-         * prior does not explain. A loose prior here would let it re-absorb
-         * calibration that AAPS applies itself, which is the identifiability
-         * trap this design avoids.
+         * Placeholders pending live fingerstick revalidation, chosen wide
+         * because the raw observation is unnormalised: one-sigma 10% on
+         * sensitivity (0.01 in log units) and 0.6 mmol/L on bias. The true
+         * sensitivity drifts, and a narrow prior would make the filter trust
+         * the configured value more than the data.
          */
-        private const val INITIAL_LOG_SENSITIVITY_VARIANCE = 0.0006
-        private const val INITIAL_BIAS_VARIANCE = 0.06
+        private const val INITIAL_LOG_SENSITIVITY_VARIANCE = 0.01
+        private const val INITIAL_BIAS_VARIANCE = 0.36
         private const val INITIAL_ARTIFACT_VARIANCE = 0.02
 
         /** Fingerstick meters are themselves ~±0.4 mmol/L one-sigma at normal ranges. */

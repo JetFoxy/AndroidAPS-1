@@ -33,12 +33,10 @@ class AdaptiveV2ModeDiscriminationTest {
         observation = SibionicsSensorObservation(
             calibratedMmol = calibrated,
             chemicalMmol = calibrated,
-            sensorStateCompensationMmol = 0f,
             qualityFlags = 0,
             factorySensitivity = 1.4f,
             activeSensitivity = 1.4f,
             sensorAgeMinutes = index,
-            family = 115,
         ),
         temperatureC = 34f,
         impedance = impedance,

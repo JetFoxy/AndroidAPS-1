@@ -75,3 +75,9 @@ this module. Glucose now comes from the validated raw sensor value with our own 
 
 The mode that used to be called "STOCK (vendor app)" is now "RAW sensor value". It passes the
 raw value through after a range check. It does not copy the vendor app.
+
+## Limitations
+
+- Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live
+  acceptance gives us a rule, production always reports clean quality; compression artifacts
+  are handled only by the residual-based paths.

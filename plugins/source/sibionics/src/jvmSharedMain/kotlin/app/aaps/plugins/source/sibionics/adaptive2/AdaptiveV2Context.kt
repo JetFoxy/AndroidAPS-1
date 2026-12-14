@@ -80,7 +80,6 @@ internal class SibionicsAdaptiveV2Context {
                 calibratedMmol = observation.calibratedMmol,
                 factorySensitivity = observation.factorySensitivity,
                 activeSensitivity = observation.activeSensitivity,
-                sensorStateCompensationMmol = observation.sensorStateCompensationMmol,
                 temperatureC = temperatureC,
                 impedance = impedance,
                 qualityFlags = observation.qualityFlags,

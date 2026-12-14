@@ -86,12 +86,10 @@ class AdaptiveV2EstimatorTest {
     ) = SibionicsSensorObservation(
         calibratedMmol = calibrated,
         chemicalMmol = calibrated,
-        sensorStateCompensationMmol = 0f,
         qualityFlags = qualityFlags,
         factorySensitivity = 1.4f,
         activeSensitivity = activeSensitivity,
         sensorAgeMinutes = index,
-        family = 115,
     )
 
     /** Settles the filter on a flat trace and returns the last estimate. */

@@ -16,12 +16,10 @@ class SibionicsAlgorithmExtraTests {
         val usable = SibionicsSensorObservation(
             calibratedMmol = 7f,
             chemicalMmol = 7f,
-            sensorStateCompensationMmol = 0f,
             qualityFlags = 0,
             factorySensitivity = 1.27f,
             activeSensitivity = 1.27f,
             sensorAgeMinutes = 10,
-            family = 115,
         )
         assertTrue(usable.isUsable)
         assertFalse(usable.copy(calibratedMmol = Float.NaN).isUsable)

@@ -251,12 +251,10 @@ class AdaptiveV2EvaluationTest {
         app.aaps.plugins.source.sibionics.SibionicsSensorObservation(
             calibratedMmol = calibrated,
             chemicalMmol = calibrated,
-            sensorStateCompensationMmol = 0f,
             qualityFlags = 0,
             factorySensitivity = 1.4f,
             activeSensitivity = 1.4f,
             sensorAgeMinutes = index,
-            family = 115,
         )
 
     private fun evaluate(seed: Int, withArtifacts: Boolean): Metrics {

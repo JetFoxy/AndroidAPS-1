@@ -213,9 +213,7 @@ data class AdaptiveV2Diagnostics(
     val impedanceQuality: Float,
     val interstitialMmol: Float,
     val artifactMmol: Float,
-    /** Vendor absolute sensor-state compensation applied to this observation. */
-    val sensorStateCompensationMmol: Float,
-    /** Vendor active sensitivity, which tracks drift. */
+    /** Sensitivity in effect for this observation. */
     val activeSensitivity: Float,
     /** Comparison traces only. Never fed back into the estimator. */
     val stockMmol: Float,
@@ -226,7 +224,7 @@ data class AdaptiveV2Diagnostics(
         rateMmolPerMin, rateUncertainty, steadyProbability, dynamicProbability,
         artifactProbability, driftProbability, sensitivity, biasMmol, lagMinutes,
         measurementNoise, innovation, temperatureQuality, impedanceQuality,
-        interstitialMmol, artifactMmol, sensorStateCompensationMmol, activeSensitivity,
+        interstitialMmol, artifactMmol, activeSensitivity,
         stockMmol, adaptiveV1Mmol,
     ).joinToString(",")
 
@@ -235,7 +233,7 @@ data class AdaptiveV2Diagnostics(
             "index,timestampMs,chemical,glucose,lower90,upper90,rate,rateSd," +
                 "pSteady,pDynamic,pArtifact,pDrift,sensitivity,bias,lagMinutes," +
                 "measurementNoise,innovation,tempQuality,impedanceQuality," +
-                "interstitial,artifact,sensorStateCompensation,activeSensitivity," +
+                "interstitial,artifact,activeSensitivity," +
                 "stockComparison,adaptiveV1Comparison"
     }
 }

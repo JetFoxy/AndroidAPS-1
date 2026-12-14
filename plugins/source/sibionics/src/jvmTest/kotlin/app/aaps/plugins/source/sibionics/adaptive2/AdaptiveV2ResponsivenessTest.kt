@@ -23,7 +23,7 @@ import org.junit.Test
 class AdaptiveV2ResponsivenessTest {
 
     private data class Row(
-        val index: Int, val timestampMs: Long, val calibrated: Float, val compensation: Float,
+        val index: Int, val timestampMs: Long, val calibrated: Float,
         val activeSensitivity: Float, val factorySensitivity: Float, val qualityFlags: Int,
         val stock: Float,
     )
@@ -32,16 +32,15 @@ class AdaptiveV2ResponsivenessTest {
         checkNotNull(javaClass.classLoader?.getResourceAsStream("sibionics_v116a_real_events.csv"))
             .bufferedReader().readLines().drop(1).mapNotNull { line ->
                 val f = line.split(',')
-                if (f.size < 8) return@mapNotNull null
+                if (f.size < 7) return@mapNotNull null
                 Row(
                     f[0].toIntOrNull() ?: return@mapNotNull null,
                     f[1].toLongOrNull() ?: return@mapNotNull null,
                     f[2].toFloatOrNull() ?: return@mapNotNull null,
-                    f[3].toFloatOrNull() ?: 0f,
+                    f[3].toFloatOrNull() ?: 1.2f,
                     f[4].toFloatOrNull() ?: 1.2f,
-                    f[5].toFloatOrNull() ?: 1.2f,
-                    f[6].toIntOrNull() ?: 0,
-                    f[7].toFloatOrNull() ?: Float.NaN,
+                    f[5].toIntOrNull() ?: 0,
+                    f[6].toFloatOrNull() ?: Float.NaN,
                 )
             }
 
@@ -54,7 +53,6 @@ class AdaptiveV2ResponsivenessTest {
                     calibratedMmol = row.calibrated,
                     factorySensitivity = row.factorySensitivity,
                     activeSensitivity = row.activeSensitivity,
-                    sensorStateCompensationMmol = row.compensation,
                     temperatureC = 34f, impedance = 2_900f,
                     qualityFlags = row.qualityFlags,
                     index = row.index, timestampMs = row.timestampMs,

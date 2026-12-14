@@ -33,8 +33,6 @@ internal data class SibionicsSensorObservation(
     val calibratedMmol: Float,
     /** The uncalibrated signal. Diagnostics only. */
     val chemicalMmol: Float,
-    /** Reserved; always zero in synthesized observations. */
-    val sensorStateCompensationMmol: Float,
     val qualityFlags: Int,
     /** Configured sensitivity as recorded at pairing. */
     val factorySensitivity: Float,
@@ -42,8 +40,6 @@ internal data class SibionicsSensorObservation(
     val activeSensitivity: Float,
     /** Sensor minute index; doubles as sensor age. */
     val sensorAgeMinutes: Int,
-    /** Kept for snapshot compatibility; always zero in synthesized observations. */
-    val family: Int,
 ) {
     val isUsable: Boolean
         get() = calibratedMmol.isFinite() && calibratedMmol > 0f &&
@@ -441,12 +437,10 @@ class SibionicsAlgorithmContext(
         return SibionicsSensorObservation(
             calibratedMmol = lastRawMmol,
             chemicalMmol = lastRawMmol,
-            sensorStateCompensationMmol = 0f,
             qualityFlags = 0,
             factorySensitivity = configuredSensitivity,
             activeSensitivity = configuredSensitivity,
             sensorAgeMinutes = lastIndex,
-            family = 0,
         )
     }
 

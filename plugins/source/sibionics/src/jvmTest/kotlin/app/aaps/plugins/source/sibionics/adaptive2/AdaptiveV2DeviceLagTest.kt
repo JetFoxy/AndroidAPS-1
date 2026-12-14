@@ -36,24 +36,23 @@ class AdaptiveV2DeviceLagTest {
 
     private data class Row(
         val index: Int, val timestampMs: Long, val calibrated: Float,
-        val compensation: Float, val activeSensitivity: Float,
-        val factorySensitivity: Float, val qualityFlags: Int, val stock: Float,
+        val activeSensitivity: Float, val factorySensitivity: Float,
+        val qualityFlags: Int, val stock: Float,
     )
 
     private fun trace(): List<Row> =
         checkNotNull(javaClass.classLoader?.getResourceAsStream("sibionics_v116a_device_trace.csv"))
             .bufferedReader().readLines().drop(1).mapNotNull { line ->
                 val f = line.split(',')
-                if (f.size < 8) return@mapNotNull null
+                if (f.size < 7) return@mapNotNull null
                 Row(
                     f[0].toIntOrNull() ?: return@mapNotNull null,
                     f[1].toLongOrNull() ?: return@mapNotNull null,
                     f[2].toFloatOrNull() ?: return@mapNotNull null,
                     f[3].toFloatOrNull() ?: return@mapNotNull null,
                     f[4].toFloatOrNull() ?: return@mapNotNull null,
-                    f[5].toFloatOrNull() ?: return@mapNotNull null,
-                    f[6].toIntOrNull() ?: 0,
-                    f[7].toFloatOrNull() ?: Float.NaN,
+                    f[5].toIntOrNull() ?: 0,
+                    f[6].toFloatOrNull() ?: Float.NaN,
                 )
             }
 
@@ -80,7 +79,6 @@ class AdaptiveV2DeviceLagTest {
                     calibratedMmol = row.calibrated,
                     factorySensitivity = row.factorySensitivity,
                     activeSensitivity = row.activeSensitivity,
-                    sensorStateCompensationMmol = row.compensation,
                     temperatureC = 34f,
                     impedance = 2_900f,
                     qualityFlags = row.qualityFlags,

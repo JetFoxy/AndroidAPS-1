@@ -23,7 +23,6 @@ internal object SibionicsReplayHarness {
         val impedance: Float,
         val chemicalMmol: Float,
         val calibratedMmol: Float,
-        val sensorStateCompensationMmol: Float,
         val activeSensitivity: Float,
         val factorySensitivity: Float,
         val stockMmol: Float,
@@ -33,7 +32,7 @@ internal object SibionicsReplayHarness {
     ) {
         fun toCsv(): String = listOf(
             index, timestampMs, rawMmol, temperatureC, impedance,
-            chemicalMmol, calibratedMmol, sensorStateCompensationMmol,
+            chemicalMmol, calibratedMmol,
             activeSensitivity, factorySensitivity,
             stockMmol, adaptiveV1Mmol, adaptiveV2Mmol,
             diagnostics?.lower90Mmol ?: Float.NaN,
@@ -58,7 +57,7 @@ internal object SibionicsReplayHarness {
         companion object {
             const val CSV_HEADER =
                 "index,timestampMs,raw,temperature,impedance," +
-                    "chemical,calibrated,sensorStateCompensation," +
+                    "chemical,calibrated," +
                     "activeSensitivity,factorySensitivity," +
                     "stock,adaptiveV1,adaptiveV2," +
                     "v2Lower90,v2Upper90,v2Rate,v2RateSd," +
@@ -129,7 +128,6 @@ internal object SibionicsReplayHarness {
                 impedance = sample.impedance,
                 chemicalMmol = observation?.chemicalMmol ?: Float.NaN,
                 calibratedMmol = observation?.calibratedMmol ?: Float.NaN,
-                sensorStateCompensationMmol = observation?.sensorStateCompensationMmol ?: Float.NaN,
                 activeSensitivity = observation?.activeSensitivity ?: Float.NaN,
                 factorySensitivity = observation?.factorySensitivity ?: Float.NaN,
                 stockMmol = stockValue,

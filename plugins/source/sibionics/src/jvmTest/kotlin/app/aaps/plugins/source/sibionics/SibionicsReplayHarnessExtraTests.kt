@@ -19,7 +19,6 @@ class SibionicsReplayHarnessExtraTests {
         impedance = 1_000f,
         chemicalMmol = 8f,
         calibratedMmol = 8f,
-        sensorStateCompensationMmol = 0f,
         activeSensitivity = 1.27f,
         factorySensitivity = 1.27f,
         stockMmol = stockMmol,

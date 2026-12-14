@@ -34,8 +34,7 @@ object SibionicsAdaptiveV2Trace {
     }
 
     /**
-     * @param stockMmol the baseline value for the same sample. The `family`
-     *   column is kept for the trace format and is always 0 now.
+     * @param stockMmol the baseline value for the same sample.
      * @param adaptiveV1Mmol Adaptive V1 for the same sample, from a shadow
      *   context that never touches the emitted value. Comparison only — neither
      *   is an input to V2.
@@ -58,10 +57,8 @@ object SibionicsAdaptiveV2Trace {
                 sensorSerial.orEmpty(),
                 diagnostics.index,
                 diagnostics.timestampMs,
-                observation.family,
                 fmt(observation.chemicalMmol),
                 fmt(observation.calibratedMmol),
-                fmt(observation.sensorStateCompensationMmol),
                 fmt(observation.activeSensitivity),
                 fmt(observation.factorySensitivity),
                 observation.qualityFlags,
@@ -100,8 +97,8 @@ object SibionicsAdaptiveV2Trace {
         if (value.isFinite()) String.format(java.util.Locale.US, "%.4f", value) else ""
 
     const val CSV_HEADER =
-        "sensor,index,timestampMs,family," +
-            "chemical,calibrated,sensorStateCompensation,activeSensitivity,factorySensitivity,qualityFlags," +
+        "sensor,index,timestampMs," +
+            "chemical,calibrated,activeSensitivity,factorySensitivity,qualityFlags," +
             "v2Glucose,v2Lower90,v2Upper90,v2Interstitial,v2Rate,v2RateSd," +
             "pSteady,pDynamic,pArtifact,pDrift," +
             "v2ResidualSensitivity,v2ResidualBias,v2Artifact,v2Lag,v2Innovation,v2MeasurementNoise," +
