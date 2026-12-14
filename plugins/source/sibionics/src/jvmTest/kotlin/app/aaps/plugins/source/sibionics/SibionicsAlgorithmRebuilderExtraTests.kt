@@ -19,7 +19,7 @@ class SibionicsAlgorithmRebuilderExtraTests {
     private fun rebuildMmol(samples: List<SibionicsSourceSample>) = SibionicsAlgorithmRebuilder.rebuild(
         sensorId = "unit",
         sourceSamples = samples,
-        selection = SibionicsAlgorithmSelection.STOCK,
+        selection = SibionicsAlgorithmSelection.RAW,
         variant = SibionicsConstants.Variant.CHINESE,
         shortCode = "46HU804EBJ4",
         sensitivity = 1.4f,
@@ -33,7 +33,7 @@ class SibionicsAlgorithmRebuilderExtraTests {
         val mgdl = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "unit",
             sourceSamples = samples,
-            selection = SibionicsAlgorithmSelection.STOCK,
+            selection = SibionicsAlgorithmSelection.RAW,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
@@ -53,7 +53,7 @@ class SibionicsAlgorithmRebuilderExtraTests {
         val replay = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "cal",
             sourceSamples = (1..6).map(::sample),
-            selection = SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            selection = SibionicsAlgorithmSelection.RAW_CALIBRATED,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,

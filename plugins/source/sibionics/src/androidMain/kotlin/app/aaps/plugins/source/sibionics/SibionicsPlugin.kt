@@ -272,7 +272,7 @@ class SibionicsPlugin(
             ?.toIntOrNull()
             ?.let(SibionicsCustomAlgorithmModel::fromStorage)
             ?: legacySelection?.model
-            ?: SibionicsCustomAlgorithmModel.STOCK
+            ?: SibionicsCustomAlgorithmModel.RAW
         val calibration = prefs.getIfExists(SibionicsAdvancedBooleanKey.SensorCalibration)
             ?: legacySelection?.calibrationEnabled
             ?: false
@@ -304,7 +304,7 @@ class SibionicsPlugin(
         activeRecord()?.let { SibionicsSensorLife.of(registry.loadStartTimeMs(it.sensorId), it.variant) }
 
     internal fun currentModel(): SibionicsCustomAlgorithmModel =
-        activeRecord()?.let { registry.loadAlgorithmSelection(it.sensorId).model } ?: SibionicsCustomAlgorithmModel.STOCK
+        activeRecord()?.let { registry.loadAlgorithmSelection(it.sensorId).model } ?: SibionicsCustomAlgorithmModel.RAW
 
     internal fun sensorCalibration(): Boolean =
         activeRecord()?.let { registry.loadAlgorithmSelection(it.sensorId).calibrationEnabled } ?: false

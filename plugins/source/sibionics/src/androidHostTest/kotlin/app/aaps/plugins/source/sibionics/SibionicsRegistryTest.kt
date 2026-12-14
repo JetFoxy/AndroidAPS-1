@@ -116,7 +116,7 @@ class SibionicsRegistryTest {
     @Test
     fun sensitivityOverrideAndSelectionRoundTrip() {
         val record = registry.addSensorAndStart("06830130000001", "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
-        assertEquals(SibionicsAlgorithmSelection.STOCK, registry.loadAlgorithmSelection(record.sensorId))
+        assertEquals(SibionicsAlgorithmSelection.RAW, registry.loadAlgorithmSelection(record.sensorId))
         registry.saveAlgorithmSelection(record.sensorId, SibionicsAlgorithmSelection.ADAPTIVE_V2)
         registry.saveAlgorithmSensitivityOverride(record.sensorId, 1.73f)
         assertEquals(SibionicsAlgorithmSelection.ADAPTIVE_V2, registry.loadAlgorithmSelection(record.sensorId))

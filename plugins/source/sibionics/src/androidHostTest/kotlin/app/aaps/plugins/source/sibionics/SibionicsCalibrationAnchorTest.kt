@@ -142,7 +142,7 @@ class SibionicsCalibrationAnchorTest {
     @Test
     fun aSessionWithoutStartDoesNotQueryAnchors() {
         val source = RecordingAnchors(listOf(SibionicsCalibrationAnchor(8f, 10f, sessionStartMs)))
-        ChineseHarness(SibionicsAlgorithmSelection.STOCK_CALIBRATED, source, savedStartMs = null)
+        ChineseHarness(SibionicsAlgorithmSelection.RAW_CALIBRATED, source, savedStartMs = null)
             .send(chineseHistoryPage(4))
 
         assertEquals(emptyList<Long>(), source.requestedStarts)
@@ -151,7 +151,7 @@ class SibionicsCalibrationAnchorTest {
     @Test
     fun anchorsAreQueriedOncePerBatch() {
         val source = RecordingAnchors(listOf(SibionicsCalibrationAnchor(8f, 10f, sessionStartMs)))
-        ChineseHarness(SibionicsAlgorithmSelection.STOCK_CALIBRATED, source, savedStartMs = sessionStartMs)
+        ChineseHarness(SibionicsAlgorithmSelection.RAW_CALIBRATED, source, savedStartMs = sessionStartMs)
             .send(chineseHistoryPage(4, 5, 6))
 
         assertEquals(listOf(sessionStartMs), source.requestedStarts)
@@ -160,8 +160,8 @@ class SibionicsCalibrationAnchorTest {
     @Test
     fun aCalibratedSelectionShiftsTheReadingWithAnAapsAnchor() {
         val anchor = SibionicsCalibrationAnchor(sensorMmol = 8f, referenceMmol = 10f, timestampMs = sessionStartMs + index * 60_000L)
-        val (stock, _) = emitOne(SibionicsAlgorithmSelection.STOCK, RecordingAnchors(listOf(anchor)))
-        val (calibrated, source) = emitOne(SibionicsAlgorithmSelection.STOCK_CALIBRATED, RecordingAnchors(listOf(anchor)))
+        val (stock, _) = emitOne(SibionicsAlgorithmSelection.RAW, RecordingAnchors(listOf(anchor)))
+        val (calibrated, source) = emitOne(SibionicsAlgorithmSelection.RAW_CALIBRATED, RecordingAnchors(listOf(anchor)))
 
         assertTrue("stock=$stock calibrated=$calibrated", calibrated > stock + 20f)
         assertEquals(listOf(sessionStartMs), source!!.requestedStarts)
@@ -170,8 +170,8 @@ class SibionicsCalibrationAnchorTest {
     @Test
     fun stockIgnoresTheAnchorsAndNeverQueriesThem() {
         val anchor = SibionicsCalibrationAnchor(sensorMmol = 8f, referenceMmol = 10f, timestampMs = sessionStartMs)
-        val (baseline, _) = emitOne(SibionicsAlgorithmSelection.STOCK, SibionicsCalibrationAnchorSource.None)
-        val (withAnchors, source) = emitOne(SibionicsAlgorithmSelection.STOCK, RecordingAnchors(listOf(anchor)))
+        val (baseline, _) = emitOne(SibionicsAlgorithmSelection.RAW, SibionicsCalibrationAnchorSource.None)
+        val (withAnchors, source) = emitOne(SibionicsAlgorithmSelection.RAW, RecordingAnchors(listOf(anchor)))
 
         assertEquals(baseline, withAnchors, 0.001f)
         assertEquals(emptyList<Long>(), source!!.requestedStarts)

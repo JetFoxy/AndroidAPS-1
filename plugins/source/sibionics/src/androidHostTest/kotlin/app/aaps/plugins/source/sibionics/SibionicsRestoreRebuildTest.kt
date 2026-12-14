@@ -75,7 +75,7 @@ class SibionicsRestoreRebuildTest {
         val sensitivity = f.registry.loadAlgorithmSensitivityOverride(f.record.sensorId)
             ?: SibionicsSensitivity.sensitivityFor(f.record.shortCode, f.record.variant)
         val restored = SibionicsAlgorithmContext(f.record.sensorId).also {
-            it.configure(f.record.shortCode, sensitivity, f.record.variant, SibionicsAlgorithmSelection.STOCK)
+            it.configure(f.record.shortCode, sensitivity, f.record.variant, SibionicsAlgorithmSelection.RAW)
         }
         assertTrue("rebuilt checkpoint must be restorable", restored.restore(f.registry.loadAlgorithmState(f.record.sensorId)))
         f.manager.stop()

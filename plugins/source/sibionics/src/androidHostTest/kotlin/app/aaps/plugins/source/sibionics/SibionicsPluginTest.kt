@@ -236,13 +236,13 @@ class SibionicsPluginTest {
         val prefs = FakePreferences()
         val plugin = plugin(prefs)
         val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
-        prefs.store[SibionicsAdvancedKey.AlgorithmSelection.key] = SibionicsAlgorithmSelection.STOCK_CALIBRATED.storageId.toString()
+        prefs.store[SibionicsAdvancedKey.AlgorithmSelection.key] = SibionicsAlgorithmSelection.RAW_CALIBRATED.storageId.toString()
         prefs.store[SibionicsAdvancedKey.SensitivityOverride.key] = "1.73"
 
         plugin.applyAdvancedSettings(record.sensorId)
 
         val registry = SibionicsRegistry(prefs.prefs)
-        assertEquals(SibionicsAlgorithmSelection.STOCK_CALIBRATED, registry.loadAlgorithmSelection(record.sensorId))
+        assertEquals(SibionicsAlgorithmSelection.RAW_CALIBRATED, registry.loadAlgorithmSelection(record.sensorId))
         assertEquals(1.73f, registry.loadAlgorithmSensitivityOverride(record.sensorId) ?: 0f, 0.0001f)
     }
 
@@ -250,7 +250,7 @@ class SibionicsPluginTest {
     fun defaultAlgorithmSelectionIsStock() {
         val prefs = FakePreferences()
         val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsRegistry(prefs.prefs).loadAlgorithmSelection(record.sensorId))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsRegistry(prefs.prefs).loadAlgorithmSelection(record.sensorId))
         assertTrue(SibionicsPluginKey.QrPayload.key == "sibionics_qr_payload")
     }
 }

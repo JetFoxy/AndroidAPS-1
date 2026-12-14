@@ -3,13 +3,13 @@ package app.aaps.plugins.source.sibionics
 import app.aaps.plugins.source.sibionics.adaptive2.AdaptiveV2Diagnostics
 
 /**
- * Replays one history through Stock, Adaptive V1 and Adaptive V2 and emits an
+ * Replays one history through Raw, Adaptive V1 and Adaptive V2 and emits an
  * aligned per-sample CSV.
  *
  * The point is to make real-sensor behaviour inspectable without editing source
- * each time. Every model sees identical input, and Stock and V1 appear in the
+ * each time. Every model sees identical input, and Raw and V1 appear in the
  * output strictly as comparison columns — neither is ever fed into V2, and the
- * harness deliberately reports no "difference from stock" objective, because
+ * harness deliberately reports no "difference from raw" objective, because
  * minimising that is not what V2 is for.
  */
 internal object SibionicsReplayHarness {
@@ -87,7 +87,7 @@ internal object SibionicsReplayHarness {
                 configure(shortCode, sensitivity, variant, selection)
             }
 
-        val stock = context(SibionicsAlgorithmSelection.STOCK)
+        val stock = context(SibionicsAlgorithmSelection.RAW)
         val v1 = context(SibionicsAlgorithmSelection.STATE_MODEL)
         val v2 = context(SibionicsAlgorithmSelection.ADAPTIVE_V2).apply {
             enableV2Diagnostics(samples.size.coerceAtMost(MAX_DIAGNOSTIC_ROWS))

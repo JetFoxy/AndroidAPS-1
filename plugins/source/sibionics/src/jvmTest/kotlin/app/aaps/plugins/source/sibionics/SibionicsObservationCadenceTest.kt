@@ -127,8 +127,8 @@ class SibionicsObservationCadenceTest {
      * The screenshot, as a test.
      *
      * A single sharp excursion — 4.6 to 6.3 and back inside twenty minutes,
-     * the shape a meal spike draws on the chart. Stock and Raw peak on the
-     * same minute; V2 must too. Held observations put V2's peak 3 to 6
+     * the shape a meal spike draws on the chart. The raw value and V2 peak on
+     * the same minute; V2 must too. Held observations put V2's peak 3 to 6
      * minutes late and flattened it from 6.3 to 5.1, and *how* late depended
      * on where the spike happened to fall against the vendor's five-sample
      * stage — which is why the delay looked erratic rather than like honest

@@ -13,7 +13,7 @@ import org.junit.Test
  *
  * The compatibility assertions matter more than the new behaviour: a stored
  * selection made before V2 existed has to decode to exactly the model it always
- * did, and stock output must be untouched.
+ * did, and the raw output must be untouched.
  */
 class SibionicsAdaptiveV2SelectionTest {
 
@@ -40,8 +40,8 @@ class SibionicsAdaptiveV2SelectionTest {
 
     @Test
     fun legacyStorageIdsAreUnchangedAndV2IsAddedAfterThem() {
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(0))
-        assertEquals(SibionicsAlgorithmSelection.STOCK_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(1))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(0))
+        assertEquals(SibionicsAlgorithmSelection.RAW_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(1))
         assertEquals(SibionicsAlgorithmSelection.STATE_MODEL, SibionicsAlgorithmSelection.fromStorage(2))
         assertEquals(SibionicsAlgorithmSelection.STATE_MODEL_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(3))
         assertEquals(SibionicsAlgorithmSelection.BALANCED_TRACKER, SibionicsAlgorithmSelection.fromStorage(4))
@@ -57,8 +57,8 @@ class SibionicsAdaptiveV2SelectionTest {
         // Every legacy id must still decode to the model it decoded to before
         // the mask widened from 6 to 14.
         val expected = mapOf(
-            0 to SibionicsCustomAlgorithmModel.STOCK,
-            1 to SibionicsCustomAlgorithmModel.STOCK,
+            0 to SibionicsCustomAlgorithmModel.RAW,
+            1 to SibionicsCustomAlgorithmModel.RAW,
             2 to SibionicsCustomAlgorithmModel.STATE_MODEL,
             3 to SibionicsCustomAlgorithmModel.STATE_MODEL,
             4 to SibionicsCustomAlgorithmModel.BALANCED_TRACKER,
@@ -92,7 +92,7 @@ class SibionicsAdaptiveV2SelectionTest {
         )
         assertEquals(
             SibionicsAlgorithmSelection.ADAPTIVE_V2_CALIBRATED,
-            SibionicsAlgorithmSelection.STOCK_CALIBRATED
+            SibionicsAlgorithmSelection.RAW_CALIBRATED
                 .withModel(SibionicsCustomAlgorithmModel.ADAPTIVE_V2),
         )
         assertEquals(
@@ -103,7 +103,7 @@ class SibionicsAdaptiveV2SelectionTest {
 
     @Test
     fun theDefaultSelectionIsUnchanged() {
-        assertEquals(SibionicsAlgorithmSelection.STOCK_CALIBRATED, SibionicsAlgorithmSelection.DEFAULT)
+        assertEquals(SibionicsAlgorithmSelection.RAW_CALIBRATED, SibionicsAlgorithmSelection.DEFAULT)
         assertFalse(SibionicsAlgorithmSelection.DEFAULT.customModelEnabled)
     }
 
@@ -127,8 +127,8 @@ class SibionicsAdaptiveV2SelectionTest {
     @Test
     fun everyOtherModelReportsNoUncertainty() {
         listOf(
-            SibionicsAlgorithmSelection.STOCK,
-            SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            SibionicsAlgorithmSelection.RAW,
+            SibionicsAlgorithmSelection.RAW_CALIBRATED,
             SibionicsAlgorithmSelection.STATE_MODEL,
             SibionicsAlgorithmSelection.BALANCED_TRACKER,
             SibionicsAlgorithmSelection.RESPONSIVE_ESTIMATOR,
@@ -146,7 +146,7 @@ class SibionicsAdaptiveV2SelectionTest {
 
     @Test
     fun v2DoesNotChangeStockOutput() {
-        val stock = context(SibionicsAlgorithmSelection.STOCK)
+        val stock = context(SibionicsAlgorithmSelection.RAW)
         val v2 = context(SibionicsAlgorithmSelection.ADAPTIVE_V2)
         repeat(200) { offset ->
             val index = offset + 1
@@ -187,7 +187,7 @@ class SibionicsAdaptiveV2SelectionTest {
         context.run(200)
         assertNotNull(context.latestProbabilisticEstimate())
 
-        context.setSelection(SibionicsAlgorithmSelection.STOCK)
+        context.setSelection(SibionicsAlgorithmSelection.RAW)
         context.processStock(6f, 34f, 201, SibionicsAlgorithmMode.REPLAY)
         context.processPreparedMeasurement(
             stockMmol = 6f,

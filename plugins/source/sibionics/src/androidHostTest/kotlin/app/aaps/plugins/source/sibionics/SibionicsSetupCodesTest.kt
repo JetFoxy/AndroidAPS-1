@@ -1,5 +1,7 @@
 package app.aaps.plugins.source.sibionics
 
+import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,5 +65,24 @@ class SibionicsSetupCodesTest {
         assertFalse(SibionicsSetupCodes.isTransmitterCode(gs1SensorCode))
         assertFalse(SibionicsSetupCodes.isTransmitterCode("P22411J6EP"))
         assertFalse(SibionicsSetupCodes.isTransmitterCode(null))
+    }
+
+    @Test
+    fun rawSelectionKeepsTheLegacyStorageIds() {
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(0))
+        assertEquals(SibionicsAlgorithmSelection.RAW_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(1))
+    }
+
+    @Test
+    fun theRawModelEntryUsesTheRawLabel() {
+        assertEquals("0", SibionicsAdvancedKey.AlgorithmModel.defaultValue)
+        assertEquals(
+            TextRef.AndroidRes(R.string.sibionics_model_raw),
+            SibionicsAdvancedKey.AlgorithmModel.entries["0"],
+        )
+        assertEquals(
+            TextRef.Literal("RAW"),
+            SibionicsAdvancedKey.AlgorithmSelection.entries["0"],
+        )
     }
 }

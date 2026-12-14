@@ -7,7 +7,7 @@ import kotlinx.coroutines.runBlocking
 /**
  * Supplies fingerstick anchors for the opt-in `*_CALIBRATED` selections.
  *
- * The default STOCK selection never asks, because AAPS's linear calibration is the primary
+ * The default RAW selection never asks, because AAPS's linear calibration is the primary
  * user-calibration path and both corrections must not stack.
  */
 internal interface SibionicsCalibrationAnchorSource {

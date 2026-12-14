@@ -25,7 +25,7 @@ class SibionicsAdaptiveAlgorithmTest {
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
             variant = SibionicsConstants.Variant.CHINESE,
-            selection = SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            selection = SibionicsAlgorithmSelection.RAW_CALIBRATED,
         )
         val anchor = SibionicsCalibrationAnchor(8f, 6f, 30_000L)
 
@@ -49,7 +49,7 @@ class SibionicsAdaptiveAlgorithmTest {
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
             variant = SibionicsConstants.Variant.CHINESE,
-            selection = SibionicsAlgorithmSelection.STOCK,
+            selection = SibionicsAlgorithmSelection.RAW,
         )
         val output = algorithm.process(
             rawMmol = 8f,
@@ -65,25 +65,25 @@ class SibionicsAdaptiveAlgorithmTest {
 
     @Test
     fun algorithmStoragePreservesLegacyModesAndRepresentsEveryModel() {
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(0))
-        assertEquals(SibionicsAlgorithmSelection.STOCK_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(1))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(0))
+        assertEquals(SibionicsAlgorithmSelection.RAW_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(1))
         assertEquals(SibionicsAlgorithmSelection.STATE_MODEL, SibionicsAlgorithmSelection.fromStorage(2))
         assertEquals(SibionicsAlgorithmSelection.STATE_MODEL_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(3))
         assertEquals(SibionicsAlgorithmSelection.BALANCED_TRACKER, SibionicsAlgorithmSelection.fromStorage(4))
         assertEquals(SibionicsAlgorithmSelection.BALANCED_TRACKER_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(5))
         assertEquals(SibionicsAlgorithmSelection.RESPONSIVE_ESTIMATOR, SibionicsAlgorithmSelection.fromStorage(6))
         assertEquals(SibionicsAlgorithmSelection.RESPONSIVE_ESTIMATOR_CALIBRATED, SibionicsAlgorithmSelection.fromStorage(7))
-        assertTrue(!SibionicsAlgorithmSelection.STOCK.calibrationEnabled)
-        assertTrue(!SibionicsAlgorithmSelection.STOCK.customModelEnabled)
-        assertTrue(SibionicsAlgorithmSelection.STOCK_CALIBRATED.calibrationEnabled)
-        assertTrue(!SibionicsAlgorithmSelection.STOCK_CALIBRATED.customModelEnabled)
+        assertTrue(!SibionicsAlgorithmSelection.RAW.calibrationEnabled)
+        assertTrue(!SibionicsAlgorithmSelection.RAW.customModelEnabled)
+        assertTrue(SibionicsAlgorithmSelection.RAW_CALIBRATED.calibrationEnabled)
+        assertTrue(!SibionicsAlgorithmSelection.RAW_CALIBRATED.customModelEnabled)
         assertTrue(!SibionicsAlgorithmSelection.STATE_MODEL.calibrationEnabled)
         assertTrue(SibionicsAlgorithmSelection.STATE_MODEL.customModelEnabled)
         assertTrue(SibionicsAlgorithmSelection.STATE_MODEL_CALIBRATED.calibrationEnabled)
         assertTrue(SibionicsAlgorithmSelection.STATE_MODEL_CALIBRATED.customModelEnabled)
         assertEquals(
             SibionicsAlgorithmSelection.BALANCED_TRACKER_CALIBRATED,
-            SibionicsAlgorithmSelection.STOCK_CALIBRATED.withModel(SibionicsCustomAlgorithmModel.BALANCED_TRACKER),
+            SibionicsAlgorithmSelection.RAW_CALIBRATED.withModel(SibionicsCustomAlgorithmModel.BALANCED_TRACKER),
         )
         assertEquals(
             SibionicsAlgorithmSelection.RESPONSIVE_ESTIMATOR,
@@ -134,7 +134,7 @@ class SibionicsAdaptiveAlgorithmTest {
     @Test
     fun everyModelSnapshotContinuesDeterministically() {
         val selections = listOf(
-            SibionicsAlgorithmSelection.STOCK,
+            SibionicsAlgorithmSelection.RAW,
             SibionicsAlgorithmSelection.RESPONSIVE_ESTIMATOR,
             SibionicsAlgorithmSelection.BALANCED_TRACKER,
             SibionicsAlgorithmSelection.STATE_MODEL,
@@ -180,7 +180,7 @@ class SibionicsAdaptiveAlgorithmTest {
                 "46HU804EBJ4",
                 1.4f,
                 SibionicsConstants.Variant.CHINESE,
-                SibionicsAlgorithmSelection.STOCK,
+                SibionicsAlgorithmSelection.RAW,
             )
         }
         repeat(130) { offset ->
@@ -224,7 +224,7 @@ class SibionicsAdaptiveAlgorithmTest {
             "46HU804EBJ4",
             1.4f,
             SibionicsConstants.Variant.CHINESE,
-            SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            SibionicsAlgorithmSelection.RAW_CALIBRATED,
         )
         val stock = algorithm.processStock(8f, 34f, 1, SibionicsAlgorithmMode.REPLAY)
 

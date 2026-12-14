@@ -334,9 +334,9 @@ internal class SibionicsAdaptiveAlgorithmContext {
         } else {
             (PLAUSIBLE_RATE_MMOL_PER_MIN / abs(chemicalRateEwma)).coerceIn(0f, 1f)
         }
-        // Does the vendor trajectory agree that we are falling? Stock lags, so
-        // this is one weighted term and never a hard gate — persistence covers
-        // the onset of a genuine fall before stock has moved.
+        // Does the raw trajectory agree that we are falling? The raw value lags,
+        // so this is one weighted term and never a hard gate — persistence covers
+        // the onset of a genuine fall before the raw value has moved.
         val fallAgreement = if (chemicalRateEwma < -FALL_RATE_THRESHOLD) {
             (stockRateEwma / chemicalRateEwma).coerceIn(0f, 1f)
         } else {

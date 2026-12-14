@@ -23,8 +23,8 @@ import org.junit.Test
  *
  * A model that always emitted 1–20 mmol/L would score perfect coverage and be
  * useless, so the coverage bound is paired with a width bound and with the
- * point-accuracy metrics. Stock never appears here: it is a benchmark trace, not
- * ground truth for this estimator.
+ * point-accuracy metrics. The raw baseline never appears here: it is a benchmark
+ * trace, not ground truth for this estimator.
  *
  * **These numbers are not a clinical accuracy claim.** The generator models
  * interstitial lag, sensor noise, compression and a temperature transient, but

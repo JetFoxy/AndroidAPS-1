@@ -6,7 +6,7 @@ import app.aaps.plugins.source.sibionics.R
 import app.aaps.plugins.source.sibionics.SibionicsAlgorithmSelection
 import app.aaps.plugins.source.sibionics.SibionicsCustomAlgorithmModel
 
-/** Advanced driver settings: STOCK is the default; calibrated modes must not stack with AAPS linear calibration. */
+/** Advanced driver settings: RAW is the default; calibrated modes must not stack with AAPS linear calibration. */
 enum class SibionicsAdvancedKey(
     override val key: String,
     override val defaultValue: String,
@@ -19,10 +19,10 @@ enum class SibionicsAdvancedKey(
 
     AlgorithmModel(
         "sibionics_algorithm_model",
-        SibionicsCustomAlgorithmModel.STOCK.storageBase.toString(),
+        SibionicsCustomAlgorithmModel.RAW.storageBase.toString(),
         TextRef.AndroidRes(R.string.sibionics_algorithm_model),
         entries = mapOf(
-            SibionicsCustomAlgorithmModel.STOCK.storageBase.toString() to TextRef.AndroidRes(R.string.sibionics_model_stock),
+            SibionicsCustomAlgorithmModel.RAW.storageBase.toString() to TextRef.AndroidRes(R.string.sibionics_model_raw),
             SibionicsCustomAlgorithmModel.STATE_MODEL.storageBase.toString() to TextRef.AndroidRes(R.string.sibionics_model_state),
             SibionicsCustomAlgorithmModel.BALANCED_TRACKER.storageBase.toString() to TextRef.AndroidRes(R.string.sibionics_model_balanced),
             SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR.storageBase.toString() to TextRef.AndroidRes(R.string.sibionics_model_responsive),
@@ -34,7 +34,7 @@ enum class SibionicsAdvancedKey(
     /** Superseded by [AlgorithmModel] + [SibionicsAdvancedBooleanKey.SensorCalibration]; read for migration only. */
     AlgorithmSelection(
         "sibionics_algorithm_selection",
-        SibionicsAlgorithmSelection.STOCK.storageId.toString(),
+        SibionicsAlgorithmSelection.RAW.storageId.toString(),
         TextRef.AndroidRes(R.string.sibionics_algorithm_selection),
         entries = SibionicsAlgorithmSelection.entries.associate { it.storageId.toString() to TextRef.Literal(it.name) },
         summary = TextRef.AndroidRes(R.string.sibionics_algorithm_selection_summary),

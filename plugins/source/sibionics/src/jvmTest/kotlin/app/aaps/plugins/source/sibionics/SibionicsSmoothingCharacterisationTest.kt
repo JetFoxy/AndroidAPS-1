@@ -11,11 +11,10 @@ import org.junit.Test
  * Characterises how much Adaptive V2 smooths, and how much excursion amplitude
  * it keeps, on content sharp enough to excite the vendor's deconvolution.
  *
- * This is a **characterisation**, not a target. Stock amplitude is a diagnostic
- * trace: the vendor's deconvolution is an inverse filter with roughly 1.4x
- * high-frequency gain, and matching it is explicitly not the objective. The
- * assertions are sanity bounds; the numbers are printed so a change in
- * behaviour is visible in the build log rather than only on a phone.
+ * This is a **characterisation**, not a target. Raw amplitude is a diagnostic
+ * trace: matching it is explicitly not the objective. The assertions are sanity
+ * bounds; the numbers are printed so a change in behaviour is visible in the
+ * build log rather than only on a phone.
  *
  * The reason this needs sharp content: an earlier version of this measurement
  * used smooth sinusoids, reported v2/stock at 0.94, and completely missed the

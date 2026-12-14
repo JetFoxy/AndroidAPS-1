@@ -15,7 +15,7 @@ internal data class SibionicsReplayResult(
     val context: SibionicsAlgorithmContext,
     val readings: List<SibionicsRebuiltReading>,
     val sourceSamples: List<SibionicsSourceSample>,
-    /** Stock series at the anchors, cached for the next rebuild when a calibrated mode is on. */
+    /** Raw series at the anchors, cached for the next rebuild when a calibrated mode is on. */
     val calibrationBaseline: SibionicsIntegratedCalibrationBaseline? = null,
 )
 
@@ -44,7 +44,7 @@ internal object SibionicsAlgorithmRebuilder {
         calibrateDisplaySeries: (FloatArray, LongArray) -> FloatArray,
     ): SibionicsReplayResult {
         val stockContext = SibionicsAlgorithmContext(sensorId).also {
-            it.configure(shortCode, sensitivity, variant, SibionicsAlgorithmSelection.STOCK)
+            it.configure(shortCode, sensitivity, variant, SibionicsAlgorithmSelection.RAW)
         }
         val validSources = ArrayList<SibionicsSourceSample>(sourceSamples.size)
         val stockMmol = ArrayList<Float>(sourceSamples.size)

@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Replays the recorded 11-day sensor history through Raw, Stock, Adaptive V1
- * and Adaptive V2, and reports how they actually behave.
+ * Replays the recorded 11-day sensor history through Raw, Adaptive V1 and
+ * Adaptive V2, and reports how they actually behave.
  *
  * This fixture is real: `index,raw_mmol,temperature_c,vendor_mmol` captured
  * from a device, where `vendor_mmol` is the official Sibionics app's own
@@ -15,10 +15,9 @@ import org.junit.Test
  * vendor's deconvolution, and an amplitude measurement on sinusoids too smooth
  * to show the attenuation the user was actually seeing.
  *
- * Raw and Stock are comparison traces. Nothing here optimises V2 toward
- * either: the questions are whether V2 tracks real movement promptly, whether
- * it attenuates every transient, and whether its interval is honest when it
- * disagrees.
+ * Raw is the comparison trace. Nothing here optimises V2 toward it: the
+ * questions are whether V2 tracks real movement promptly, whether it attenuates
+ * every transient, and whether its interval is honest when it disagrees.
  */
 class SibionicsRealTraceEvaluationTest {
 
@@ -296,9 +295,9 @@ class SibionicsRealTraceEvaluationTest {
      * Measured on first differences so a level offset cannot mask a timing
      * difference, and against **raw** rather than against V2's own observation:
      * comparing an estimator to its own already-lagged input is circular and
-     * says nothing about responsiveness. Stock is the bar here — V2 must be at
-     * least as prompt, because a smoother line that arrives late is worse than
-     * the vendor's for the one thing a CGM is for.
+     * says nothing about responsiveness. The raw value is the bar here — V2
+     * must be at least as prompt, because a smoother line that arrives late is
+     * worse for the one thing a CGM is for.
      */
     @Test
     fun v2IsAtLeastAsPromptAsStock() {
@@ -426,10 +425,9 @@ class SibionicsRealTraceEvaluationTest {
      * contains, measured per event rather than averaged over a day.
      *
      * Reported against **raw**, because that is the only column here that is
-     * the sensor rather than somebody's reconstruction of it. Stock is shown
-     * alongside and is not a target: on this trace its excursions run well
-     * past what the front end actually did, which is what an inverse filter
-     * with high-frequency gain does.
+     * the sensor rather than somebody's reconstruction of it. The baseline is
+     * shown alongside and is not a target: it is a pass-through, so its
+     * excursions are exactly what the front end did.
      */
     @Test
     fun amplitudeRetentionOnTheSharpestRealExcursions() {

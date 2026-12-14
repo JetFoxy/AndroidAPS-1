@@ -45,15 +45,15 @@ class SibionicsStartupRecoveryTest {
             val matching = sources.map { it.copy(variantId = family.ordinal) }
             val prefix = SibionicsStartupRecovery.sourcesForCheckpoint(matching, 71, family)!!
             val uninterrupted = SibionicsAlgorithmContext("same-sensor").also {
-                it.configure("0316015A", 1.44f, family, SibionicsAlgorithmSelection.STOCK)
+                it.configure("0316015A", 1.44f, family, SibionicsAlgorithmSelection.RAW)
             }
             prefix.forEach { uninterrupted.process(it.rawMmol, it.temperatureC, it.index, SibionicsAlgorithmMode.REPLAY) }
             val recovered = SibionicsAlgorithmRebuilder.rebuild(
-                "same-sensor", prefix, SibionicsAlgorithmSelection.STOCK, family,
+                "same-sensor", prefix, SibionicsAlgorithmSelection.RAW, family,
                 "0316015A", 1.44f, true,
             ) { values, _ -> values }.context
             val restarted = SibionicsAlgorithmContext("same-sensor").also {
-                it.configure("0316015A", 1.44f, family, SibionicsAlgorithmSelection.STOCK)
+                it.configure("0316015A", 1.44f, family, SibionicsAlgorithmSelection.RAW)
             }
             assertTrue(restarted.restore(recovered.snapshot()))
             matching.drop(70).forEach {

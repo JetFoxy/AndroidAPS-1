@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sibionics">Sibionics (native)</string>
-    <string name="description_source_sibionics">Direct BLE connection to Sibionics transmitters. Linear Calibration in AAPS is the recommended user calibration path; the stock sensor algorithm is used by default. Do not enable a calibrated sensor algorithm at the same time as linear calibration - the corrections would stack.</string>
+    <string name="description_source_sibionics">Direct BLE connection to Sibionics transmitters. Linear Calibration in AAPS is the recommended user calibration path; the raw sensor value is used by default. Do not enable a calibrated sensor algorithm at the same time as linear calibration - the corrections would stack.</string>
     <string name="sibionics_sensor_error">Sibionics sensor error</string>
     <string name="sibionics_sensor_expired">Sibionics sensor expired</string>
     <string name="sibionics_signal_lost">Sibionics signal lost</string>
@@ -44,12 +44,12 @@
     <string name="sibionics_transmitter_code">Transmitter code</string>
     <string name="sibionics_transmitter_code_wrong">This is not a Sibionics 2 transmitter code.</string>
     <string name="sibionics_algorithm_model">Sensor algorithm</string>
-    <string name="sibionics_model_stock">Stock (recommended)</string>
+    <string name="sibionics_model_raw">Raw sensor value (no vendor algorithm — values may differ from the Sibionics app)</string>
     <string name="sibionics_model_state">State model (advanced)</string>
     <string name="sibionics_model_balanced">Balanced tracker (advanced)</string>
     <string name="sibionics_model_responsive">Responsive estimator (advanced)</string>
     <string name="sibionics_model_adaptive_v2">Adaptive V2 (experimental)</string>
-    <string name="sibionics_algorithm_model_summary">Stock is the vendor algorithm and the recommended default. The other models re-estimate the sensor signal and are for advanced users.</string>
+    <string name="sibionics_algorithm_model_summary">The raw sensor value is the recommended default. The other models re-estimate the sensor signal and are for advanced users.</string>
     <string name="sibionics_algorithm_section">Sensor algorithm</string>
     <string name="sibionics_sensor_calibration">Sensor integrated calibration (advanced)</string>
     <string name="sibionics_sensor_calibration_summary">Uses the sensor\'s own integrated calibration. Leave this off while AAPS Linear Calibration is active - the two corrections would stack.</string>
@@ -86,7 +86,7 @@
     <string name="sibionics_no_sensor">No sensor paired yet.</string>
     <string name="sibionics_battery_level">Battery: %1$d%%</string>
     <string name="sibionics_algorithm_selection">Sensor algorithm (advanced)</string>
-    <string name="sibionics_algorithm_selection_summary">Calibrated modes use the sensor integrated calibration. Do not combine them with AAPS Linear Calibration: both corrections would stack. Leave STOCK selected and calibrate in AAPS.</string>
+    <string name="sibionics_algorithm_selection_summary">Calibrated modes use the sensor integrated calibration. Do not combine them with AAPS Linear Calibration: both corrections would stack. Leave the raw sensor value selected and calibrate in AAPS.</string>
     <string name="sibionics_sensitivity_override">Sensitivity override (advanced)</string>
     <string name="sibionics_auto_reset_days">Auto reset (Sibionics 2)</string>
     <string name="sibionics_auto_reset_22">Near day 22</string>

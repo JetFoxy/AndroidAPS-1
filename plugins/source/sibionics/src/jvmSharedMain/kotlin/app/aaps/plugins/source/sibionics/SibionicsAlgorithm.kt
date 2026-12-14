@@ -51,8 +51,8 @@ internal data class SibionicsSensorObservation(
 }
 
 enum class SibionicsAlgorithmSelection(val storageId: Int) {
-    STOCK(0),
-    STOCK_CALIBRATED(1),
+    RAW(0),
+    RAW_CALIBRATED(1),
     STATE_MODEL(2),
     STATE_MODEL_CALIBRATED(3),
     BALANCED_TRACKER(4),
@@ -65,7 +65,7 @@ enum class SibionicsAlgorithmSelection(val storageId: Int) {
     val calibrationEnabled: Boolean get() = storageId and 1 != 0
     val model: SibionicsCustomAlgorithmModel
         get() = SibionicsCustomAlgorithmModel.fromStorage(storageId and MODEL_MASK)
-    val customModelEnabled: Boolean get() = model != SibionicsCustomAlgorithmModel.STOCK
+    val customModelEnabled: Boolean get() = model != SibionicsCustomAlgorithmModel.RAW
 
     fun withCalibration(enabled: Boolean): SibionicsAlgorithmSelection =
         fromStorage(if (enabled) storageId or CALIBRATION_BIT else storageId and CALIBRATION_BIT.inv())
@@ -83,22 +83,22 @@ enum class SibionicsAlgorithmSelection(val storageId: Int) {
          * model.
          */
         const val MODEL_MASK = 14
-        val DEFAULT = STOCK_CALIBRATED
+        val DEFAULT = RAW_CALIBRATED
 
         fun fromStorage(value: Int): SibionicsAlgorithmSelection =
-            entries.firstOrNull { it.storageId == value } ?: STOCK
+            entries.firstOrNull { it.storageId == value } ?: RAW
     }
 }
 
 enum class SibionicsCustomAlgorithmModel(val storageBase: Int) {
-    STOCK(0),
+    RAW(0),
     STATE_MODEL(2),
     BALANCED_TRACKER(4),
     RESPONSIVE_ESTIMATOR(6),
 
     /**
      * Independent probabilistic estimator. Experimental, and deliberately not
-     * the default: stock behaviour is unchanged for every existing selection.
+     * the default: the raw baseline stays unchanged for every existing selection.
      */
     ADAPTIVE_V2(8);
 
@@ -107,14 +107,14 @@ enum class SibionicsCustomAlgorithmModel(val storageBase: Int) {
 
     companion object {
         fun fromStorage(value: Int): SibionicsCustomAlgorithmModel =
-            entries.firstOrNull { it.storageBase == value } ?: STOCK
+            entries.firstOrNull { it.storageBase == value } ?: RAW
     }
 }
 
 /**
  * Driver-facing Sibionics algorithm.
  *
- * Every valid one-minute packet produces a value. The stock baseline is the
+ * Every valid one-minute packet produces a value. The baseline is the
  * validated raw sensor value; our own models consume it unchanged.
  */
 class SibionicsAlgorithmContext(
@@ -136,13 +136,13 @@ class SibionicsAlgorithmContext(
      */
     private var shadowV1: SibionicsAdaptiveAlgorithmContext? = null
     private var latestShadowV1Mmol = Float.NaN
-    private var selection = SibionicsAlgorithmSelection.STOCK
+    private var selection = SibionicsAlgorithmSelection.RAW
 
     fun configure(
         @Suppress("unused") shortCode: String,
         sensitivity: Float,
         @Suppress("UNUSED_PARAMETER") variant: SibionicsConstants.Variant = SibionicsConstants.Variant.CHINESE,
-        selection: SibionicsAlgorithmSelection = SibionicsAlgorithmSelection.STOCK,
+        selection: SibionicsAlgorithmSelection = SibionicsAlgorithmSelection.RAW,
     ) {
         adaptiveCore.configure(sensitivity)
         balancedCore.configure(sensitivity)
@@ -244,7 +244,7 @@ class SibionicsAlgorithmContext(
             impedance = impedance,
             eventTimeMs = eventTimeMs,
             // Adaptive V2 consumes anchors as direct observations of its own
-            // glucose state, so it needs them unmapped — the stock-calibrated
+            // glucose state, so it needs them unmapped — the calibrated
             // `measurement` above is not a calibration path it can use.
             calibrationAnchors = calibrationAnchors,
         )
@@ -254,7 +254,7 @@ class SibionicsAlgorithmContext(
 
     /**
      * Applies the integrated calibration used by the `*_CALIBRATED` selections to an already
-     * prepared stock value. STOCK returns the value untouched: user calibration belongs to AAPS's
+     * prepared raw value. RAW returns the value untouched: user calibration belongs to AAPS's
      * linear calibration there, and stacking both would correct twice.
      */
     fun applyIntegratedCalibration(
@@ -300,7 +300,7 @@ class SibionicsAlgorithmContext(
         val measurement = measurementMmol.takeIf { it.isFinite() && it > 0f } ?: stockMmol
         if (selection.model != SibionicsCustomAlgorithmModel.ADAPTIVE_V2) latestV2Estimate = null
         return when (selection.model) {
-            SibionicsCustomAlgorithmModel.STOCK -> nativeRound(measurement)
+            SibionicsCustomAlgorithmModel.RAW -> nativeRound(measurement)
             SibionicsCustomAlgorithmModel.STATE_MODEL -> adaptiveCore.process(
                 stockMmol = measurement,
                 vendorStockMmol = stockMmol,
@@ -454,7 +454,7 @@ class SibionicsAlgorithmContext(
 
     /** Last one-minute input represented by the active custom-model snapshot. */
     internal fun customContinuationIndex(): Int? = when (selection.model) {
-        SibionicsCustomAlgorithmModel.STOCK -> null
+        SibionicsCustomAlgorithmModel.RAW -> null
         SibionicsCustomAlgorithmModel.STATE_MODEL -> adaptiveCore.continuationIndex()
         SibionicsCustomAlgorithmModel.BALANCED_TRACKER -> balancedCore.continuationIndex()
         SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR -> responsiveCore.continuationIndex()
@@ -494,8 +494,8 @@ class SibionicsAlgorithmContext(
                 if (savedModel == selection.model) {
                     if (!restoreActiveCustomSnapshot(customState)) return@use false
                 } else {
-                    // Rebuilds intentionally transfer the fully advanced stock
-                    // baseline from a temporary stock context, then replay
+                    // Rebuilds intentionally transfer the fully advanced raw
+                    // baseline from a temporary raw context, then replay
                     // prepared measurements through the newly selected custom
                     // model. A model mismatch invalidates only custom state.
                     resetCustomModels()
@@ -518,7 +518,7 @@ class SibionicsAlgorithmContext(
     }
 
     private fun activeCustomSnapshot(): ByteArray = when (selection.model) {
-        SibionicsCustomAlgorithmModel.STOCK -> ByteArray(1)
+        SibionicsCustomAlgorithmModel.RAW -> ByteArray(1)
         SibionicsCustomAlgorithmModel.STATE_MODEL -> adaptiveCore.snapshot()
         SibionicsCustomAlgorithmModel.BALANCED_TRACKER -> balancedCore.snapshot()
         SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR -> responsiveCore.snapshot()
@@ -526,7 +526,7 @@ class SibionicsAlgorithmContext(
     }
 
     private fun restoreActiveCustomSnapshot(snapshot: ByteArray): Boolean = when (selection.model) {
-        SibionicsCustomAlgorithmModel.STOCK -> snapshot.size == 1
+        SibionicsCustomAlgorithmModel.RAW -> snapshot.size == 1
         SibionicsCustomAlgorithmModel.STATE_MODEL -> adaptiveCore.restore(snapshot)
         SibionicsCustomAlgorithmModel.BALANCED_TRACKER -> balancedCore.restore(snapshot)
         SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR -> responsiveCore.restore(snapshot)

@@ -188,7 +188,7 @@ class GaussianMixture1D(
 }
 
 /**
- * Per-sample developer trace. Stock glucose appears here strictly as a
+ * Per-sample developer trace. The raw glucose value appears here strictly as a
  * comparison column — it is never an input to the estimator.
  */
 data class AdaptiveV2Diagnostics(

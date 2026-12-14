@@ -282,7 +282,7 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
 
     @Composable
     private fun modelLabel(model: SibionicsCustomAlgorithmModel): String = when (model) {
-        SibionicsCustomAlgorithmModel.STOCK -> stringResource(R.string.sibionics_model_stock)
+        SibionicsCustomAlgorithmModel.RAW -> stringResource(R.string.sibionics_model_raw)
         SibionicsCustomAlgorithmModel.STATE_MODEL -> stringResource(R.string.sibionics_model_state)
         SibionicsCustomAlgorithmModel.BALANCED_TRACKER -> stringResource(R.string.sibionics_model_balanced)
         SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR -> stringResource(R.string.sibionics_model_responsive)

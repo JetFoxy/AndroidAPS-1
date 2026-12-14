@@ -10,23 +10,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Stock, Adaptive V1 and Adaptive V2 on identical input.
+ * Raw, Adaptive V1 and Adaptive V2 on identical input.
  *
  * All three are driven through the real [SibionicsAlgorithmContext] with the
- * same raw one-minute samples, so every model sees the same vendor front end.
+ * same raw one-minute samples, so every model sees the same input.
  *
- * The comparison is deliberately **differential**, not absolute. The vendor
- * core applies its own sensitivity, correction, clipping and deconvolution to a
- * raw sample, so its output does not live in the same calibration domain as a
- * synthetic "blood truth" a test can invent — an earlier version of this file
- * asserted against one and measured nothing but that mismatch, reporting ~29%
- * MARD for stock on its own preferred input. What *is* well posed is running
- * each model twice, once on a clean trace and once on the same trace with a
- * sensor event injected, and asking how far each one moves. The truth does not
- * change between the two runs, so any movement is the model reacting to the
- * sensor rather than to glucose.
+ * The comparison is deliberately **differential**, not absolute. The raw
+ * baseline is a pass-through of the sensor value, so its output does not live
+ * in the same calibration domain as a synthetic "blood truth" a test can
+ * invent — an earlier version of this file asserted against one and measured
+ * nothing but that mismatch, reporting ~29% MARD for the baseline on its own
+ * preferred input. What *is* well posed is running each model twice, once on a
+ * clean trace and once on the same trace with a sensor event injected, and
+ * asking how far each one moves. The truth does not change between the two
+ * runs, so any movement is the model reacting to the sensor rather than to
+ * glucose.
  *
- * Stock is a benchmark trace here, never a target.
+ * The raw baseline is a benchmark trace here, never a target.
  */
 class SibionicsModelComparisonTest {
 
@@ -189,7 +189,7 @@ class SibionicsModelComparisonTest {
     fun everyModelProducesAUsableTrajectoryOnACleanTrace() {
         val scenario = buildScenario(MINUTES, seed = 31, withCompressionDip = false)
         val outputs = mapOf(
-            "stock" to run(scenario, SibionicsAlgorithmSelection.STOCK),
+            "stock" to run(scenario, SibionicsAlgorithmSelection.RAW),
             "v1" to run(scenario, SibionicsAlgorithmSelection.STATE_MODEL),
             "v2" to run(scenario, SibionicsAlgorithmSelection.ADAPTIVE_V2),
         )
@@ -205,10 +205,10 @@ class SibionicsModelComparisonTest {
         outputs.forEach { (name, output) ->
             val minimum = minimumOver(output, SETTLE until MINUTES)
             val maximum = maximumOver(output, SETTLE until MINUTES)
-            // The vendor core compresses the raw range into its own calibration
-            // domain, so the assertion is about movement rather than absolute
-            // levels: each model has to follow the meal up and the fall down,
-            // and stay inside physiological range while doing it.
+            // The baseline is a pass-through, so the assertion is about
+            // movement rather than absolute levels: each model has to follow
+            // the meal up and the fall down, and stay inside physiological
+            // range while doing it.
             assertTrue("$name min=$minimum max=$maximum", maximum - minimum > 2.5f)
             assertTrue("$name min=$minimum", minimum > 1.5f)
             assertTrue("$name max=$maximum", maximum < 20f)
@@ -223,8 +223,8 @@ class SibionicsModelComparisonTest {
         val cleanV2 = runV2(clean)
         val disturbedV2 = runV2(disturbed)
         val stockDrop = worstDrop(
-            run(clean, SibionicsAlgorithmSelection.STOCK),
-            run(disturbed, SibionicsAlgorithmSelection.STOCK),
+            run(clean, SibionicsAlgorithmSelection.RAW),
+            run(disturbed, SibionicsAlgorithmSelection.RAW),
             COMPRESSION_DIP,
         )
         val v2Drop = worstDrop(cleanV2.values, disturbedV2.values, COMPRESSION_DIP)
@@ -252,10 +252,10 @@ class SibionicsModelComparisonTest {
         val clean = buildScenario(MINUTES, seed = 31, withCompressionDip = false)
         val disturbed = buildScenario(MINUTES, seed = 31, withCompressionDip = true)
 
-        val stockOutputs = run(disturbed, SibionicsAlgorithmSelection.STOCK)
+        val stockOutputs = run(disturbed, SibionicsAlgorithmSelection.RAW)
         val v1Outputs = run(disturbed, SibionicsAlgorithmSelection.STATE_MODEL)
         val stockDrop = worstDrop(
-            run(clean, SibionicsAlgorithmSelection.STOCK), stockOutputs, COMPRESSION_DIP,
+            run(clean, SibionicsAlgorithmSelection.RAW), stockOutputs, COMPRESSION_DIP,
         )
         val v1Drop = worstDrop(
             run(clean, SibionicsAlgorithmSelection.STATE_MODEL), v1Outputs, COMPRESSION_DIP,
@@ -284,7 +284,7 @@ class SibionicsModelComparisonTest {
     @Test
     fun everyModelStillFollowsTheGenuineFall() {
         val scenario = buildScenario(MINUTES, seed = 31, withCompressionDip = false)
-        val stock = run(scenario, SibionicsAlgorithmSelection.STOCK)
+        val stock = run(scenario, SibionicsAlgorithmSelection.RAW)
         val v1 = run(scenario, SibionicsAlgorithmSelection.STATE_MODEL)
         val v2 = run(scenario, SibionicsAlgorithmSelection.ADAPTIVE_V2)
 

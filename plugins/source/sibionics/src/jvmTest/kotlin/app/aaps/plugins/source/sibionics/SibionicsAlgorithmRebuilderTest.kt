@@ -12,7 +12,7 @@ class SibionicsAlgorithmRebuilderTest {
         val replay = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "test",
             sourceSamples = samples,
-            selection = SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            selection = SibionicsAlgorithmSelection.RAW_CALIBRATED,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
@@ -55,7 +55,7 @@ class SibionicsAlgorithmRebuilderTest {
         val replay = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "stock",
             sourceSamples = (0..4).map(::sample),
-            selection = SibionicsAlgorithmSelection.STOCK,
+            selection = SibionicsAlgorithmSelection.RAW,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
@@ -76,7 +76,7 @@ class SibionicsAlgorithmRebuilderTest {
         val calibrated = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "test",
             sourceSamples = samples,
-            selection = SibionicsAlgorithmSelection.STOCK_CALIBRATED,
+            selection = SibionicsAlgorithmSelection.RAW_CALIBRATED,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
@@ -91,12 +91,12 @@ class SibionicsAlgorithmRebuilderTest {
         val stock = SibionicsAlgorithmRebuilder.rebuild(
             sensorId = "stock",
             sourceSamples = samples,
-            selection = SibionicsAlgorithmSelection.STOCK,
+            selection = SibionicsAlgorithmSelection.RAW,
             variant = SibionicsConstants.Variant.CHINESE,
             shortCode = "46HU804EBJ4",
             sensitivity = 1.4f,
             unitIsMmol = false,
-        ) { _, _ -> error("STOCK must not calibrate") }
+        ) { _, _ -> error("RAW must not calibrate") }
         assertEquals(null, stock.calibrationBaseline)
     }
 

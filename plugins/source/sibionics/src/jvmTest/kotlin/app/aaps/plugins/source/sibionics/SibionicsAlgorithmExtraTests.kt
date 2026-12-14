@@ -39,11 +39,11 @@ class SibionicsAlgorithmExtraTests {
 
     @Test
     fun unknownStorageSelectionFallsBackToStock() {
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(99))
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(-1))
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(10))
-        assertEquals(SibionicsAlgorithmSelection.STOCK, SibionicsAlgorithmSelection.fromStorage(0))
-        assertEquals(SibionicsCustomAlgorithmModel.STOCK, SibionicsCustomAlgorithmModel.fromStorage(999))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(99))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(-1))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(10))
+        assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsAlgorithmSelection.fromStorage(0))
+        assertEquals(SibionicsCustomAlgorithmModel.RAW, SibionicsCustomAlgorithmModel.fromStorage(999))
     }
 
     @Test
@@ -146,7 +146,7 @@ class SibionicsAlgorithmExtraTests {
     @Test
     fun stockSelectionHasExactContinuationAlways() {
         val ctx = SibionicsAlgorithmContext("SN-TEST")
-        ctx.configure(shortCode = "46HU804E", sensitivity = 1.27f, selection = SibionicsAlgorithmSelection.STOCK)
+        ctx.configure(shortCode = "46HU804E", sensitivity = 1.27f, selection = SibionicsAlgorithmSelection.RAW)
         assertNull(ctx.customContinuationIndex())
         assertTrue(ctx.hasExactContinuation(42))
     }
