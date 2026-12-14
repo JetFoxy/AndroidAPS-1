@@ -55,6 +55,19 @@ be stacked with AAPS linear calibration. With RAW, calibrate in AAPS.
 - We do not claim the values match the app. The app is a sanity check only.
   Acceptance is by fingerstick.
 
+Measured on the recorded raw trace driven through the production path
+(`SibionicsRawV2EvaluationTest`, vendor-app column as reference, not fingerstick truth):
+
+- After warm-up, the raw signal itself is about 20.8% MARD away from the vendor app's
+  display. The RAW default mode therefore needs AAPS fingerstick calibration to be usable.
+- Adaptive V2 on raw adds about 1.5 MARD points over the raw passthrough (22.4%).
+- The V2 90% intervals cover only about 16% of the reference on raw input: the
+  uncertainty model is calibrated for vendor-normalized input and must be recalibrated
+  on live data before intervals can be trusted.
+- During warm-up the raw signal is far from glucose (MARD 60% in the recorded trace).
+  The vendor app hides values in that window; this driver still emits raw. Suppressing
+  or flagging the warm-up window is an open policy question.
+
 Adaptive V2 was also re-justified on the raw baseline, and its priors are now
 wider: raw values are unnormalised, so the filter no longer leans on the
 vendor's normalisation. The cost is measurable on the recorded traces: MARD

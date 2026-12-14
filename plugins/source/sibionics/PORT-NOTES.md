@@ -88,3 +88,16 @@ raw value through after a range check. It does not copy the vendor app.
   artifact widening >=1.15x -> 1.147x. These are the honest costs of removing the vendor
   normalization. Live fingerstick acceptance has to revalidate them before the mode is
   recommended to anyone.
+- A second evaluation drives the recorded raw trace through the production path
+  (SibionicsRawV2EvaluationTest, against the recorded vendor-app column as a reference -
+  recorded data, not fingerstick truth). After sensor warm-up: V2 MARD 22.4%, raw
+  passthrough MARD 20.8%, so V2 adds about 1.5 points on raw input. The raw signal itself
+  sits far from the vendor app's display (about 21-23% MARD against it), because the vendor
+  algorithm applies a large warm-up and drift compensation. Consequences:
+  the RAW default mode is only usable together with AAPS calibration by fingerstick, and
+  the V2 90% intervals are badly overconfident on raw input (about 16% coverage instead of
+  90%) - the uncertainty model needs recalibration on live data before intervals can be
+  trusted.
+- During sensor warm-up the raw signal is far from glucose. The vendor app hides its
+  values in that window; this driver still emits raw. Whether to suppress or flag the
+  warm-up window is an open policy question for the maintainers.
