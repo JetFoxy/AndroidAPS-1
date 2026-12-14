@@ -77,8 +77,9 @@ revalidate them before Adaptive V2 is recommended to anyone.
   `:plugins:source:sibionics:testAndroidHostTest` 109 passed, 0 failed.
 - App tests: `:app:testFullDebugUnitTest` 155 passed, 1 failed. The failure is
   `ContributedPluginsTest`, which expects every contributed plugin's order key and
-  does not find 560 for `SibionicsPlugin`. It fails the same way at the branch
-  base. It is not caused by this rework.
+  did not find 560 for `SibionicsPlugin`. It fails the same way at the branch
+  base. It is not caused by this rework. Fixed on this branch: 560 is now in the
+  test's expected key list, so the app suite is green here.
 - `PreferenceKeySnapshotTest` 2/2 and `PluginLifetimeWorkScanTest` 4/4 pass.
   `app/src/testFull/resources/prefs-schema.txt` is unchanged.
 - Vendor-code gate: the grep for the old identifiers (`SibionicsExactV`,
@@ -106,9 +107,9 @@ revalidate them before Adaptive V2 is recommended to anyone.
 > - `2a5da50544` - NOTICE states no vendor algorithm code ships; schema updated
 >
 > Tests: the Sibionics module is green (`jvmTest` 246/0, `testAndroidHostTest`
-> 109/0). The app suite is 155/156. The one failure is `ContributedPluginsTest`:
-> it expects an order key 560 for `SibionicsPlugin`. It fails the same way at the
-> branch base, so it is pre-existing and stays unfixed in this branch.
+> 109/0). The app suite was 155/156 at the branch base: `ContributedPluginsTest`
+> expected an order key 560 for `SibionicsPlugin` and the port never added it.
+> This branch adds 560 to the expected list, so the app suite is green here.
 > `PreferenceKeySnapshotTest` and `PluginLifetimeWorkScanTest` pass.
 >
 > One honest cost to flag: Adaptive V2's priors had to be widened on the raw
