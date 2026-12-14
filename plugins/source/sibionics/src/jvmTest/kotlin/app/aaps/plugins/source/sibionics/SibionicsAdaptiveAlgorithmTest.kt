@@ -4,6 +4,7 @@ import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -111,29 +112,23 @@ class SibionicsAdaptiveAlgorithmTest {
     }
 
     @Test
-    fun bothManagedAlgorithmFamiliesExposeOneMinuteChemicalSignal() {
-        listOf(
-            SibionicsConstants.Variant.CHINESE,
-            SibionicsConstants.Variant.SIBIONICS2,
-        ).forEach { variant ->
-            val algorithm = SibionicsAlgorithmContext("chemical-${variant.name}")
-            algorithm.configure("46HU804EBJ4", 1.4f, variant, SibionicsAlgorithmSelection.STATE_MODEL)
-            var output = Float.NaN
-            repeat(130) { offset ->
-                val index = offset + 1
-                output = algorithm.process(
-                    rawMmol = 6f,
-                    temperatureC = 34f,
-                    index = index,
-                    mode = SibionicsAlgorithmMode.REPLAY,
-                    impedance = 2_900f,
-                    eventTimeMs = index * 60_000L,
-                )
-                val signal = algorithm.latestChemicalSignal()
-                assertTrue("variant=$variant index=$index signal=$signal", signal?.mmol?.isFinite() == true)
-            }
-            assertTrue("variant=$variant output=$output", output.isFinite() && output > 0f)
+    fun noChemicalSignalWithoutAVendorPipeline() {
+        val algorithm = SibionicsAlgorithmContext("chemical")
+        algorithm.configure("46HU804EBJ4", 1.4f, SibionicsConstants.Variant.CHINESE, SibionicsAlgorithmSelection.STATE_MODEL)
+        var output = Float.NaN
+        repeat(130) { offset ->
+            val index = offset + 1
+            output = algorithm.process(
+                rawMmol = 6f,
+                temperatureC = 34f,
+                index = index,
+                mode = SibionicsAlgorithmMode.REPLAY,
+                impedance = 2_900f,
+                eventTimeMs = index * 60_000L,
+            )
+            assertNull("index=$index", algorithm.latestChemicalSignal())
         }
+        assertTrue("output=$output", output.isFinite() && output > 0f)
     }
 
     @Test

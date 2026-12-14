@@ -4,14 +4,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import kotlin.math.abs
-import kotlin.math.max
 import app.aaps.plugins.source.sibionics.GlucoseUncertainty
 import app.aaps.plugins.source.sibionics.adaptive2.AdaptiveV2Diagnostics
 import app.aaps.plugins.source.sibionics.adaptive2.AdaptiveV2Reference
 import app.aaps.plugins.source.sibionics.adaptive2.ProbabilisticGlucoseEstimate
 import app.aaps.plugins.source.sibionics.adaptive2.SibionicsAdaptiveV2Context
-import app.aaps.plugins.source.sibionics.v116a.SibionicsExactV116ACore
 
 enum class SibionicsAlgorithmMode {
     LIVE,
@@ -24,47 +21,28 @@ internal data class SibionicsChemicalSignal(
 )
 
 /**
- * Sensor-specific state extracted from the vendor front end, on the absolute
- * glucose scale, without using the vendor's final output.
+ * Sensor observation handed to our own models.
  *
- * This exists because [SibionicsChemicalSignal] is *not* absolute glucose, and
- * treating it as such is what made Adaptive V2 read ~2 mmol/L low on real
- * sensors. The vendor pipeline continues past that point:
- *
- * ```
- *   chemical = compensated / activeSensitivity
- *   adjusted = (compensated - base) / activeSensitivity
- *   esa      = adjusted + mean(last five clip compensationSize values)   <-- absolute
- *   deconv   = 30-tap FIR(esa) * 6.7                                     <-- dynamics
- *   display  = deconv + calibrationCompensation
- * ```
- *
- * The ESA term is the manufacturer's own estimate of how far the chemical
- * signal sits from real glucose given sensor sensitivity, drift, age and
- * pathological state. On a realistic trace it averages +1.2 mmol/L and reaches
- * +2.8. Discarding it does not make an estimator independent, it makes it
- * wrong.
- *
- * [calibratedMmol] therefore stops one stage short of the vendor's estimator:
- * it keeps the sensor-state calibration and drops the five history filters, the
- * deconvolution FIR and the display rounding — which are exactly the parts
- * Adaptive V2 replaces. Final stock glucose is still never used.
+ * [calibratedMmol] is the validated raw sensor value; [activeSensitivity] is
+ * the configured sensitivity. There is no vendor algorithm in this driver, so
+ * nothing here is vendor output — the models that need drift or compensation
+ * knowledge estimate it themselves.
  */
 internal data class SibionicsSensorObservation(
-    /** Vendor-calibrated observation in mmol/L, before display filtering and deconvolution. */
+    /** Validated raw observation in mmol/L. */
     val calibratedMmol: Float,
-    /** The uncalibrated pre-compensation signal. Diagnostics only. */
+    /** The uncalibrated signal. Diagnostics only. */
     val chemicalMmol: Float,
-    /** Absolute sensor-state compensation the vendor applies via ESA, in mmol/L. */
+    /** Reserved; always zero in synthesized observations. */
     val sensorStateCompensationMmol: Float,
     val qualityFlags: Int,
-    /** Factory/QR sensitivity as decoded at pairing. */
+    /** Configured sensitivity as recorded at pairing. */
     val factorySensitivity: Float,
-    /** The vendor's current running sensitivity estimate, which tracks drift. */
+    /** The sensitivity currently in effect; equals [factorySensitivity]. */
     val activeSensitivity: Float,
     /** Sensor minute index; doubles as sensor age. */
     val sensorAgeMinutes: Int,
-    /** Algorithm family that produced this observation (115 or 116). */
+    /** Kept for snapshot compatibility; always zero in synthesized observations. */
     val family: Int,
 ) {
     val isUsable: Boolean
@@ -136,23 +114,20 @@ enum class SibionicsCustomAlgorithmModel(val storageBase: Int) {
 /**
  * Driver-facing Sibionics algorithm.
  *
- * Every valid one-minute packet produces a value. The exact core advances for
- * every packet and periodically refreshes the algorithm-to-raw correction;
- * packets between those refreshes use the latest correction, matching the
- * legacy driver cadence.
+ * Every valid one-minute packet produces a value. The stock baseline is the
+ * validated raw sensor value; our own models consume it unchanged.
  */
 class SibionicsAlgorithmContext(
     private val sensorId: String,
 ) {
-    private var family = AlgorithmFamily.V115G
     private var configuredSensitivity = 1.27f
-    private val v115Core = SibionicsExactV115GCore()
-    private val v116Core = SibionicsExactV116ACore()
     private val adaptiveCore = SibionicsAdaptiveAlgorithmContext()
     private val balancedCore = SibionicsBalancedAlgorithmContext()
     private val responsiveCore = SibionicsResponsiveAlgorithmContext()
     private val adaptiveV2Core = SibionicsAdaptiveV2Context()
     private var latestV2Estimate: ProbabilisticGlucoseEstimate? = null
+    private var lastRawMmol = Float.NaN
+    private var lastIndex = -1
 
     /**
      * Adaptive V1 run in parallel purely to give the diagnostics trace a
@@ -161,29 +136,14 @@ class SibionicsAlgorithmContext(
      */
     private var shadowV1: SibionicsAdaptiveAlgorithmContext? = null
     private var latestShadowV1Mmol = Float.NaN
-    private var liveDeltaMmol = Float.NaN
-    private var replayDeltaMmol = Float.NaN
     private var selection = SibionicsAlgorithmSelection.STOCK
 
     fun configure(
         @Suppress("unused") shortCode: String,
         sensitivity: Float,
-        variant: SibionicsConstants.Variant = SibionicsConstants.Variant.CHINESE,
+        @Suppress("UNUSED_PARAMETER") variant: SibionicsConstants.Variant = SibionicsConstants.Variant.CHINESE,
         selection: SibionicsAlgorithmSelection = SibionicsAlgorithmSelection.STOCK,
     ) {
-        val configuredFamily = if (variant.usesV116AAlgorithm) {
-            AlgorithmFamily.V116A
-        } else {
-            AlgorithmFamily.V115G
-        }
-        if (configuredFamily != family) {
-            family = configuredFamily
-            resetWrapperState()
-        }
-        when (family) {
-            AlgorithmFamily.V115G -> v115Core.configure(sensitivity)
-            AlgorithmFamily.V116A -> v116Core.configure(sensitivity)
-        }
         adaptiveCore.configure(sensitivity)
         balancedCore.configure(sensitivity)
         responsiveCore.configure(sensitivity)
@@ -200,8 +160,6 @@ class SibionicsAlgorithmContext(
     }
 
     fun reset() {
-        v115Core.reset()
-        v116Core.reset()
         adaptiveCore.reset()
         balancedCore.reset()
         responsiveCore.reset()
@@ -209,7 +167,8 @@ class SibionicsAlgorithmContext(
         latestV2Estimate = null
         shadowV1 = null
         latestShadowV1Mmol = Float.NaN
-        resetWrapperState()
+        lastRawMmol = Float.NaN
+        lastIndex = -1
     }
 
     /**
@@ -309,36 +268,21 @@ class SibionicsAlgorithmContext(
             stockMmol
         }
 
-    /** Advances only the exact vendor-compatible chemical model. */
+    /** Returns the validated raw value; no vendor algorithm is involved. */
     fun processStock(
         rawMmol: Float,
-        temperatureC: Float,
+        @Suppress("UNUSED_PARAMETER") temperatureC: Float,
         index: Int,
-        mode: SibionicsAlgorithmMode,
+        @Suppress("UNUSED_PARAMETER") mode: SibionicsAlgorithmMode,
     ): Float {
-        if (!rawMmol.isFinite() || rawMmol <= 0f) return Float.NaN
-
-        val candidate = when (family) {
-            AlgorithmFamily.V115G -> v115Core.process(rawMmol, temperatureC, index)
-            AlgorithmFamily.V116A -> v116Core.process(rawMmol, temperatureC, index)
-        }
-        val display = when (mode) {
-            SibionicsAlgorithmMode.LIVE -> liveValue(rawMmol, candidate)
-            SibionicsAlgorithmMode.REPLAY -> replayValue(rawMmol, candidate)
-        }
-
-        if (!display.isFinite() || display > MAX_VALID_MMOL) {
-            clearDelta(mode)
-            return nativeRound(rawMmol)
-        }
-
-        return max(display, 0f)
+        if (!rawMmol.isFinite() || rawMmol <= 0f || rawMmol > MAX_VALID_MMOL) return Float.NaN
+        lastRawMmol = rawMmol
+        lastIndex = index
+        return nativeRound(rawMmol)
     }
 
     /**
      * Feeds a prepared measurement through the optional adaptive state model.
-     * The exact core is not advanced here, which makes a two-pass historical
-     * calibration rebuild deterministic.
      */
     internal fun processPreparedMeasurement(
         stockMmol: Float,
@@ -348,7 +292,7 @@ class SibionicsAlgorithmContext(
         index: Int,
         impedance: Float = Float.NaN,
         eventTimeMs: Long = 0L,
-        chemicalSignal: SibionicsChemicalSignal? = latestChemicalSignal(),
+        chemicalSignal: SibionicsChemicalSignal? = null,
         calibrationAnchors: List<SibionicsCalibrationAnchor> = emptyList(),
         sensorObservation: SibionicsSensorObservation? = null,
     ): Float {
@@ -361,7 +305,7 @@ class SibionicsAlgorithmContext(
                 stockMmol = measurement,
                 vendorStockMmol = stockMmol,
                 rawMmol = rawMmol,
-                chemicalMmol = chemicalSignal?.mmol ?: Float.NaN,
+                chemicalMmol = chemicalSignal?.mmol ?: rawMmol,
                 chemicalQualityFlags = chemicalSignal?.qualityFlags ?: 0,
                 temperatureC = temperatureC,
                 impedance = impedance,
@@ -403,13 +347,11 @@ class SibionicsAlgorithmContext(
     /**
      * Adaptive V2 path.
      *
-     * The observation is the vendor's sensor-state-calibrated signal, which
-     * keeps the manufacturer's sensitivity/drift/compensation knowledge and
-     * drops only the display filtering and deconvolution that V2 replaces.
-     * [stockMmol] is forwarded solely as a diagnostics comparison column, and
-     * [measurement] is used only as a catastrophic fallback when there is no
-     * usable observation at all — a fallback that is emitted to the app and
-     * deliberately never fed back into the estimator's state.
+     * The observation is synthesized from the raw value and the configured
+     * sensitivity. [stockMmol] is forwarded solely as a diagnostics comparison
+     * column, and [measurement] is used only as a catastrophic fallback when
+     * there is no usable observation at all — a fallback that is emitted to
+     * the app and deliberately never fed back into the estimator's state.
      */
     private fun processAdaptiveV2(
         measurement: Float,
@@ -476,7 +418,7 @@ class SibionicsAlgorithmContext(
             stockMmol = measurement,
             vendorStockMmol = stockMmol,
             rawMmol = Float.NaN,
-            chemicalMmol = latestChemicalSignal()?.mmol ?: Float.NaN,
+            chemicalMmol = Float.NaN,
             chemicalQualityFlags = observation.qualityFlags,
             temperatureC = temperatureC,
             impedance = impedance,
@@ -493,23 +435,21 @@ class SibionicsAlgorithmContext(
         )
     }
 
-    internal fun latestChemicalSignal(): SibionicsChemicalSignal? = when (family) {
-        AlgorithmFamily.V115G -> v115Core.latestChemicalSignal
-        AlgorithmFamily.V116A -> v116Core.latestChemicalSignal
-    }
+    internal fun latestChemicalSignal(): SibionicsChemicalSignal? = null
 
-    /**
-     * Vendor sensor-state observation on the absolute glucose scale.
-     *
-     * Both families expose one. They arrive at it differently — V1.1.5G is a
-     * structured port whose ESA stage can be read directly, while V1.1.6A is a
-     * transliterated state machine where the same value is recovered from the
-     * input the deconvolution stage recorded — but the quantity is identical:
-     * sensor-state compensation applied, deconvolution not yet.
-     */
-    internal fun latestSensorObservation(): SibionicsSensorObservation? = when (family) {
-        AlgorithmFamily.V115G -> v115Core.latestSensorObservation
-        AlgorithmFamily.V116A -> v116Core.latestSensorObservation
+    /** Synthesized observation of the last validated raw sample. */
+    internal fun latestSensorObservation(): SibionicsSensorObservation? {
+        if (!lastRawMmol.isFinite() || lastRawMmol <= 0f || lastIndex < 0) return null
+        return SibionicsSensorObservation(
+            calibratedMmol = lastRawMmol,
+            chemicalMmol = lastRawMmol,
+            sensorStateCompensationMmol = 0f,
+            qualityFlags = 0,
+            factorySensitivity = configuredSensitivity,
+            activeSensitivity = configuredSensitivity,
+            sensorAgeMinutes = lastIndex,
+            family = 0,
+        )
     }
 
     /** Last one-minute input represented by the active custom-model snapshot. */
@@ -528,15 +468,6 @@ class SibionicsAlgorithmContext(
         DataOutputStream(bytes).use { output ->
             output.writeInt(SNAPSHOT_MAGIC)
             output.writeInt(SNAPSHOT_VERSION)
-            output.writeInt(family.snapshotId)
-            output.writeFloat(liveDeltaMmol)
-            output.writeFloat(replayDeltaMmol)
-            val coreState = when (family) {
-                AlgorithmFamily.V115G -> v115Core.snapshot()
-                AlgorithmFamily.V116A -> v116Core.snapshot()
-            }
-            output.writeInt(coreState.size)
-            output.write(coreState)
             output.writeInt(selection.model.storageBase)
             val customState = activeCustomSnapshot()
             output.writeInt(customState.size)
@@ -551,104 +482,31 @@ class SibionicsAlgorithmContext(
         val restored = runCatching {
             DataInputStream(ByteArrayInputStream(snapshot)).use { input ->
                 val magic = input.readInt()
-                if (magic != SNAPSHOT_MAGIC) return@use restoreLegacyCoreSnapshot(snapshot)
+                if (magic != SNAPSHOT_MAGIC) return@use false
                 val version = input.readInt()
-                when (version) {
-                    SNAPSHOT_VERSION,
-                    CHEMICAL_STATE_SNAPSHOT_VERSION,
-                    EXACT_ONLY_SNAPSHOT_VERSION -> if (input.readInt() != family.snapshotId) return@use false
-                    LEGACY_WRAPPER_SNAPSHOT_VERSION -> if (family != AlgorithmFamily.V115G) return@use false
-                    else -> return@use false
-                }
+                if (version != SNAPSHOT_VERSION) return@use false
 
-                val savedLiveDelta = input.readFloat()
-                val savedReplayDelta = input.readFloat()
-                val coreSize = input.readInt()
-                if (!isStoredDeltaValid(savedLiveDelta) || !isStoredDeltaValid(savedReplayDelta)) return@use false
-                if (coreSize !in 1..MAX_CORE_SNAPSHOT_BYTES) return@use false
-
-                val coreState = ByteArray(coreSize)
-                input.readFully(coreState)
-                if (!restoreCore(coreState)) return@use false
-
-                if (version == SNAPSHOT_VERSION) {
-                    val savedModel = SibionicsCustomAlgorithmModel.fromStorage(input.readInt())
-                    val adaptiveSize = input.readInt()
-                    if (adaptiveSize !in 1..MAX_ADAPTIVE_SNAPSHOT_BYTES) return@use false
-                    val adaptiveState = ByteArray(adaptiveSize)
-                    input.readFully(adaptiveState)
-                    if (savedModel == selection.model) {
-                        if (!restoreActiveCustomSnapshot(adaptiveState)) return@use false
-                    } else {
-                        // Rebuilds intentionally transfer the fully advanced exact core from a
-                        // temporary stock context, then replay prepared measurements through the
-                        // newly selected custom model. A model mismatch invalidates only custom
-                        // state; rejecting the whole snapshot would also discard the exact core.
-                        resetCustomModels()
-                    }
-                } else if (version == CHEMICAL_STATE_SNAPSHOT_VERSION) {
-                    val adaptiveSize = input.readInt()
-                    if (adaptiveSize !in 1..MAX_ADAPTIVE_SNAPSHOT_BYTES) return@use false
-                    val adaptiveState = ByteArray(adaptiveSize)
-                    input.readFully(adaptiveState)
-                    if (selection.model == SibionicsCustomAlgorithmModel.STATE_MODEL &&
-                        !adaptiveCore.restore(adaptiveState)
-                    ) return@use false
-                    if (selection.model != SibionicsCustomAlgorithmModel.STATE_MODEL) resetCustomModels()
+                val savedModel = SibionicsCustomAlgorithmModel.fromStorage(input.readInt())
+                val customSize = input.readInt()
+                if (customSize !in 1..MAX_ADAPTIVE_SNAPSHOT_BYTES) return@use false
+                val customState = ByteArray(customSize)
+                input.readFully(customState)
+                if (savedModel == selection.model) {
+                    if (!restoreActiveCustomSnapshot(customState)) return@use false
                 } else {
+                    // Rebuilds intentionally transfer the fully advanced stock
+                    // baseline from a temporary stock context, then replay
+                    // prepared measurements through the newly selected custom
+                    // model. A model mismatch invalidates only custom state.
                     resetCustomModels()
                 }
                 if (input.available() != 0) return@use false
-
-                liveDeltaMmol = savedLiveDelta
-                replayDeltaMmol = savedReplayDelta
                 true
             }
         }.getOrDefault(false)
 
         if (!restored) reset()
         return restored
-    }
-
-    private fun liveValue(rawMmol: Float, candidate: Float?): Float {
-        if (candidate != null && isUsableCandidate(candidate)) {
-            liveDeltaMmol = candidate - rawMmol
-            return candidate
-        }
-
-        val delta = when {
-            isUsableDelta(liveDeltaMmol) -> liveDeltaMmol
-            isUsableDelta(replayDeltaMmol) -> replayDeltaMmol
-            else -> Float.NaN
-        }
-        if (!delta.isFinite()) return nativeRound(rawMmol)
-        liveDeltaMmol = delta
-        return nativeRound(rawMmol + delta)
-    }
-
-    private fun replayValue(rawMmol: Float, candidate: Float?): Float {
-        if (candidate != null && isUsableCandidate(candidate)) {
-            val delta = candidate - rawMmol
-            replayDeltaMmol = delta
-            // A replay sample is normally newer backfill received immediately before the
-            // current live sample. Keep the live fallback aligned with that newer exact
-            // correction; otherwise a reconnect can reuse an older live delta and create a
-            // one- or two-minute spike that disappears when the same journal is rebuilt.
-            liveDeltaMmol = delta
-            return candidate
-        }
-        return if (isUsableDelta(replayDeltaMmol)) {
-            nativeRound(rawMmol + replayDeltaMmol)
-        } else {
-            nativeRound(rawMmol)
-        }
-    }
-
-    private fun restoreLegacyCoreSnapshot(snapshot: ByteArray): Boolean {
-        if (!restoreCore(snapshot)) return false
-        resetCustomModels()
-        resetWrapperState()
-        return true
     }
 
     internal fun resetCustomModels() {
@@ -675,30 +533,6 @@ class SibionicsAlgorithmContext(
         SibionicsCustomAlgorithmModel.ADAPTIVE_V2 -> adaptiveV2Core.restore(snapshot)
     }
 
-    private fun restoreCore(snapshot: ByteArray): Boolean = when (family) {
-        AlgorithmFamily.V115G -> v115Core.restore(snapshot)
-        AlgorithmFamily.V116A -> v116Core.restore(snapshot)
-    }
-
-    private fun clearDelta(mode: SibionicsAlgorithmMode) {
-        when (mode) {
-            SibionicsAlgorithmMode.LIVE -> liveDeltaMmol = Float.NaN
-            SibionicsAlgorithmMode.REPLAY -> replayDeltaMmol = Float.NaN
-        }
-    }
-
-    private fun resetWrapperState() {
-        liveDeltaMmol = Float.NaN
-        replayDeltaMmol = Float.NaN
-    }
-
-    private fun isUsableCandidate(candidate: Float): Boolean =
-        candidate.isFinite() && candidate > MIN_ALGORITHM_MMOL && candidate <= MAX_VALID_MMOL
-
-    private fun isUsableDelta(delta: Float): Boolean = delta.isFinite() && abs(delta) < MAX_DELTA_MMOL
-
-    private fun isStoredDeltaValid(delta: Float): Boolean = delta.isNaN() || isUsableDelta(delta)
-
     private fun nativeRound(value: Float): Float {
         if (!value.isFinite()) return Float.NaN
         val scaled = value * 10f
@@ -708,19 +542,8 @@ class SibionicsAlgorithmContext(
 
     private companion object {
         private const val SNAPSHOT_MAGIC = 0x5349_4234
-        private const val SNAPSHOT_VERSION = 5
-        private const val CHEMICAL_STATE_SNAPSHOT_VERSION = 4
-        private const val EXACT_ONLY_SNAPSHOT_VERSION = 3
-        private const val LEGACY_WRAPPER_SNAPSHOT_VERSION = 2
-        private const val MAX_CORE_SNAPSHOT_BYTES = 64 * 1024
+        private const val SNAPSHOT_VERSION = 6
         private const val MAX_ADAPTIVE_SNAPSHOT_BYTES = 16 * 1024
-        private const val MIN_ALGORITHM_MMOL = 1f
-        private const val MAX_VALID_MMOL = SibionicsConstants.MAX_ALGORITHM_GLUCOSE_MMOL
-        private const val MAX_DELTA_MMOL = 40f
-    }
-
-    private enum class AlgorithmFamily(val snapshotId: Int) {
-        V115G(115),
-        V116A(116),
+        private const val MAX_VALID_MMOL = 35f
     }
 }

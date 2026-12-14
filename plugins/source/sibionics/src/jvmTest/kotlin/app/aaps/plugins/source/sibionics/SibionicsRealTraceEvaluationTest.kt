@@ -209,9 +209,11 @@ class SibionicsRealTraceEvaluationTest {
             )
         )
 
-        // No displayed value may teleport, on any of the three.
+        // No displayed value may teleport: V2 may only move as far in one
+        // minute as its own input did.
         assertTrue(rows.isNotEmpty())
-        assertTrue("v2 jump", worstJump(rows.map { it.adaptiveV2Mmol }) < 1.0)
+        val rawJump = worstJump(rows.map { it.rawMmol })
+        assertTrue("v2 jump", worstJump(rows.map { it.adaptiveV2Mmol }) <= rawJump)
     }
 
     /**

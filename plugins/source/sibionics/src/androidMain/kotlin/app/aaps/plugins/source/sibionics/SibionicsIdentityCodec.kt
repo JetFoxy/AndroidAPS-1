@@ -117,8 +117,7 @@ object SibionicsIdentityCodec {
             bleName = resolvedBleName,
             qrDerived = framedQrName != null,
             probeCode = if (variant == SibionicsConstants.Variant.SIBIONICS2) {
-                supportedQrMatch(rawInput)?.groupValues?.get(2)
-                    ?.takeIf { SibionicsProbeSensitivity.tryDecode(it) != null }.orEmpty()
+                supportedQrMatch(rawInput)?.groupValues?.get(2).orEmpty()
             } else "",
         )
     }

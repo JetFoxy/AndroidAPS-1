@@ -6,16 +6,20 @@ import org.junit.Test
 class SibionicsStartupRecoveryTest {
     private val variant = SibionicsConstants.Variant.EU
 
-    private fun samples(): List<SibionicsSourceSample> = javaClass.classLoader!!
-        .getResourceAsStream("sibionics_exact_v116a_startup.csv")!!
-        .bufferedReader().useLines { lines ->
-            lines.drop(1).map { line ->
-                val fields = line.split(',')
-                val index = fields[0].toInt()
-                SibionicsSourceSample(index, 1_700_000_000_000L + index * 60_000L,
-                    fields[1].toFloat(), fields[2].toFloat(), 1000f, variant.ordinal)
-            }.toList()
+    private fun samples(): List<SibionicsSourceSample> {
+        val rows = 100
+        return (1..rows).map { index ->
+            val raw = 3f + ((index * 7) % 130) * 0.09f
+            SibionicsSourceSample(
+                index,
+                1_700_000_000_000L + index * 60_000L,
+                raw.coerceIn(3f, 15f),
+                33f,
+                1000f,
+                variant.ordinal,
+            )
         }
+    }
 
     @Test
     fun missingBeginningGapTruncatedTailAndWrongVariantCannotReplaceCheckpoint() {
@@ -35,7 +39,7 @@ class SibionicsStartupRecoveryTest {
     }
 
     @Test
-    fun localRecoveryAndNewCheckpointPreserveExactContinuationForBothFamilies() {
+    fun localRecoveryAndNewCheckpointPreserveContinuation() {
         val sources = samples()
         for (family in listOf(variant, SibionicsConstants.Variant.CHINESE)) {
             val matching = sources.map { it.copy(variantId = family.ordinal) }
