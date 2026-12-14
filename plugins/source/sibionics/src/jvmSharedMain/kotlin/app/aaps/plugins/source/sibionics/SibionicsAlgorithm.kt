@@ -271,7 +271,11 @@ class SibionicsAlgorithmContext(
         index: Int,
         @Suppress("UNUSED_PARAMETER") mode: SibionicsAlgorithmMode,
     ): Float {
-        if (!rawMmol.isFinite() || rawMmol <= 0f || rawMmol > MAX_VALID_MMOL) return Float.NaN
+        if (!rawMmol.isFinite() || rawMmol <= 0f ||
+            rawMmol > SibionicsConstants.MAX_ALGORITHM_GLUCOSE_MMOL
+        ) {
+            return Float.NaN
+        }
         lastRawMmol = rawMmol
         lastIndex = index
         return nativeRound(rawMmol)
@@ -475,7 +479,9 @@ class SibionicsAlgorithmContext(
                 val version = input.readInt()
                 if (version != SNAPSHOT_VERSION) return@use false
 
-                val savedModel = SibionicsCustomAlgorithmModel.fromStorage(input.readInt())
+                val storedModel = input.readInt()
+                val savedModel = SibionicsCustomAlgorithmModel.entries
+                    .firstOrNull { it.storageBase == storedModel } ?: return@use false
                 val customSize = input.readInt()
                 if (customSize !in 1..MAX_ADAPTIVE_SNAPSHOT_BYTES) return@use false
                 val customState = ByteArray(customSize)
@@ -533,6 +539,5 @@ class SibionicsAlgorithmContext(
         private const val SNAPSHOT_MAGIC = 0x5349_4234
         private const val SNAPSHOT_VERSION = 6
         private const val MAX_ADAPTIVE_SNAPSHOT_BYTES = 16 * 1024
-        private const val MAX_VALID_MMOL = 35f
     }
 }

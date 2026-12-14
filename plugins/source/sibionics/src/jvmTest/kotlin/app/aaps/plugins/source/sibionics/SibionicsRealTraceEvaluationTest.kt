@@ -18,6 +18,10 @@ import org.junit.Test
  * Raw is the comparison trace. Nothing here optimises V2 toward it: the
  * questions are whether V2 tracks real movement promptly, whether it attenuates
  * every transient, and whether its interval is honest when it disagrees.
+ *
+ * The old raw-lane divergence test was removed: with the raw baseline the
+ * calibrated, stock and raw lanes are the same series, so it compared a series
+ * to itself and could not fail.
  */
 class SibionicsRealTraceEvaluationTest {
 
@@ -209,58 +213,16 @@ class SibionicsRealTraceEvaluationTest {
         )
 
         // No displayed value may teleport: V2 may only move as far in one
-        // minute as its own input did.
+        // minute as its own input did, and never by a whole mmol/L at once.
         assertTrue(rows.isNotEmpty())
         val rawJump = worstJump(rows.map { it.rawMmol })
-        assertTrue("v2 jump", worstJump(rows.map { it.adaptiveV2Mmol }) <= rawJump)
-    }
-
-    /**
-     * Quantifies the offset between the Raw lane the app draws and the
-     * vendor-calibrated signal Adaptive V2 actually observes.
-     *
-     * This matters for interpreting screenshots. Raw is the uncompensated
-     * front-end value; V2's observation has the manufacturer's sensor-state
-     * compensation applied, which is a real positive offset. Comparing V2
-     * against the Raw lane therefore shows a gap that is not estimator error.
-     */
-    @Test
-    fun largeRawToV2GapsAreTheRawLaneDivergingNotV2Lagging() {
-        val rows = SibionicsReplayHarness.replay(samples = samples(), sensitivity = 1.4f)
-            .filter { it.index > SETTLE && it.calibratedMmol.isFinite() && it.stockMmol.isFinite() }
-
-        // Where V2 sits far above Raw, does the vendor's own output agree with
-        // V2, or with Raw? That single question separates "the estimator is
-        // stale" from "the Raw lane is not the signal V2 observes". Raw is the
-        // uncompensated front-end value; V2's observation carries the
-        // manufacturer's sensor-state compensation.
-        val wide = rows.filter { it.adaptiveV2Mmol - it.rawMmol > 1.0f }
-        val v2NearStock = wide.count { abs(it.adaptiveV2Mmol - it.stockMmol) < 0.5f }
-        val v2NearRaw = wide.count { abs(it.adaptiveV2Mmol - it.rawMmol) < 0.5f }
-        val worst = rows.maxByOrNull { it.adaptiveV2Mmol - it.rawMmol }
-
-        val offsets = rows.map { (it.calibratedMmol - it.rawMmol).toDouble() }
-        println(
-            "REAL raw-lane  calibrated-raw mean=%.2f p95=%.2f max=%.2f | wideGaps=%d nearStock=%d nearRaw=%d".format(
-                offsets.average(), offsets.sorted()[(offsets.size * 0.95).toInt()], offsets.max(),
-                wide.size, v2NearStock, v2NearRaw,
-            )
-        )
-        worst?.let {
-            println(
-                "REAL worst gap idx=%d raw=%.2f calibrated=%.2f v2=%.2f stock=%.2f v1=%.2f".format(
-                    it.index, it.rawMmol, it.calibratedMmol, it.adaptiveV2Mmol, it.stockMmol,
-                    it.adaptiveV1Mmol,
-                )
-            )
-        }
-
-        if (wide.size > 100) {
-            assertTrue(
-                "nearStock=$v2NearStock nearRaw=$v2NearRaw of ${wide.size}",
-                v2NearStock > v2NearRaw * 3,
-            )
-        }
+        val v2Jump = worstJump(rows.map { it.adaptiveV2Mmol })
+        println("REAL jump v2=%.2f raw=%.2f".format(v2Jump, rawJump))
+        assertTrue("v2 jump", v2Jump <= rawJump)
+        // Measured 1.09 on the recorded trace, pinned at 1.2 with a 10% margin.
+        // The bound stays absolute so a teleporting V2 fails even where the raw
+        // input itself jumps.
+        assertTrue("v2 absolute jump $v2Jump", v2Jump < 1.2)
     }
 
     @Test

@@ -65,4 +65,38 @@ class SibionicsStartupRecoveryTest {
             }
         }
     }
+
+    /**
+     * The RAW snapshot above is a one-byte dummy, so it proves nothing about
+     * custom-model state. A stateful model must continue exactly across a
+     * rebuild and a restart, or a checkpoint silently resets the estimator.
+     */
+    @Test
+    fun customModelRebuildAndRestartContinueUninterrupted() {
+        val sources = samples()
+        val prefix = SibionicsStartupRecovery.sourcesForCheckpoint(sources, 71, variant)!!
+        listOf(SibionicsAlgorithmSelection.STATE_MODEL, SibionicsAlgorithmSelection.ADAPTIVE_V2).forEach { selection ->
+            fun context() = SibionicsAlgorithmContext("same-sensor").also {
+                it.configure("0316015A", 1.44f, variant, selection)
+            }
+            fun SibionicsAlgorithmContext.step(sample: SibionicsSourceSample) = process(
+                sample.rawMmol, sample.temperatureC, sample.index,
+                SibionicsAlgorithmMode.REPLAY, sample.impedance, sample.timestampMs,
+            )
+
+            val uninterrupted = context()
+            prefix.forEach { uninterrupted.step(it) }
+            val recovered = SibionicsAlgorithmRebuilder.rebuild(
+                "same-sensor", prefix, selection, variant, "0316015A", 1.44f, true,
+            ) { values, _ -> values }.context
+            val restarted = context()
+            assertTrue(restarted.restore(recovered.snapshot()))
+
+            sources.drop(70).take(10).forEach {
+                val expected = uninterrupted.step(it)
+                assertEquals("$selection rebuilt at ${it.index}", expected, recovered.step(it), 0f)
+                assertEquals("$selection restarted at ${it.index}", expected, restarted.step(it), 0f)
+            }
+        }
+    }
 }

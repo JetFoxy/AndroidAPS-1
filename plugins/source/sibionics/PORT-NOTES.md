@@ -81,3 +81,10 @@ raw value through after a range check. It does not copy the vendor app.
 - Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live
   acceptance gives us a rule, production always reports clean quality; compression artifacts
   are handled only by the residual-based paths.
+- Adaptive V2 was re-justified on the raw baseline, and its sensitivity/bias priors were widened
+  because raw values are unnormalised. On the recorded traces the measured numbers moved:
+  MARD <9% -> 13.4%, 90% coverage >=0.85 -> 0.804, hypo detection delay <=8 min -> 11 min,
+  device-lag bias <=0.25 -> 0.294 mmol/L, calibration anchor move >=0.6 -> 0.595 mmol/L,
+  artifact widening >=1.15x -> 1.147x. These are the honest costs of removing the vendor
+  normalization. Live fingerstick acceptance has to revalidate them before the mode is
+  recommended to anyone.

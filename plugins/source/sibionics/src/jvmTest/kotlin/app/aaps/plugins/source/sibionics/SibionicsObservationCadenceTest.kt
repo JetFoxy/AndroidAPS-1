@@ -59,45 +59,22 @@ class SibionicsObservationCadenceTest {
     }
 
     /**
-     * The slow state updates every five minutes; the fast signal every
-     * minute. The observation must carry the slow term and follow the fast one,
-     * so a minute-level rise, turn and fall survive intact into V2.
+     * The observation is synthesized from the raw input on this branch, so the
+     * contract is direct: every minute's calibrated and chemical values are the
+     * raw value itself, with no sample-and-hold in between.
      */
     @Test
-    fun minuteDynamicsSurviveTheFiveMinuteCorrectionRefresh() {
+    fun observationEqualsTheRawInputEveryMinute() {
         val rows = rows()
+        assertTrue(rows.isNotEmpty())
 
-        // Every minute of the chemical signal is reproduced in the
-        // observation: same sign, same magnitude to within the drift the
-        // stage refresh legitimately introduces.
-        var reproduced = 0
-        var compared = 0
-        rows.zipWithNext().forEach { (a, b) ->
-            val chemicalStep = b.chemicalMmol - a.chemicalMmol
-            if (abs(chemicalStep) < 1e-4f) return@forEach
-            compared++
-            val calibratedStep = b.calibratedMmol - a.calibratedMmol
-            if (calibratedStep * chemicalStep > 0f &&
-                abs(calibratedStep - chemicalStep) < 0.02f
-            ) {
-                reproduced++
-            }
-        }
-        assertTrue(
-            "reproduced $reproduced/$compared minute steps",
-            compared > 100 && reproduced >= compared * 0.98,
+        val calibratedMismatches = rows.count { abs(it.calibratedMmol - it.rawMmol) > 1e-6f }
+        val chemicalMismatches = rows.count { abs(it.chemicalMmol - it.rawMmol) > 1e-6f }
+        println(
+            "CADENCE n=${rows.size} calibratedMismatches=$calibratedMismatches chemicalMismatches=$chemicalMismatches"
         )
-
-        // The turning point must land on the same minute in both traces.
-        fun turns(value: (SibionicsReplayHarness.Row) -> Float): List<Int> =
-            rows.windowed(3).mapNotNull { (a, b, c) ->
-                b.index.takeIf { value(b) > value(a) && value(b) >= value(c) }
-            }
-
-        val chemicalTurns = turns { it.chemicalMmol }
-        val calibratedTurns = turns { it.calibratedMmol }
-        assertEquals("turning points drifted", chemicalTurns, calibratedTurns)
-        assertTrue("found no turning points", chemicalTurns.size >= 3)
+        assertEquals("calibrated observation differs from raw", 0, calibratedMismatches)
+        assertEquals("chemical observation differs from raw", 0, chemicalMismatches)
     }
 
     /** Flat baseline, then the on-device spike shape: up 8 minutes, down 10. */

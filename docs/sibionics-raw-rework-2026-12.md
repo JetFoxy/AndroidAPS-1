@@ -55,6 +55,16 @@ be stacked with AAPS linear calibration. With RAW, calibrate in AAPS.
 - We do not claim the values match the app. The app is a sanity check only.
   Acceptance is by fingerstick.
 
+Adaptive V2 was also re-justified on the raw baseline, and its priors are now
+wider: raw values are unnormalised, so the filter no longer leans on the
+vendor's normalisation. The cost is measurable on the recorded traces: MARD
+13.4% (was under 9%), 90% interval coverage 0.804 (was at least 0.85), hypo
+detection delay 11 minutes (was at most 8), device-lag bias 0.294 mmol/L (was
+at most 0.25), calibration anchor move 0.595 mmol/L (was at least 0.6), and
+artifact widening 1.147x (was at least 1.15x). These are the honest costs of
+removing the vendor normalization, and live fingerstick acceptance has to
+revalidate them before Adaptive V2 is recommended to anyone.
+
 ## Validation
 
 - Base: `pr-fork/feature/sibionics-native-source` @ `862b24079e`.
@@ -63,7 +73,7 @@ be stacked with AAPS linear calibration. With RAW, calibrate in AAPS.
   - `97c4e7d294` - drop the QR probe-sensitivity decoder, sensitivity is configured
   - `d66f2e8126` - STOCK mode becomes RAW sensor value, no vendor-app claim
   - `2a5da50544` - NOTICE states no vendor algorithm code ships; schema updated
-- Module tests: `:plugins:source:sibionics:jvmTest` 238 passed, 0 failed.
+- Module tests: `:plugins:source:sibionics:jvmTest` 246 passed, 0 failed.
   `:plugins:source:sibionics:testAndroidHostTest` 109 passed, 0 failed.
 - App tests: `:app:testFullDebugUnitTest` 155 passed, 1 failed. The failure is
   `ContributedPluginsTest`, which expects every contributed plugin's order key and
@@ -95,11 +105,21 @@ be stacked with AAPS linear calibration. With RAW, calibrate in AAPS.
 > - `d66f2e8126` - STOCK mode becomes RAW sensor value, no vendor-app claim
 > - `2a5da50544` - NOTICE states no vendor algorithm code ships; schema updated
 >
-> Tests: the Sibionics module is green (`jvmTest` 238/0, `testAndroidHostTest`
+> Tests: the Sibionics module is green (`jvmTest` 246/0, `testAndroidHostTest`
 > 109/0). The app suite is 155/156. The one failure is `ContributedPluginsTest`:
 > it expects an order key 560 for `SibionicsPlugin`. It fails the same way at the
-> branch base, so it is pre-existing and not from this rework.
+> branch base, so it is pre-existing and stays unfixed in this branch.
 > `PreferenceKeySnapshotTest` and `PluginLifetimeWorkScanTest` pass.
+>
+> One honest cost to flag: Adaptive V2's priors had to be widened on the raw
+> baseline, because raw values are unnormalised. On the recorded traces the
+> measured numbers moved: MARD from under 9% to 13.4%, 90% interval coverage
+> from at least 0.85 to 0.804, hypo detection delay from at most 8 to 11
+> minutes, device-lag bias from at most 0.25 to 0.294 mmol/L, calibration
+> anchor move from at least 0.6 to 0.595 mmol/L, and artifact widening from
+> at least 1.15x to 1.147x. These are the honest costs of removing the vendor
+> normalization; live fingerstick acceptance has to revalidate them before
+> the mode is recommended.
 >
 > Validation plan (as posted in my earlier reply): offline replay of recorded
 > sessions with plausibility gates, live fingerstick acceptance on Sibionics 1 CN,

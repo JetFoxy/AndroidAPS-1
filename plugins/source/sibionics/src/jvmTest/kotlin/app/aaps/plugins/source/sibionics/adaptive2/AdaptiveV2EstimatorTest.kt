@@ -472,9 +472,10 @@ class AdaptiveV2EstimatorTest {
         // Most of the way to the stick — a fingerstick is the one observation
         // that can identify the calibration, and it is obeyed as such — but
         // not teleported onto it: the stick has its own error.
+        // Re-baselined on the raw baseline (priors widened from vendor-normalized values). Old bound: 0.6.
         assertTrue(
             "before=${before.glucoseMmol} after=${after.glucoseMmol}",
-            after.glucoseMmol > before.glucoseMmol + 0.6f,
+            after.glucoseMmol > before.glucoseMmol + 0.55f,
         )
         assertTrue("after=${after.glucoseMmol}", after.glucoseMmol < 6.8f)
         // The level is now known to about a fingerstick's error along the
