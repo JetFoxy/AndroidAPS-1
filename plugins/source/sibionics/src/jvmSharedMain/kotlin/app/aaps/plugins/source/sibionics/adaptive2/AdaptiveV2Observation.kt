@@ -1,5 +1,6 @@
 package app.aaps.plugins.source.sibionics.adaptive2
 
+import app.aaps.plugins.source.sibionics.SibionicsConstants
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import kotlin.math.abs
@@ -157,10 +158,10 @@ internal class AdaptiveV2NoiseModel {
      * calibration is least settled, so early samples are trusted less.
      */
     fun observationVariance(telemetry: AdaptiveV2Telemetry, sensorAgeMinutes: Int): Double {
-        val warmupFactor = if (sensorAgeMinutes >= WARMUP_MINUTES) {
+        val warmupFactor = if (sensorAgeMinutes >= SibionicsConstants.WARM_UP_MINUTES) {
             1.0
         } else {
-            val progress = sensorAgeMinutes.toDouble() / WARMUP_MINUTES
+            val progress = sensorAgeMinutes.toDouble() / SibionicsConstants.WARM_UP_MINUTES
             1.0 + WARMUP_NOISE_MULTIPLIER * (1.0 - progress)
         }
         return measurementVariance * telemetry.noiseInflation * warmupFactor
@@ -225,7 +226,6 @@ internal class AdaptiveV2NoiseModel {
 
         private const val ADAPT_RATE = 0.012
         private const val MIN_ADAPT_SUPPRESSION = 0.45
-        private const val WARMUP_MINUTES = 120
         private const val WARMUP_NOISE_MULTIPLIER = 3.0
 
         // log Γ((ν+1)/2) − log Γ(ν/2) − ½log(νπ) for ν = 4.

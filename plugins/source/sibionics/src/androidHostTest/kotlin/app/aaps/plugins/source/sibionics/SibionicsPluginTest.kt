@@ -55,6 +55,17 @@ class SibionicsPluginTest {
     private fun sensorChange(timestamp: Long): TE =
         TE(timestamp = timestamp, type = TE.Type.SENSOR_CHANGE, glucoseUnit = GlucoseUnit.MGDL)
 
+    private fun reading(index: Int): SibionicsBleManager.EmittedReading =
+        SibionicsBleManager.EmittedReading(
+            sampleMs = 1_700_000_000L + index * SibionicsConstants.READING_INTERVAL_MS,
+            glucoseMgdl = 123.4f,
+            rawMgdl = 98.7f,
+            temperatureC = 34f,
+            impedance = 0f,
+            index = index,
+            live = true,
+        )
+
     @Test
     fun aComputedSessionStartIsWrittenAsASensorChange() {
         val persistence = mock(PersistenceLayer::class.java)
@@ -132,6 +143,38 @@ class SibionicsPluginTest {
     }
 
     @Test
+    fun aReadingInsideTheWarmUpIsNotInsertedButStillCommits() {
+        val persistence = mock(PersistenceLayer::class.java)
+        val plugin = plugin(FakePreferences(), persistence)
+        plugin.startCgmInsertConsumer()
+        val committed = CountDownLatch(1)
+
+        plugin.handleReadings("SIBI:test", listOf(reading(index = 119))) { committed.countDown() }
+
+        assertTrue("the checkpoint never committed", committed.await(5, TimeUnit.SECONDS))
+        runBlocking {
+            verify(persistence, never()).insertCgmSourceData(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull())
+        }
+    }
+
+    @Test
+    fun theFirstUsableReadingAtTheWarmUpBoundaryIsInserted() {
+        val persistence = mock(PersistenceLayer::class.java)
+        val plugin = plugin(FakePreferences(), persistence)
+        plugin.startCgmInsertConsumer()
+        val committed = CountDownLatch(1)
+
+        plugin.handleReadings("SIBI:test", listOf(reading(index = 119), reading(index = 120))) { committed.countDown() }
+
+        assertTrue("the checkpoint never committed", committed.await(5, TimeUnit.SECONDS))
+        val captor = argumentCaptor<List<GV>>()
+        runBlocking {
+            verify(persistence).insertCgmSourceData(eq(Sources.Sibionics), captor.capture(), anyOrNull(), anyOrNull())
+        }
+        assertEquals(listOf(reading(index = 120).sampleMs), captor.firstValue.map { it.timestamp })
+    }
+
+    @Test
     fun readingsDoNotBlockOnTheDatabaseInsert() {
         val persistence = mock(PersistenceLayer::class.java)
         val insertEntered = CountDownLatch(1)
@@ -155,7 +198,7 @@ class SibionicsPluginTest {
                 "SIBI:test",
                 listOf(
                     SibionicsBleManager.EmittedReading(
-                        1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true,
+                        1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 120, true,
                     ),
                 ),
             ) { committed.countDown() }

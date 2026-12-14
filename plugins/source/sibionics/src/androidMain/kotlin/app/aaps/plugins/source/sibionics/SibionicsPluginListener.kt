@@ -26,6 +26,7 @@ internal class SibionicsPluginListener(
     private val onSessionStarted: (Long) -> Unit = {},
     private val onLinkState: (SibionicsLinkState) -> Unit = {},
     private val onReadingTime: (Long) -> Unit = {},
+    private val onWarmUpMinutesLeft: (Int?) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : SibionicsBleManager.Listener {
 
@@ -38,6 +39,14 @@ internal class SibionicsPluginListener(
 
     @Volatile
     private var lastReadingAtMs = 0L
+
+    @Volatile
+    private var newestSensorIndex = 0
+
+    /** Minutes of warm-up left at the newest sample, or null once the first usable one arrived. */
+    @Volatile
+    var warmUpMinutesLeft: Int? = null
+        private set
 
     /** A disconnect alone is a reconnect, not a fault; an error needs a sustained silence. */
     fun hasSustainedSilence(): Boolean =
@@ -54,7 +63,22 @@ internal class SibionicsPluginListener(
         lastReadingAtMs = clock()
         onReadingTime(lastReadingAtMs)
         onLinkState(SibionicsLinkState.STREAMING)
+        noteWarmUp(readings)
         onValues(readings, onCommitted)
+    }
+
+    /**
+     * The countdown to the first usable reading. It only moves forward: a journal backfill page
+     * carries old indices and must not bring the warm-up line back after it ended.
+     */
+    private fun noteWarmUp(readings: List<SibionicsBleManager.EmittedReading>) {
+        val newest = readings.maxOfOrNull { it.index } ?: return
+        if (newest <= newestSensorIndex) return
+        newestSensorIndex = newest
+        val left = SibionicsConstants.warmUpMinutesLeft(newest).takeIf { it > 0 }
+        if (left == warmUpMinutesLeft) return
+        warmUpMinutesLeft = left
+        onWarmUpMinutesLeft(left)
     }
 
     override fun onStatus(status: String) {

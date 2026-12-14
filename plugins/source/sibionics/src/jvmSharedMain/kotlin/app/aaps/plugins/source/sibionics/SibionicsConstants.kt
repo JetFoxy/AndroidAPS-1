@@ -8,6 +8,14 @@ object SibionicsConstants {
     const val SENSOR_GEN = 0
     const val MGDL_PER_MMOLL = 18.0f
     const val READING_INTERVAL_MS = 60_000L
+
+    /**
+     * Sensor warm-up in minutes. The first readings of a session are not trustworthy, so they are
+     * collected, journaled and fed to the models, but not given to the loop. The value is the
+     * JugglucoNG constant (WARMUP_MINUTES in AdaptiveV2Observation,
+     * CUSTOM_MODEL_WARMUP_INDEX in its adaptive model).
+     */
+    const val WARM_UP_MINUTES = 120
     const val DAY_MS = 24L * 60L * 60L * 1000L
     const val MAX_ALGORITHM_GLUCOSE_MMOL = 50.0f
     const val MAX_ALGORITHM_GLUCOSE_MGDL = MAX_ALGORITHM_GLUCOSE_MMOL * MGDL_PER_MMOLL
@@ -137,6 +145,12 @@ object SibionicsConstants {
 
     fun isValidAlgorithmGlucoseMgdl(value: Float): Boolean =
         value.isFinite() && value > 0f && value <= MAX_ALGORITHM_GLUCOSE_MGDL
+
+    /** True while a sample at [index] (sensor minute) is inside the warm-up window. */
+    fun isWarmingUp(index: Int): Boolean = index < WARM_UP_MINUTES
+
+    /** Whole minutes of warm-up left at [index], never below zero. Zero means warm-up is over. */
+    fun warmUpMinutesLeft(index: Int): Int = (WARM_UP_MINUTES - index).coerceAtLeast(0)
 
     fun canonicalSensorId(raw: String?): String {
         val normalized = normalizeToken(raw)

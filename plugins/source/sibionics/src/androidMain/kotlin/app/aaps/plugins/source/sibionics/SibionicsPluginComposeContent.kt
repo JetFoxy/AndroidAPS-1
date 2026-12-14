@@ -99,7 +99,9 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                 )
                 val linkState by plugin.linkState.collectAsStateWithLifecycle()
                 val lastReadingMs by plugin.lastReadingMs.collectAsStateWithLifecycle()
+                val warmUpMinutesLeft by plugin.warmUpMinutesLeft.collectAsStateWithLifecycle()
                 LinkStateLines(linkState, lastReadingMs)
+                WarmUpLine(warmUpMinutesLeft)
                 // Read again on every new state: the sensor reports its start during the first connection.
                 SensorLifeLines(remember(record.sensorId, linkState, lastReadingMs) { plugin.sensorLife() })
                 if (plugin.sensorBatteryLevel >= 0) {
@@ -242,6 +244,16 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+
+    /** Countdown until the first reading is given to the loop. Hidden once warm-up is over. */
+    @Composable
+    private fun WarmUpLine(minutesLeft: Int?) {
+        val minutes = minutesLeft ?: return
+        Text(
+            pluralStringResource(R.plurals.sibionics_warm_up_minutes_left, minutes, minutes),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 
     /** When the sensor started, when it ends and how long is left. */

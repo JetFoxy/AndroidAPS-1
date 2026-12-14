@@ -210,7 +210,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
         val reference = applyIntegratedCalibration(stockMmol, eventTimeMs, anchors)
         val baseline = baselineMmol.takeIf { it.isFinite() && it > 0f } ?: stockMmol
 
-        if (index < CUSTOM_MODEL_WARMUP_INDEX || !chemicalMmol.isFinite() || chemicalMmol <= 0f) {
+        if (index < SibionicsConstants.WARM_UP_MINUTES || !chemicalMmol.isFinite() || chemicalMmol <= 0f) {
             updateTelemetry(temperatureC, impedance, index, eventTimeMs)
             return roundTenth(reference)
         }
@@ -631,7 +631,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
         return restored
     }
 
-    fun continuationIndex(): Int? = lastIndex.takeIf { initialized && it >= CUSTOM_MODEL_WARMUP_INDEX }
+    fun continuationIndex(): Int? = lastIndex.takeIf { initialized && it >= SibionicsConstants.WARM_UP_MINUTES }
 
     private fun isStateValid(): Boolean {
         if (!initialized) return true
@@ -640,7 +640,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
             chemicalBias.isFinite() && chemicalBias in MIN_CHEMICAL_BIAS..MAX_CHEMICAL_BIAS &&
             meanChemical.isFinite() && meanStock.isFinite() && chemicalVariance.isFinite() &&
             chemicalVariance > 0f && chemicalStockCovariance.isFinite() && lastChemical.isFinite() &&
-            lastStock.isFinite() && lastReference.isFinite() && lastIndex >= CUSTOM_MODEL_WARMUP_INDEX &&
+            lastStock.isFinite() && lastReference.isFinite() && lastIndex >= SibionicsConstants.WARM_UP_MINUTES &&
             samplesSinceInitialization > 0 && chemicalRateEwma.isFinite() && stockRateEwma.isFinite() &&
             fallSupport.isFinite() && fallSupport in 0f..1f && innovationEwma.isFinite() &&
             innovationEwma >= 0f && referenceTrust.isFinite() &&
@@ -742,7 +742,6 @@ internal class SibionicsAdaptiveAlgorithmContext {
         private const val SNAPSHOT_MAGIC = 0x5349_4241
         private const val SNAPSHOT_VERSION = 6
         private const val DEFAULT_SENSITIVITY = 1.27f
-        private const val CUSTOM_MODEL_WARMUP_INDEX = 120
 
         private const val STEADY_PROCESS_NOISE = 0.00025f
         private const val DYNAMIC_PROCESS_NOISE = 0.008f

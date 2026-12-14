@@ -70,6 +70,10 @@
     <string name="sibionics_state_sign_in_failed">The sensor refused the sign-in. Check the sensor type and pair again.</string>
     <string name="sibionics_state_lost">The connection is lost. Connecting again…</string>
     <string name="sibionics_last_reading" comment="%1$s is a date and time">Last reading: %1$s</string>
+    <plurals name="sibionics_warm_up_minutes_left">
+        <item quantity="one">Sensor warm-up: %1$d minute left. Readings are not sent to the loop yet.</item>
+        <item quantity="other">Sensor warm-up: %1$d minutes left. Readings are not sent to the loop yet.</item>
+    </plurals>
     <string name="sibionics_start_unknown">The sensor has not reported its start time yet.</string>
     <string name="sibionics_started" comment="%1$s is a date and time">Started: %1$s</string>
     <string name="sibionics_works_until" comment="%1$s is a date and time">Works until: %1$s</string>

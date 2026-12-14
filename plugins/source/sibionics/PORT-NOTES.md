@@ -99,5 +99,9 @@ raw value through after a range check. It does not copy the vendor app.
   90%) - the uncertainty model needs recalibration on live data before intervals can be
   trusted.
 - During sensor warm-up the raw signal is far from glucose. The vendor app hides its
-  values in that window; this driver still emits raw. Whether to suppress or flag the
-  warm-up window is an open policy question for the maintainers.
+  values in that window. Readings in the first 120 minutes are still received, journaled
+  and fed to the algorithm models, but they are not given to the loop, and the plugin
+  screen shows the minutes left. This is the same policy as the accepted Dexcom ONE+/G7
+  (PR #5431) and Libre 3 (PR #5446) sources. The 120 minutes is the JugglucoNG constant
+  (WARMUP_MINUTES in its AdaptiveV2Observation, CUSTOM_MODEL_WARMUP_INDEX in its
+  adaptive model), defined once as `SibionicsConstants.WARM_UP_MINUTES`.

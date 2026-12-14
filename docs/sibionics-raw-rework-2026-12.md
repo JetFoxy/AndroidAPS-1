@@ -65,8 +65,12 @@ Measured on the recorded raw trace driven through the production path
   uncertainty model is calibrated for vendor-normalized input and must be recalibrated
   on live data before intervals can be trusted.
 - During warm-up the raw signal is far from glucose (MARD 60% in the recorded trace).
-  The vendor app hides values in that window; this driver still emits raw. Suppressing
-  or flagging the warm-up window is an open policy question.
+  The vendor app hides values in that window. Readings in the first 120 minutes are still
+  received, journaled and fed to the models, but they are not given to the loop, and the
+  plugin screen shows the minutes left. This is the same policy as the accepted
+  Dexcom ONE+/G7 (PR #5431) and Libre 3 (PR #5446) sources. The window is the JugglucoNG
+  constant (WARMUP_MINUTES = 120, CUSTOM_MODEL_WARMUP_INDEX = 120), defined once as
+  `SibionicsConstants.WARM_UP_MINUTES`.
 
 Adaptive V2 was also re-justified on the raw baseline, and its priors are now
 wider: raw values are unnormalised, so the filter no longer leans on the

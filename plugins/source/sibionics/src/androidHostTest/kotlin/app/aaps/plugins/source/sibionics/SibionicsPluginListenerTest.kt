@@ -87,7 +87,7 @@ class SibionicsPluginListenerTest {
     private var resetNow = 0
     private var postponedUntil = 0L
 
-    private fun listener() = SibionicsPluginListener(
+    private fun listener(onWarmUpMinutesLeft: (Int?) -> Unit = {}) = SibionicsPluginListener(
         notifications = notifications,
         signalLostText = "signal lost",
         sensorExpiredText = "expired",
@@ -99,8 +99,12 @@ class SibionicsPluginListenerTest {
         onBatteryLevel = {},
         onResetNow = { resetNow++ },
         onPostponeReset = { postponedUntil = it },
+        onWarmUpMinutesLeft = onWarmUpMinutesLeft,
         clock = { now },
     )
+
+    private fun reading(index: Int): SibionicsBleManager.EmittedReading =
+        SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, index, true)
 
     @Test
     fun readingsDismissTheSignalLostNotification() {
@@ -113,6 +117,21 @@ class SibionicsPluginListenerTest {
         assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_ERROR, NotificationId.SIBIONICS_SIGNAL_LOST), notifications.dismissed)
         assertEquals(1, delivered.size)
         assertFalse(l.sensorError)
+    }
+
+    @Test
+    fun theWarmUpCountdownStopsAtTheFirstUsableReading() {
+        val left = mutableListOf<Int?>()
+        val l = listener { left += it }
+
+        l.onReadings(listOf(reading(index = 118)))
+        l.onReadings(listOf(reading(index = 119)))
+        l.onReadings(listOf(reading(index = 120)))
+        // A backfill page of old samples must not bring the countdown back.
+        l.onReadings(listOf(reading(index = 60)))
+
+        assertEquals(listOf(2, 1, null), left)
+        assertEquals(null, l.warmUpMinutesLeft)
     }
 
     @Test

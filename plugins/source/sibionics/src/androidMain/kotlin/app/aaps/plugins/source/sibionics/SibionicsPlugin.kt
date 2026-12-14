@@ -93,12 +93,16 @@ class SibionicsPlugin(
 
     private val mutableLinkState = MutableStateFlow(SibionicsLinkState.STOPPED)
     private val mutableLastReadingMs = MutableStateFlow(0L)
+    private val mutableWarmUpMinutesLeft = MutableStateFlow<Int?>(null)
 
     /** Where the driver is with the sensor, for the plugin screen. */
     internal val linkState: StateFlow<SibionicsLinkState> = mutableLinkState
 
     /** When the last reading came in, or 0 before the first one of this app run. */
     internal val lastReadingMs: StateFlow<Long> = mutableLastReadingMs
+
+    /** Minutes of sensor warm-up left, or null once readings are given to the loop. */
+    internal val warmUpMinutesLeft: StateFlow<Int?> = mutableWarmUpMinutesLeft
     private var cgmInsertChannel: Channel<CgmBatch>? = null
     private var cgmInsertJob: Job? = null
 
@@ -115,11 +119,19 @@ class SibionicsPlugin(
         cgmInsertJob = pluginScope.launch {
             var commitBlocked = false
             for (batch in channel) {
+                // Warm-up readings are still received, journaled and fed to the models by the
+                // driver. Only the AAPS insert is held back. The checkpoint still moves on them,
+                // so a restart does not replay the warm-up window.
+                val loopReadings = batch.readings.filter { !SibionicsConstants.isWarmingUp(it.index) }
+                if (loopReadings.isEmpty()) {
+                    if (!commitBlocked) batch.onCommitted()
+                    continue
+                }
                 var inserted = false
                 var attempt = 0
                 while (!inserted && attempt < 3) {
                     inserted = runCatching {
-                        persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(batch.readings), emptyList(), null)
+                        persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(loopReadings), emptyList(), null)
                     }.onFailure {
                         aapsLogger.error(LTag.BGSOURCE, "Sibionics: CGM insert failed for ${batch.sensorId} (attempt ${attempt + 1})", it)
                     }.isSuccess
@@ -217,8 +229,10 @@ class SibionicsPlugin(
             onSessionStarted = { startMs -> pluginScope.launch { ensureSensorChange(record.sensorId, startMs) } },
             onLinkState = { mutableLinkState.value = it },
             onReadingTime = { mutableLastReadingMs.value = it },
+            onWarmUpMinutesLeft = { mutableWarmUpMinutesLeft.value = it },
         )
         mutableLinkState.value = SibionicsLinkState.CONNECTING
+        mutableWarmUpMinutesLeft.value = null
         driverListener = listener
         manager = SibionicsBleManager.create(
             context = context,

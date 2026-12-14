@@ -160,6 +160,18 @@ class SibionicsJournalBackfillTest {
     }
 
     @Test
+    fun aWarmUpSampleIsStillJournaledAndEmittedByTheDriver() {
+        val f = Fixture(26, 1..10, 20..25)
+        f.ready()
+
+        f.live(index = 60)
+
+        assertTrue(f.journalledIndices().contains(60))
+        assertEquals(listOf(60), f.listener.readings.map { it.index })
+        f.manager.stop()
+    }
+
+    @Test
     fun theRebuildRunsOnceTheJournalCoversTheCursor() {
         val f = Fixture(26, 1..10, 20..25)
         assertTrue(f.listener.statuses.contains("restore-failed-backfill-11"))
