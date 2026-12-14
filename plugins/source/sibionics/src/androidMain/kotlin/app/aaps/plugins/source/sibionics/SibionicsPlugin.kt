@@ -311,7 +311,7 @@ class SibionicsPlugin(
 
     internal fun autoSensitivity(): Float? =
         activeRecord()?.let { record ->
-            SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant, registry.loadProbeCode(record.sensorId))
+            SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant)
         }
 
     internal fun currentSensitivityOverride(): Float? =

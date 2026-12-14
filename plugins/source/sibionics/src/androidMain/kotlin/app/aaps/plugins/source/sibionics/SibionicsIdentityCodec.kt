@@ -15,7 +15,6 @@ object SibionicsIdentityCodec {
         val shortCode: String,
         val bleName: String,
         val qrDerived: Boolean,
-        val probeCode: String = "",
     )
 
     internal fun isSupportedQrPayload(source: String?): Boolean {
@@ -116,9 +115,6 @@ object SibionicsIdentityCodec {
             shortCode = shortCode,
             bleName = resolvedBleName,
             qrDerived = framedQrName != null,
-            probeCode = if (variant == SibionicsConstants.Variant.SIBIONICS2) {
-                supportedQrMatch(rawInput)?.groupValues?.get(2).orEmpty()
-            } else "",
         )
     }
 
@@ -191,11 +187,10 @@ object SibionicsIdentityCodec {
         val magic = "0697283164"
         if (!payload.contains(magic) || payload.length < 50) return null
 
-        // V120 AI (21) values beginning with P contain the calibration-bearing
-        // serial consumed by the validated local decoder. Some labels use an XPT
-        // probe identifier as the entire AI (21) value instead. Keep its native
-        // identity window; its calibration is decoded separately from the full
-        // probe code, without substituting a different sensor identity.
+        // V120 AI (21) values beginning with P are the serial form. Some labels
+        // use an XPT probe identifier as the entire AI (21) value instead. Keep
+        // its native identity window, without substituting a different sensor
+        // identity.
         if (useStructuredV120Serial) {
             deriveGs1V120CalibrationSerial(payload)?.let { serial ->
                 // The legacy/native visible identity excludes the serial check
@@ -239,9 +234,9 @@ object SibionicsIdentityCodec {
             ai21 + 2
         }
 
-        // Only the established P-format V120 serial has a validated sensitivity
-        // token. XPT is a different AI (21) identifier form, not a P serial with
-        // a shifted prefix, so never manufacture calibration data from it.
+        // Only the established P-format V120 serial is the structured serial
+        // form. XPT is a different AI (21) identifier, not a P serial with a
+        // shifted prefix, so never manufacture a serial from it.
         if (payload.length - valueStart < 16) return null
         return payload.substring(valueStart, valueStart + 16)
             .takeIf { serial ->

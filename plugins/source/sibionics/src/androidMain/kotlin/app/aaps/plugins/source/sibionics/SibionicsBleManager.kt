@@ -294,7 +294,7 @@ internal class SibionicsBleManager(
 
     private fun sensitivity(): Float =
         registry.loadAlgorithmSensitivityOverride(record.sensorId)
-            ?: SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant, registry.loadProbeCode(record.sensorId))
+            ?: SibionicsSensitivity.sensitivityFor(record.shortCode, record.variant)
 
     /**
      * A snapshot that no longer matches the journal (selection change, corrupt or older checkpoint)

@@ -4,6 +4,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SibionicsQrDecoderTest {
@@ -31,5 +32,18 @@ class SibionicsQrDecoderTest {
     @Test
     fun blankBitmapIsRejected() {
         assertNull(SibionicsQrDecoder.decode(IntArray(64 * 64), 64, 64))
+    }
+
+    @Test
+    fun sibionics2QrWithAProbeCodePairsWithoutDecodingSensitivity() {
+        val fake = FakePreferences()
+        val registry = SibionicsRegistry(fake.prefs)
+        val qr = "\u001D0106972831641483112411201726051910LT46241155C\u001D21P22411J6EP"
+
+        val record = registry.addSensorAndStart(qr, "AA:BB:CC:DD:EE:09", null, SibionicsConstants.Variant.SIBIONICS2, null)
+
+        assertTrue(record.sensorId.isNotBlank())
+        assertTrue(record.bleName.isNotBlank())
+        assertTrue(fake.store.values.none { it.contains("probe_code") })
     }
 }

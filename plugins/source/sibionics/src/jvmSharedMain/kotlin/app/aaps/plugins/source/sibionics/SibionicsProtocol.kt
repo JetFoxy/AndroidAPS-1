@@ -369,7 +369,6 @@ object SibionicsSensitivity {
     fun sensitivityFor(
         shortCode: String?,
         variant: SibionicsConstants.Variant,
-        @Suppress("UNUSED_PARAMETER") probeCode: String? = null,
     ): Float =
         tryDecode(shortCode)
             // The legacy library retries this variant token when QR initialization

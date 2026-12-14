@@ -175,7 +175,6 @@ class SibionicsRegistry(private val preferences: Preferences) {
         saveLocked(state)
         saveVariant(record.sensorId, locked)
         saveShortCode(record.sensorId, record.shortCode)
-        if (identity.probeCode.isNotEmpty()) setField(record.sensorId, "probe_code", identity.probeCode)
         record
     }
 
@@ -291,8 +290,6 @@ class SibionicsRegistry(private val preferences: Preferences) {
     fun loadShortCode(sensorId: String): String = field(sensorId, "short_code").orEmpty()
 
     fun saveShortCode(sensorId: String, shortCode: String) = setField(sensorId, "short_code", shortCode)
-
-    fun loadProbeCode(sensorId: String): String? = field(sensorId, "probe_code")
 
     fun saveEmissionFloorMs(sensorId: String, floorMs: Long) =
         setField(sensorId, "emission_floor", floorMs.toString())

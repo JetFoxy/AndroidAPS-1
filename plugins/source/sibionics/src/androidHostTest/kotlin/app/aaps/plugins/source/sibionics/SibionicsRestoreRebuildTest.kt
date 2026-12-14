@@ -73,7 +73,7 @@ class SibionicsRestoreRebuildTest {
         assertEquals(6, f.registry.loadLastIndex(f.record.sensorId))
 
         val sensitivity = f.registry.loadAlgorithmSensitivityOverride(f.record.sensorId)
-            ?: SibionicsSensitivity.sensitivityFor(f.record.shortCode, f.record.variant, f.registry.loadProbeCode(f.record.sensorId))
+            ?: SibionicsSensitivity.sensitivityFor(f.record.shortCode, f.record.variant)
         val restored = SibionicsAlgorithmContext(f.record.sensorId).also {
             it.configure(f.record.shortCode, sensitivity, f.record.variant, SibionicsAlgorithmSelection.STOCK)
         }
