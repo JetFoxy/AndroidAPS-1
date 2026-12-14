@@ -303,7 +303,7 @@ class SibionicsAlgorithmContext(
             SibionicsCustomAlgorithmModel.RAW -> nativeRound(measurement)
             SibionicsCustomAlgorithmModel.STATE_MODEL -> adaptiveCore.process(
                 stockMmol = measurement,
-                vendorStockMmol = stockMmol,
+                baselineMmol = stockMmol,
                 rawMmol = rawMmol,
                 chemicalMmol = chemicalSignal?.mmol ?: rawMmol,
                 chemicalQualityFlags = chemicalSignal?.qualityFlags ?: 0,
@@ -416,7 +416,7 @@ class SibionicsAlgorithmContext(
             .also { it.configure(configuredSensitivity); shadowV1 = it }
         latestShadowV1Mmol = shadow.process(
             stockMmol = measurement,
-            vendorStockMmol = stockMmol,
+            baselineMmol = stockMmol,
             rawMmol = Float.NaN,
             chemicalMmol = Float.NaN,
             chemicalQualityFlags = observation.qualityFlags,
@@ -434,8 +434,6 @@ class SibionicsAlgorithmContext(
             adaptiveV1Mmol = latestShadowV1Mmol,
         )
     }
-
-    internal fun latestChemicalSignal(): SibionicsChemicalSignal? = null
 
     /** Synthesized observation of the last validated raw sample. */
     internal fun latestSensorObservation(): SibionicsSensorObservation? {
@@ -460,9 +458,6 @@ class SibionicsAlgorithmContext(
         SibionicsCustomAlgorithmModel.RESPONSIVE_ESTIMATOR -> responsiveCore.continuationIndex()
         SibionicsCustomAlgorithmModel.ADAPTIVE_V2 -> adaptiveV2Core.continuationIndex()
     }
-
-    internal fun hasExactContinuation(nextIndex: Int): Boolean =
-        !selection.customModelEnabled || customContinuationIndex() == nextIndex - 1
 
     fun snapshot(): ByteArray = ByteArrayOutputStream().use { bytes ->
         DataOutputStream(bytes).use { output ->

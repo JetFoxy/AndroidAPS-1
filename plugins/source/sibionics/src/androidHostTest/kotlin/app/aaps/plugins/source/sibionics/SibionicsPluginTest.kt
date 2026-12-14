@@ -247,7 +247,7 @@ class SibionicsPluginTest {
     }
 
     @Test
-    fun defaultAlgorithmSelectionIsStock() {
+    fun defaultAlgorithmSelectionIsRaw() {
         val prefs = FakePreferences()
         val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
         assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsRegistry(prefs.prefs).loadAlgorithmSelection(record.sensorId))

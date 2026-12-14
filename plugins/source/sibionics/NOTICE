@@ -13,8 +13,8 @@ shipped in this repository.
 
 JugglucoNG / Juggluco provenance
 -------------------------------
-The JugglucoNG/Juggluco GPL-3.0 provenance applies only to the BLE protocol
-observations listed in plugins/source/sibionics/PORT-NOTES.md.
+The GPL-3.0 JugglucoNG-derived driver code is listed in
+plugins/source/sibionics/PORT-NOTES.md.
 
 This AndroidAPS tree is licensed under the GNU Affero General Public License
 v3 (see the repository root LICENSE.txt). JugglucoNG is a fork of Juggluco,
@@ -28,7 +28,7 @@ JugglucoNG
   Repository:  https://github.com/ctqvva/JugglucoNG
   License:     GNU General Public License v3.0 (LICENSE.txt in that repository)
   Lineage:     fork of Juggluco by Jaap Korthals Altes
-  Port state:  the BLE protocol observations listed in
+  Port state:  the JugglucoNG-derived driver code listed in
                plugins/source/sibionics/PORT-NOTES.md
 
 Juggluco

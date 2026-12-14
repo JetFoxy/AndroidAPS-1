@@ -10,14 +10,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Experimental one-minute sensor model layered around, rather than after, the
- * exact Sibionics core. The exact core remains the per-sensor chemical model;
- * this context treats its result as a measurement and combines it with raw
- * current direction, temperature/impedance quality and robust calibration
- * anchors in a persistent, bounded one-minute tracker. It deliberately does
- * not forecast beyond the exact model: the adaptive layer only attenuates
- * small quantisation noise and yields immediately on clinically important
- * motion.
+ * Experimental one-minute sensor model layered on top of the raw baseline.
+ * The baseline is the validated raw sensor value; this context treats it as a
+ * measurement and combines it with raw current direction, temperature and
+ * impedance quality and robust calibration anchors in a persistent, bounded
+ * one-minute tracker. It deliberately does not forecast beyond the baseline:
+ * the adaptive layer only attenuates small quantisation noise and yields
+ * immediately on clinically important motion.
  */
 internal class SibionicsBalancedAlgorithmContext {
     private var decodedSensitivity = DEFAULT_SENSITIVITY

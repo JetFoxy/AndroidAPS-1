@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * The raw source-sample journals behind every Sibionics sensor, as files an
- * export package can carry. Without them a restored app has the exact algorithm
+ * export package can carry. Without them a restored app has the saved algorithm
  * checkpoint but no input for a local rebuild, and the only way to get that
  * input back is to download the sensor's whole life over BLE again.
  *

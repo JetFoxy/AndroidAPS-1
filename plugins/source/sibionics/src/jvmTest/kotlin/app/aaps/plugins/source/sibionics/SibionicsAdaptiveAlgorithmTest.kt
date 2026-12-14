@@ -4,7 +4,6 @@ import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,26 +111,6 @@ class SibionicsAdaptiveAlgorithmTest {
     }
 
     @Test
-    fun noChemicalSignalWithoutAVendorPipeline() {
-        val algorithm = SibionicsAlgorithmContext("chemical")
-        algorithm.configure("46HU804EBJ4", 1.4f, SibionicsConstants.Variant.CHINESE, SibionicsAlgorithmSelection.STATE_MODEL)
-        var output = Float.NaN
-        repeat(130) { offset ->
-            val index = offset + 1
-            output = algorithm.process(
-                rawMmol = 6f,
-                temperatureC = 34f,
-                index = index,
-                mode = SibionicsAlgorithmMode.REPLAY,
-                impedance = 2_900f,
-                eventTimeMs = index * 60_000L,
-            )
-            assertNull("index=$index", algorithm.latestChemicalSignal())
-        }
-        assertTrue("output=$output", output.isFinite() && output > 0f)
-    }
-
-    @Test
     fun everyModelSnapshotContinuesDeterministically() {
         val selections = listOf(
             SibionicsAlgorithmSelection.RAW,
@@ -174,7 +153,7 @@ class SibionicsAdaptiveAlgorithmTest {
     }
 
     @Test
-    fun stockSnapshotTransfersExactCoreIntoEveryCustomModel() {
+    fun rawBaselineSnapshotTransfersIntoEveryCustomModel() {
         val stock = SibionicsAlgorithmContext("stock-transfer").apply {
             configure(
                 "46HU804EBJ4",
@@ -255,7 +234,7 @@ class SibionicsAdaptiveAlgorithmTest {
                 eventTimeMs = index * 60_000L,
                 anchors = emptyList(),
                 chemicalMmol = 6f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -271,7 +250,7 @@ class SibionicsAdaptiveAlgorithmTest {
                 eventTimeMs = index * 60_000L,
                 anchors = emptyList(),
                 chemicalMmol = 6f + (offset + 1) * 0.18f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -287,7 +266,7 @@ class SibionicsAdaptiveAlgorithmTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -300,7 +279,7 @@ class SibionicsAdaptiveAlgorithmTest {
             val output = context.process(
                 truth, truth, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = truth,
+                baselineMmol = truth,
             )
             chemicalError += abs(chemical - truth)
             modelError += abs(output - truth)
@@ -317,13 +296,13 @@ class SibionicsAdaptiveAlgorithmTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = 6f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
         val artifact = context.process(
             6f, 12f, 34f, 2_900f, 145, 145 * 60_000L, emptyList(),
             chemicalMmol = 12f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
 
         assertTrue("artifact=$artifact", artifact in 5.5f..6.7f)
@@ -337,7 +316,7 @@ class SibionicsAdaptiveAlgorithmTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = 6f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
         val calibrated = context.process(
@@ -349,7 +328,7 @@ class SibionicsAdaptiveAlgorithmTest {
             eventTimeMs = 145 * 60_000L,
             anchors = emptyList(),
             chemicalMmol = 6f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
 
         assertTrue("calibrated=$calibrated", calibrated in 4.8f..5.2f)
@@ -361,13 +340,13 @@ class SibionicsAdaptiveAlgorithmTest {
         context.process(
             6f, 6f, 34f, 2_900f, 120, 120 * 60_000L, emptyList(),
             chemicalMmol = 6f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
 
         val missing = context.process(
             Float.NaN, 6f, 34f, 2_900f, 121, 121 * 60_000L, emptyList(),
             chemicalMmol = 6f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
 
         assertTrue(missing.isNaN())
@@ -381,7 +360,7 @@ class SibionicsAdaptiveAlgorithmTest {
             original.process(
                 6f + offset * 0.04f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = 6f + offset * 0.03f,
-                vendorStockMmol = 6f + offset * 0.04f,
+                baselineMmol = 6f + offset * 0.04f,
             )
         }
         val restored = SibionicsAdaptiveAlgorithmContext().apply { configure(1.4f) }
@@ -390,12 +369,12 @@ class SibionicsAdaptiveAlgorithmTest {
         val expected = original.process(
             7.3f, 7f, 34f, 2_900f, 150, 150 * 60_000L, emptyList(),
             chemicalMmol = 7f,
-            vendorStockMmol = 7.3f,
+            baselineMmol = 7.3f,
         )
         val actual = restored.process(
             7.3f, 7f, 34f, 2_900f, 150, 150 * 60_000L, emptyList(),
             chemicalMmol = 7f,
-            vendorStockMmol = 7.3f,
+            baselineMmol = 7.3f,
         )
         assertEquals(expected, actual, 0.001f)
     }
@@ -406,7 +385,7 @@ class SibionicsAdaptiveAlgorithmTest {
         original.process(
             6f, 6f, 34f, 2_900f, 120, 120 * 60_000L, emptyList(),
             chemicalMmol = 6f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
         val incompatible = original.snapshot().also { bytes ->
             java.nio.ByteBuffer.wrap(bytes, Int.SIZE_BYTES, Int.SIZE_BYTES)
@@ -456,9 +435,6 @@ class SibionicsAdaptiveAlgorithmTest {
             }
             assertTrue(restored.restore(context.snapshot()))
             assertEquals(140, restored.customContinuationIndex())
-            assertTrue(restored.hasExactContinuation(141))
-            assertFalse(restored.hasExactContinuation(140))
-            assertFalse(restored.hasExactContinuation(142))
         }
     }
 

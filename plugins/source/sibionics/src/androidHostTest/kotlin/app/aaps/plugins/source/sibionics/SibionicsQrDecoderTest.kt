@@ -44,6 +44,9 @@ class SibionicsQrDecoderTest {
 
         assertTrue(record.sensorId.isNotBlank())
         assertTrue(record.bleName.isNotBlank())
-        assertTrue(fake.store.values.none { it.contains("probe_code") })
+        assertTrue(
+            "probe code stored under ${fake.store.keys}",
+            fake.store.keys.none { it.contains("probe", ignoreCase = true) },
+        )
     }
 }

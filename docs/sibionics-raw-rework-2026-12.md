@@ -18,14 +18,19 @@ PR nightscout/AndroidAPS#5717. It is not a user manual.
 - **The first start after the update is a cold start.** The model snapshot format
   moved from v5 to v6. An old checkpoint fails restore cleanly and the model starts
   fresh. It does not throw.
-- **Pairing no longer reads sensitivity from the QR code.** Sensitivity is the
-  configured value only: a manual override, or the per-sensor-type table. A scanned
-  code cannot change it.
+- **Pairing no longer reads sensitivity from the QR probe decoder.** The vendor
+  probe-sensitivity code is gone. The sensor short code still selects a default
+  sensitivity from the per-sensor-type table, and a manual override always wins.
 - **Sensor lifetime display (a separate small change, not part of the vendor-core
-  removal):** Hematonix now uses the full Sibionics 1 memory limit of 572 hours
-  minus 19 minutes (about 23 days 19 hours) instead of 14 days. EU and CN use the
-  same limit. The vendor app stops at 15 days, but the sensor memory keeps working.
-  Sibionics 2 is unchanged at 22 days 18 hours 8 minutes. GS3 shows no end date.
+  removal, prepared but not yet committed - held for the maintainer's answer on
+  official vs memory-limit lifetime):** Hematonix would use the full Sibionics 1
+  memory limit of 572 hours minus 19 minutes (about 23 days 19 hours) instead of
+  14 days. EU and CN use the same limit. The vendor app stops at 15 days, but the
+  sensor memory keeps working. Sibionics 2 is unchanged at 22 days 18 hours 8
+  minutes. GS3 shows no end date. At HEAD the reset deadline
+  (`SibionicsConstants.expectedLifetimeMs`) and the displayed end date still
+  disagree for Hematonix by about 10 days; the displayed end date is what the
+  pending change fixes.
 
 ## Algorithm modes now available
 
@@ -68,10 +73,12 @@ be stacked with AAPS linear calibration. With RAW, calibrate in AAPS.
   `app/src/testFull/resources/prefs-schema.txt` is unchanged.
 - Vendor-code gate: the grep for the old identifiers (`SibionicsExactV`,
   `ExactV115G`, `ProbeSensitivity`, `v116a`, `fVar`, `DAT_`, `ALGORITHM V1.1.`,
-  `sBorrow`) finds nothing in source except the two trace CSV file names
-  (`sibionics_v116a_device_trace.csv`, `sibionics_v116a_real_events.csv`). These are
-  recorded sensor packets used by the Adaptive V2 tests. They are not vendor code
-  and are kept on purpose.
+  `sBorrow`) finds nothing in the module's Kotlin source. Run it
+  case-insensitively (`grep -rni`) because the old labels were mixed case
+  (`V116A` next to `v116a`). The recorded sensor packets kept on purpose are the
+  two sanctioned trace fixtures (`sibionics_v116a_device_trace.csv`,
+  `sibionics_v116a_real_events.csv`) used by the Adaptive V2 tests, plus the
+  renamed raw replay (`sibionics_raw_replay.csv`). They are not vendor code.
 
 ## Draft PR reply
 

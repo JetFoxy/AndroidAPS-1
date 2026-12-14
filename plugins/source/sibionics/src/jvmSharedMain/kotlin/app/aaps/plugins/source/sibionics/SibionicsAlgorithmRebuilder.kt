@@ -48,11 +48,10 @@ internal object SibionicsAlgorithmRebuilder {
         }
         val validSources = ArrayList<SibionicsSourceSample>(sourceSamples.size)
         val stockMmol = ArrayList<Float>(sourceSamples.size)
-        val chemicalSignals = ArrayList<SibionicsChemicalSignal?>(sourceSamples.size)
-        // The rebuilt context's exact core is restored from a snapshot and then
-        // never advanced — processPreparedMeasurement deliberately does not run
-        // it — so its own sensor observation is stale. Capture each sample's
-        // observation from the context that actually produced it.
+        // The rebuilt context's custom-model state is restored from a snapshot
+        // and then never advanced — processPreparedMeasurement deliberately does
+        // not run it — so its own sensor observation is stale. Capture each
+        // sample's observation from the context that actually produced it.
         val sensorObservations = ArrayList<SibionicsSensorObservation?>(sourceSamples.size)
         sourceSamples.forEach { sample ->
             val stock = stockContext.processStock(
@@ -65,7 +64,6 @@ internal object SibionicsAlgorithmRebuilder {
             if (stock.isFinite() && stock > 0f && SibionicsConstants.isValidAlgorithmGlucoseMgdl(stockMgdl)) {
                 validSources += sample
                 stockMmol += stock
-                chemicalSignals += stockContext.latestChemicalSignal()
                 sensorObservations += stockContext.latestSensorObservation()
             }
         }
@@ -96,7 +94,7 @@ internal object SibionicsAlgorithmRebuilder {
 
         val rebuiltContext = SibionicsAlgorithmContext(sensorId).also {
             it.configure(shortCode, sensitivity, variant, selection)
-            check(it.restore(stockContext.snapshot())) { "could not transfer exact algorithm state" }
+            check(it.restore(stockContext.snapshot())) { "could not transfer the baseline snapshot" }
         }
         val readings = ArrayList<SibionicsRebuiltReading>(validSources.size)
         val referenceShifts = ArrayList<Pair<Int, Float>>()
@@ -115,7 +113,6 @@ internal object SibionicsAlgorithmRebuilder {
                 index = sample.index,
                 impedance = sample.impedance,
                 eventTimeMs = sample.timestampMs,
-                chemicalSignal = chemicalSignals[index],
                 sensorObservation = sensorObservations[index],
                 // Replayed anchors are filtered by timestamp inside the
                 // estimator, so a rebuild applies each one at the sample it

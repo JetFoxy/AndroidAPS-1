@@ -14,7 +14,7 @@ import app.aaps.plugins.source.sibionics.adaptive2.AdaptiveV2Diagnostics
  */
 internal object SibionicsReplayHarness {
 
-    /** One aligned row across all three models plus the vendor ladder behind them. */
+    /** One aligned row across all three models plus the baseline columns behind them. */
     internal data class Row(
         val index: Int,
         val timestampMs: Long,
@@ -72,7 +72,7 @@ internal object SibionicsReplayHarness {
      * Replays [samples] through all three models.
      *
      * Each model runs in its own context so none can perturb another, and the
-     * V2 pass reads the vendor observation from its own core rather than from a
+     * V2 pass reads its observation from its own context rather than from a
      * shared one, keeping the replay deterministic and independent.
      */
     fun replay(

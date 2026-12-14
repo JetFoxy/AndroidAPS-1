@@ -9,9 +9,9 @@ import app.aaps.plugins.source.sibionics.adaptive2.AdaptiveV2Diagnostics
  *
  * V2 already built these diagnostics; they simply never reached anywhere
  * observable, which meant every question about on-device behaviour had to be
- * answered from synthetic proxies. That is how the lag prior came to be set
- * from slow ramps, where the vendor's deconvolution barely engages, and ended
- * up a factor of two low.
+ * answered from synthetic proxies. Before the rework, that is how the lag prior
+ * came to be set from slow ramps, where the vendor's deconvolution barely
+ * engaged, and ended up a factor of two low.
  *
  * Off by default — one CSV row per minute is far too much for normal
  * operation. Enabled from Debug settings while capturing a trace.
@@ -34,7 +34,8 @@ object SibionicsAdaptiveV2Trace {
     }
 
     /**
-     * @param stockMmol the vendor value for the same sample.
+     * @param stockMmol the baseline value for the same sample. The `family`
+     *   column is kept for the trace format and is always 0 now.
      * @param adaptiveV1Mmol Adaptive V1 for the same sample, from a shadow
      *   context that never touches the emitted value. Comparison only — neither
      *   is an input to V2.

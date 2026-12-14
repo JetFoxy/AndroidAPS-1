@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Characterises how much Adaptive V2 smooths, and how much excursion amplitude
- * it keeps, on content sharp enough to excite the vendor's deconvolution.
+ * it keeps, on content sharp enough to exercise the estimator.
  *
  * This is a **characterisation**, not a target. Raw amplitude is a diagnostic
  * trace: matching it is explicitly not the objective. The assertions are sanity
@@ -44,84 +44,77 @@ class SibionicsSmoothingCharacterisationTest {
 
     @Test
     fun characteriseAmplitudeAndSmoothing() {
-        listOf(
-            SibionicsConstants.Variant.SIBIONICS2 to "V116A",
-            SibionicsConstants.Variant.CHINESE to "V115G",
-        ).forEach { (variant, family) ->
-            val rows = SibionicsReplayHarness.replay(
-                samples = samples(TRACE_MINUTES),
-                variant = variant,
-                shortCode = "46HU804EBJ4",
-                sensitivity = 1.4f,
-            ).filter {
-                it.index > SETTLE && it.stockMmol.isFinite() && it.adaptiveV2Mmol.isFinite()
-            }
-
-            // Peak-to-trough over two-hour windows.
-            var stockAmplitude = 0.0
-            var calibratedAmplitude = 0.0
-            var v2Amplitude = 0.0
-            var windows = 0
-            rows.chunked(120).forEach { window ->
-                if (window.size < 100) return@forEach
-                stockAmplitude += window.maxOf { it.stockMmol } - window.minOf { it.stockMmol }
-                v2Amplitude += window.maxOf { it.adaptiveV2Mmol } - window.minOf { it.adaptiveV2Mmol }
-                val calibrated = window.filter { it.calibratedMmol.isFinite() }
-                if (calibrated.isNotEmpty()) {
-                    calibratedAmplitude +=
-                        calibrated.maxOf { it.calibratedMmol } - calibrated.minOf { it.calibratedMmol }
-                }
-                windows++
-            }
-
-            /** Fraction of consecutive samples that display an identical value. */
-            fun held(values: List<Float>): Double {
-                var same = 0
-                values.zipWithNext().forEach { (a, b) -> if (abs(a - b) < 0.001f) same++ }
-                return same.toDouble() / (values.size - 1)
-            }
-
-            /** Worst one-minute change in the displayed value. */
-            fun worstJump(values: List<Float>): Double =
-                values.zipWithNext().maxOf { (a, b) -> abs(b - a).toDouble() }
-
-            val dynamic = rows.mapNotNull { it.diagnostics?.dynamicProbability?.toDouble() }
-            val width = rows.mapNotNull {
-                it.diagnostics?.let { d -> (d.upper90Mmol - d.lower90Mmol).toDouble() }
-            }
-            val v2Jump = worstJump(rows.map { it.adaptiveV2Mmol })
-            // The fair smoothing comparison is against V2's own input, not
-            // against stock: stock is deconvolved and therefore intrinsically
-            // noisier, so measuring V2 against it conflates "V2 over-smooths"
-            // with "the calibrated observation is smoother than stock". Rounded
-            // to display resolution so the three are measured alike.
-            fun rounded(value: Float): Float = kotlin.math.round(value * 10f) / 10f
-            val calibratedHeld = held(rows.map { rounded(it.calibratedMmol) })
-
-            println(
-                ("SMOOTH %s | amplitude stock=%.2f calibrated=%.2f v2=%.2f (v2/cal=%.2f v2/stock=%.2f)" +
-                    " | held stock=%.2f calibrated=%.2f v2=%.2f | worstJump v2=%.2f | pDynamic=%.3f | width=%.2f").format(
-                    family,
-                    stockAmplitude / windows, calibratedAmplitude / windows, v2Amplitude / windows,
-                    v2Amplitude / calibratedAmplitude, v2Amplitude / stockAmplitude,
-                    held(rows.map { it.stockMmol }), calibratedHeld, held(rows.map { it.adaptiveV2Mmol }),
-                    v2Jump,
-                    if (dynamic.isEmpty()) Double.NaN else dynamic.average(),
-                    if (width.isEmpty()) Double.NaN else width.average(),
-                )
-            )
-
-            // V2 must at least keep the amplitude present in its own input;
-            // falling below that means the estimator is destroying signal
-            // rather than reconstructing it.
-            assertTrue(
-                "$family v2=${v2Amplitude / windows} cal=${calibratedAmplitude / windows}",
-                v2Amplitude >= calibratedAmplitude * 0.97,
-            )
-            // Hard ceiling from the failed loose-tuning experiment: a displayed
-            // value that teleports is never an acceptable price for amplitude.
-            assertTrue("$family worstJump=$v2Jump", v2Jump < 1.0)
+        val rows = SibionicsReplayHarness.replay(
+            samples = samples(TRACE_MINUTES),
+            shortCode = "46HU804EBJ4",
+            sensitivity = 1.4f,
+        ).filter {
+            it.index > SETTLE && it.stockMmol.isFinite() && it.adaptiveV2Mmol.isFinite()
         }
+
+        // Peak-to-trough over two-hour windows.
+        var stockAmplitude = 0.0
+        var calibratedAmplitude = 0.0
+        var v2Amplitude = 0.0
+        var windows = 0
+        rows.chunked(120).forEach { window ->
+            if (window.size < 100) return@forEach
+            stockAmplitude += window.maxOf { it.stockMmol } - window.minOf { it.stockMmol }
+            v2Amplitude += window.maxOf { it.adaptiveV2Mmol } - window.minOf { it.adaptiveV2Mmol }
+            val calibrated = window.filter { it.calibratedMmol.isFinite() }
+            if (calibrated.isNotEmpty()) {
+                calibratedAmplitude +=
+                    calibrated.maxOf { it.calibratedMmol } - calibrated.minOf { it.calibratedMmol }
+            }
+            windows++
+        }
+
+        /** Fraction of consecutive samples that display an identical value. */
+        fun held(values: List<Float>): Double {
+            var same = 0
+            values.zipWithNext().forEach { (a, b) -> if (abs(a - b) < 0.001f) same++ }
+            return same.toDouble() / (values.size - 1)
+        }
+
+        /** Worst one-minute change in the displayed value. */
+        fun worstJump(values: List<Float>): Double =
+            values.zipWithNext().maxOf { (a, b) -> abs(b - a).toDouble() }
+
+        val dynamic = rows.mapNotNull { it.diagnostics?.dynamicProbability?.toDouble() }
+        val width = rows.mapNotNull {
+            it.diagnostics?.let { d -> (d.upper90Mmol - d.lower90Mmol).toDouble() }
+        }
+        val v2Jump = worstJump(rows.map { it.adaptiveV2Mmol })
+        // The fair smoothing comparison is against V2's own input, not
+        // against stock: stock is the raw baseline and therefore intrinsically
+        // noisier, so measuring V2 against it conflates "V2 over-smooths"
+        // with "the calibrated observation is smoother than stock". Rounded
+        // to display resolution so the three are measured alike.
+        fun rounded(value: Float): Float = kotlin.math.round(value * 10f) / 10f
+        val calibratedHeld = held(rows.map { rounded(it.calibratedMmol) })
+
+        println(
+            ("SMOOTH | amplitude stock=%.2f calibrated=%.2f v2=%.2f (v2/cal=%.2f v2/stock=%.2f)" +
+                " | held stock=%.2f calibrated=%.2f v2=%.2f | worstJump v2=%.2f | pDynamic=%.3f | width=%.2f").format(
+                stockAmplitude / windows, calibratedAmplitude / windows, v2Amplitude / windows,
+                v2Amplitude / calibratedAmplitude, v2Amplitude / stockAmplitude,
+                held(rows.map { it.stockMmol }), calibratedHeld, held(rows.map { it.adaptiveV2Mmol }),
+                v2Jump,
+                if (dynamic.isEmpty()) Double.NaN else dynamic.average(),
+                if (width.isEmpty()) Double.NaN else width.average(),
+            )
+        )
+
+        // V2 must at least keep the amplitude present in its own input;
+        // falling below that means the estimator is destroying signal
+        // rather than reconstructing it.
+        assertTrue(
+            "v2=${v2Amplitude / windows} cal=${calibratedAmplitude / windows}",
+            v2Amplitude >= calibratedAmplitude * 0.97,
+        )
+        // Hard ceiling from the failed loose-tuning experiment: a displayed
+        // value that teleports is never an acceptable price for amplitude.
+        assertTrue("worstJump=$v2Jump", v2Jump < 1.0)
     }
 
     private companion object {

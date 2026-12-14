@@ -20,26 +20,26 @@ data class SibionicsCalibrationAnchor(
 /**
  * Alternative one-minute Sibionics signal model.
  *
- * The vendor front end still owns sensor-specific current correction, QR
- * sensitivity and temperature compensation. This model starts from that
- * compensated chemical signal, before the vendor's five-stage filters,
- * clipping, ESA compensation and deconvolution. It then combines:
+ * The baseline is the validated raw sensor value: a range check and rounding,
+ * with no vendor algorithm behind it. This model starts from the raw chemical
+ * signal (the same raw value unless a caller supplies something else) and does
+ * its own correction on top. It combines:
  *
  *  - a slowly time-varying affine sensor-drift model;
  *  - steady and dynamic constant-velocity Kalman models;
  *  - innovation-based model probabilities and robust outlier weighting;
- *  - temperature, impedance and vendor front-end quality signals; and
+ *  - temperature, impedance and front-end quality signals; and
  *  - calibration corrections injected into the state observations.
  *
- * The exact stock result is an absolute/drift reference and safety fallback,
+ * The calibrated baseline is an absolute/drift reference and safety fallback,
  * not the signal being smoothed. Every emitted value still requires a real
  * one-minute source sample.
  *
  * Divergence from that reference is evidence-gated rather than free. The model
- * may only leave the vendor trajectory as far as the chemical signal actually
+ * may only leave the baseline trajectory as far as the chemical signal actually
  * supports, measured from fall persistence, physiological rate plausibility,
- * agreement with the vendor direction, innovation coherence and front-end
- * quality. When that evidence weakens the output fades back toward stock
+ * agreement with the baseline direction, innovation coherence and front-end
+ * quality. When that evidence weakens the output fades back toward the baseline
  * instead of continuing an increasingly independent trajectory. There is no
  * absolute low floor: the allowance is relative to the reference, so a
  * coherent sustained fall still reaches genuinely low values.
@@ -204,11 +204,11 @@ internal class SibionicsAdaptiveAlgorithmContext {
         anchors: List<SibionicsCalibrationAnchor>,
         chemicalMmol: Float = Float.NaN,
         chemicalQualityFlags: Int = 0,
-        vendorStockMmol: Float = stockMmol,
+        baselineMmol: Float = stockMmol,
     ): Float {
         if (!stockMmol.isFinite() || stockMmol <= 0f) return Float.NaN
         val reference = applyIntegratedCalibration(stockMmol, eventTimeMs, anchors)
-        val vendorStock = vendorStockMmol.takeIf { it.isFinite() && it > 0f } ?: stockMmol
+        val baseline = baselineMmol.takeIf { it.isFinite() && it > 0f } ?: stockMmol
 
         if (index < CUSTOM_MODEL_WARMUP_INDEX || !chemicalMmol.isFinite() || chemicalMmol <= 0f) {
             updateTelemetry(temperatureC, impedance, index, eventTimeMs)
@@ -217,7 +217,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
 
         if (!initialized || index <= lastIndex) {
             reset()
-            initialize(chemicalMmol, vendorStock, reference, temperatureC, impedance, index, eventTimeMs)
+            initialize(chemicalMmol, baseline, reference, temperatureC, impedance, index, eventTimeMs)
             return roundTenth(reference)
         }
 
@@ -230,17 +230,17 @@ internal class SibionicsAdaptiveAlgorithmContext {
         val quality = signalQuality(temperatureC, impedance, chemicalQualityFlags)
         if (quality.severe) {
             alignToReference(reference)
-            updateLastValues(chemicalMmol, vendorStock, reference, temperatureC, impedance, index, eventTimeMs)
+            updateLastValues(chemicalMmol, baseline, reference, temperatureC, impedance, index, eventTimeMs)
             return roundTenth(reference)
         }
 
         updateChemicalMapping(
             chemical = chemicalMmol,
-            vendorStock = vendorStock,
+            baseline = baseline,
             elapsedMinutes = elapsedMinutes,
             quality = quality.overall,
         )
-        val calibrationDelta = reference - vendorStock
+        val calibrationDelta = reference - baseline
         if (lastCalibrationDelta.isFinite()) {
             val calibrationShift = calibrationDelta - lastCalibrationDelta
             if (abs(calibrationShift) >= CALIBRATION_STATE_SHIFT_THRESHOLD) {
@@ -263,7 +263,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
         )
         updateEvidence(
             chemicalRate = chemicalRate,
-            stockRate = (vendorStock - lastStock) / elapsedMinutes,
+            stockRate = (baseline - lastStock) / elapsedMinutes,
             innovation = chemicalObservation - predictedLevel,
         )
 
@@ -278,7 +278,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
         var output = level + leadOffset(rate, evidence)
         output = fadeTowardReference(output, reference, evidence)
         output = clampDivergence(output, reference, evidence)
-        // Unchanged safety rule: when the vendor reference is already low the
+        // Unchanged safety rule: when the baseline reference is already low the
         // model may not sit meaningfully above it and hide that low.
         if (reference < LOW_GLUCOSE_GUARD) {
             output = min(output, reference + LOW_FALL_ALLOWANCE)
@@ -286,12 +286,12 @@ internal class SibionicsAdaptiveAlgorithmContext {
         output = output.coerceIn(MIN_OUTPUT_MMOL, MAX_OUTPUT_MMOL)
 
         samplesSinceInitialization++
-        updateLastValues(chemicalMmol, vendorStock, reference, temperatureC, impedance, index, eventTimeMs)
+        updateLastValues(chemicalMmol, baseline, reference, temperatureC, impedance, index, eventTimeMs)
         return roundTenth(output)
     }
 
     /**
-     * How far the model may legitimately leave the vendor reference, how much
+     * How far the model may legitimately leave the baseline reference, how much
      * lead compensation is defensible, and how much of the independent estimate
      * to trust at all.
      */
@@ -404,7 +404,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
 
     private fun initialize(
         chemical: Float,
-        vendorStock: Float,
+        baseline: Float,
         reference: Float,
         temperatureC: Float,
         impedance: Float,
@@ -413,28 +413,28 @@ internal class SibionicsAdaptiveAlgorithmContext {
     ) {
         initialized = true
         chemicalGain = 1f
-        chemicalBias = vendorStock - chemical
+        chemicalBias = baseline - chemical
         meanChemical = chemical
-        meanStock = vendorStock
+        meanStock = baseline
         chemicalVariance = INITIAL_MAPPING_VARIANCE
         chemicalStockCovariance = INITIAL_MAPPING_VARIANCE
-        val calibrationDelta = reference - vendorStock
+        val calibrationDelta = reference - baseline
         val initial = chemicalGain * chemical + chemicalBias + calibrationDelta
         steadyModel.initialize(initial)
         dynamicModel.initialize(initial)
         dynamicProbability = INITIAL_DYNAMIC_PROBABILITY
         samplesSinceInitialization = 1
-        updateLastValues(chemical, vendorStock, reference, temperatureC, impedance, index, eventTimeMs)
+        updateLastValues(chemical, baseline, reference, temperatureC, impedance, index, eventTimeMs)
     }
 
     private fun updateChemicalMapping(
         chemical: Float,
-        vendorStock: Float,
+        baseline: Float,
         elapsedMinutes: Float,
         quality: Float,
     ) {
         val chemicalRate = (chemical - lastChemical) / elapsedMinutes
-        val stockRate = (vendorStock - lastStock) / elapsedMinutes
+        val stockRate = (baseline - lastStock) / elapsedMinutes
         val motionWeight = if (abs(chemicalRate) < MAPPING_MAX_CHEMICAL_RATE &&
             abs(stockRate) < MAPPING_MAX_STOCK_RATE
         ) 1f else MAPPING_DYNAMIC_WEIGHT
@@ -443,17 +443,17 @@ internal class SibionicsAdaptiveAlgorithmContext {
         val oldMeanChemical = meanChemical
         val oldMeanStock = meanStock
         meanChemical = decay * meanChemical + (1f - decay) * chemical
-        meanStock = decay * meanStock + (1f - decay) * vendorStock
+        meanStock = decay * meanStock + (1f - decay) * baseline
         chemicalVariance = decay * chemicalVariance +
             (1f - decay) * (chemical - oldMeanChemical) * (chemical - meanChemical)
         chemicalStockCovariance = decay * chemicalStockCovariance +
-            (1f - decay) * (chemical - oldMeanChemical) * (vendorStock - meanStock)
+            (1f - decay) * (chemical - oldMeanChemical) * (baseline - meanStock)
 
         val targetGain = (chemicalStockCovariance / max(chemicalVariance, MIN_MAPPING_VARIANCE))
             .coerceIn(MIN_CHEMICAL_GAIN, MAX_CHEMICAL_GAIN)
         chemicalGain += MAPPING_GAIN_RATE * updateWeight * (targetGain - chemicalGain)
 
-        val residual = vendorStock - (chemicalGain * chemical + chemicalBias)
+        val residual = baseline - (chemicalGain * chemical + chemicalBias)
         chemicalBias += MAPPING_BIAS_RATE * updateWeight *
             residual.coerceIn(-MAX_MAPPING_BIAS_STEP, MAX_MAPPING_BIAS_STEP)
         val targetBias = meanStock - chemicalGain * meanChemical
@@ -518,7 +518,7 @@ internal class SibionicsAdaptiveAlgorithmContext {
 
     private fun updateLastValues(
         chemical: Float,
-        vendorStock: Float,
+        baseline: Float,
         reference: Float,
         temperatureC: Float,
         impedance: Float,
@@ -526,9 +526,9 @@ internal class SibionicsAdaptiveAlgorithmContext {
         eventTimeMs: Long,
     ) {
         lastChemical = chemical
-        lastStock = vendorStock
+        lastStock = baseline
         lastReference = reference
-        lastCalibrationDelta = reference - vendorStock
+        lastCalibrationDelta = reference - baseline
         updateTelemetry(temperatureC, impedance, index, eventTimeMs)
     }
 

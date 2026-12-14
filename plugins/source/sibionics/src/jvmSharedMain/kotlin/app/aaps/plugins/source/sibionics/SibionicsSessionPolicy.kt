@@ -108,8 +108,8 @@ internal object SibionicsSessionPolicy {
 
     /**
      * Whether a queued full-algorithm rebuild should wait for the history transfer
-     * to finish. A rebuild replays the whole DSP and re-mirrors every reading, so
-     * running one mid-backlog costs the full history and buys nothing — nothing
+     * to finish. A rebuild replays the whole algorithm and re-mirrors every reading,
+     * so running one mid-backlog costs the full history and buys nothing — nothing
      * displays the result until the transfer ends.
      *
      * Note this deliberately does *not* key off "has a live reading been seen" or
@@ -140,7 +140,7 @@ internal object SibionicsSessionPolicy {
     /**
      * The sensor answered with a page we did not ask for — a data-request write
      * that never left the phone leaves it streaming from its own cursor. The
-     * exact algorithm state behind `lastIndex` is untouched by that, so the page
+     * algorithm state behind `lastIndex` is untouched by that, so the page
      * is dropped and the same index is asked for again. Only a sensor that keeps
      * refusing the index for [maxAttempts] consecutive connections justifies
      * throwing the state away and replaying from the beginning.

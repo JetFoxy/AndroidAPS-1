@@ -90,9 +90,6 @@ object SibionicsConstants {
         val prefersChineseProbe: Boolean
             get() = this == CHINESE
 
-        val usesV116AAlgorithm: Boolean
-            get() = this == EU || this == HEMATONIX || this == SIBIONICS2
-
         val officialLifetimeMs: Long
             get() = when (this) {
                 SIBIONICS2 -> SIBIONICS2_OFFICIAL_LIFETIME_MS

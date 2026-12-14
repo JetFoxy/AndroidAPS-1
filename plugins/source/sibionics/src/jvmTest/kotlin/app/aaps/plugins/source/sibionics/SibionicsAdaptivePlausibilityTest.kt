@@ -22,7 +22,7 @@ class SibionicsAdaptivePlausibilityTest {
                 process(
                     6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                     chemicalMmol = 6f,
-                    vendorStockMmol = 6f,
+                    baselineMmol = 6f,
                 )
             }
         }
@@ -35,7 +35,7 @@ class SibionicsAdaptivePlausibilityTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -52,7 +52,7 @@ class SibionicsAdaptivePlausibilityTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
         val recovery = (0 until 6).map { offset ->
@@ -60,7 +60,7 @@ class SibionicsAdaptivePlausibilityTest {
             context.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = 6f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -81,7 +81,7 @@ class SibionicsAdaptivePlausibilityTest {
             output = context.process(
                 stock, stock, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = stock,
+                baselineMmol = stock,
             )
         }
 
@@ -103,7 +103,7 @@ class SibionicsAdaptivePlausibilityTest {
             val output = context.process(
                 stock, stock, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = stock,
+                baselineMmol = stock,
             )
             if (output < stock - 0.05f) leadCount++
         }
@@ -122,7 +122,7 @@ class SibionicsAdaptivePlausibilityTest {
                 context.process(
                     stock, stock, 34f, 2_900f, index, index * 60_000L, emptyList(),
                     chemicalMmol = chemical,
-                    vendorStockMmol = stock,
+                    baselineMmol = stock,
                 )
             }
             var output = Float.NaN
@@ -132,7 +132,7 @@ class SibionicsAdaptivePlausibilityTest {
                 output = context.process(
                     stock, stock, 34f, 2_900f, index, index * 60_000L, emptyList(),
                     chemicalMmol = chemical,
-                    vendorStockMmol = stock,
+                    baselineMmol = stock,
                 )
             }
             return chemical - output
@@ -157,7 +157,7 @@ class SibionicsAdaptivePlausibilityTest {
             output = context.process(
                 6f, 6f, temperature, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = 4.6f,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
 
@@ -172,7 +172,7 @@ class SibionicsAdaptivePlausibilityTest {
             original.process(
                 6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
                 chemicalMmol = chemical,
-                vendorStockMmol = 6f,
+                baselineMmol = 6f,
             )
         }
         val restored = SibionicsAdaptiveAlgorithmContext().apply { configure(1.4f) }
@@ -182,12 +182,12 @@ class SibionicsAdaptivePlausibilityTest {
         val expected = original.process(
             6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
             chemicalMmol = 4.4f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
         val actual = restored.process(
             6f, 6f, 34f, 2_900f, index, index * 60_000L, emptyList(),
             chemicalMmol = 4.4f,
-            vendorStockMmol = 6f,
+            baselineMmol = 6f,
         )
 
         assertEquals(expected, actual, 0.0001f)

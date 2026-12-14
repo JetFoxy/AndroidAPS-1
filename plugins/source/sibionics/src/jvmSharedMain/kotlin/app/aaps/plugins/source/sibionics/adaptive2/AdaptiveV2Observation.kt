@@ -251,7 +251,7 @@ internal class AdaptiveV2NoiseModel {
 }
 
 /**
- * Bounded estimate of the lag between the vendor-calibrated observation and
+ * Bounded estimate of the lag between the validated raw observation and
  * blood-equivalent glucose.
  *
  * τ is adapted, not filtered as a state, and only from evidence that can
@@ -259,17 +259,16 @@ internal class AdaptiveV2NoiseModel {
  * and the current glucose rate means the model is systematically early or late.
  * Everything else leaves τ at its prior.
  *
- * **The prior is measured, not assumed.** Driving the vendor core with steady
- * ramps and comparing its final output against the calibrated observation gives
- * its own effective lead: about 1.7–2.6 minutes on falling trajectories and
- * 5.8–7.3 on rising ones — deliberately asymmetric, because over-anticipating a
- * low is the dangerous direction. An earlier version of this model assumed a
- * physiological 8-minute blood↔interstitial lag and inverted it in full, which
- * is a four-fold over-extrapolation on falls: at 0.1 mmol/L/min it manufactured
- * 0.8 mmol/L of anticipatory drop where the manufacturer applies 0.2. The prior
- * and bounds below track the measured falling-direction lead, so V2 does no
- * more lag compensation than the vendor does, and the remaining uncertainty is
- * carried by the interval rather than by the median.
+ * **The prior is kept, not re-derived from a vendor core.** The value and
+ * bounds below were measured in the past against the vendor algorithm, which is
+ * gone. The observation is now the validated raw value, so the prior is a
+ * conservative starting point that is revalidated against our own replay
+ * traces. It stays asymmetric, because over-anticipating a low is the dangerous
+ * direction. History: an earlier version of this model assumed a physiological
+ * 8-minute blood↔interstitial lag and inverted it in full. That was a four-fold
+ * over-extrapolation on falls: at 0.1 mmol/L/min it manufactured 0.8 mmol/L of
+ * anticipatory drop where the vendor front end applied 0.2. The remaining
+ * uncertainty is carried by the interval rather than by the median.
  */
 internal class AdaptiveV2LagEstimator {
     var lagMinutes = PRIOR_LAG_MINUTES
@@ -296,13 +295,13 @@ internal class AdaptiveV2LagEstimator {
      *
      * On 31,773 real device samples it did exactly that: tau sat at 1.92
      * against a 5.5 prior, pinned to its floor, and V2 ran four minutes behind
-     * both raw and the vendor output.
+     * both raw and the baseline.
      *
      * Tau is not identifiable from one scalar observation per minute — it
      * trades off against sensitivity, offset and the filter's own bandwidth.
-     * So it is held at the prior measured from the vendor's own effective
-     * lead, and [lagVariance] carries the resulting uncertainty into the
-     * posterior instead of pretending the value was learned.
+     * So it is held at the conservative prior, and [lagVariance] carries the
+     * resulting uncertainty into the posterior instead of pretending the value
+     * was learned.
      */
     fun update(
         @Suppress("UNUSED_PARAMETER") innovation: Double,
@@ -364,10 +363,10 @@ internal class AdaptiveV2LagEstimator {
 /**
  * The sensor observation model: z = s·I + b + A + ε.
  *
- * The chemical signal arriving from the vendor front end is already normalised
- * into glucose units by the decoded factory sensitivity, so [V2.LOG_S] is
- * defined *around* that — zero means "the factory value is right" — rather than
- * re-applying the scaling. Its prior is therefore tight by construction.
+ * The observation arrives as the validated raw glucose value, already in
+ * glucose units, so [V2.LOG_S] is defined *around* that - zero means "the
+ * factory value is right" - rather than re-applying the scaling. Its prior is
+ * therefore tight by construction and revalidated against real traces.
  */
 internal object AdaptiveV2ObservationModel {
     /**

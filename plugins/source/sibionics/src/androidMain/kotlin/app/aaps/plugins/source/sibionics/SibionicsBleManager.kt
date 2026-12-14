@@ -13,10 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * Sibionics protocol driver.
  *
  * Ported from JugglucoNG's `SibionicsBleManager`: phases, auth key rotation, activation, time sync,
- * data requests, packet parsing and the exact-core algorithm pipeline are the same. The Android
- * GATT plumbing lives in [SibionicsGattClient]; Juggluco-specific storage (`Natives`, HistorySync,
- * UiRefreshBus, managed-sensor framework) is replaced by [Listener] callbacks. Values are emitted
- * in mg/dL already — the single mmol/L→mg/dL conversion stays inside the P1 algorithm layer.
+ * data requests and packet parsing are the same. The algorithm pipeline is now a validated raw
+ * baseline with our own models. The Android GATT plumbing lives in [SibionicsGattClient];
+ * Juggluco-specific storage (`Natives`, HistorySync, UiRefreshBus, managed-sensor framework) is
+ * replaced by [Listener] callbacks. Values are emitted in mg/dL already — the single mmol/L→mg/dL
+ * conversion stays inside the algorithm layer.
  */
 internal class SibionicsBleManager(
     private val record: SibionicsRegistry.SensorRecord,
@@ -267,9 +268,9 @@ internal class SibionicsBleManager(
     }
 
     /**
-     * The exact state is intact, so a hole in the journal only affects future rebuilds. Repair it
-     * in the background: every other connection fetches one missing page while the live stream
-     * keeps running on the exact model.
+     * The restored state is intact, so a hole in the journal only affects future rebuilds. Repair
+     * it in the background: every other connection fetches one missing page while the live stream
+     * keeps running on the restored model.
      */
     private fun startJournalBackfillIfGap() {
         val gap = journalRepairStart() ?: return
@@ -848,12 +849,10 @@ internal class SibionicsBleManager(
                 registry.saveStartTimeMs(record.sensorId, startTimeMs)
                 listener.onSessionStart(startTimeMs)
             }
-            val stockMmol = if (sample.index <= 1) {
-                algorithm.reset()
-                algorithm.processStock(sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE)
-            } else {
-                algorithm.processStock(sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE)
-            }
+            if (sample.index <= 1) algorithm.reset()
+            val stockMmol = algorithm.processStock(
+                sample.rawMmol, sample.temperatureC, sample.index, SibionicsAlgorithmMode.LIVE,
+            )
             val anchors = if (algorithm.calibrationEnabled()) anchorsForSession(clock()) else emptyList()
             val displayMmol = algorithm.processPreparedMeasurement(
                 stockMmol = stockMmol,
@@ -1058,8 +1057,8 @@ internal class SibionicsBleManager(
     /**
      * Called once per batch that served a page ahead of the requested index. The page itself was
      * dropped, so the link is re-requested shortly; only a sensor that keeps refusing the cursor
-     * for [UNREQUESTED_PAGE_MAX_CONNECTIONS] consecutive connections justifies throwing the exact
-     * state away and replaying the session from the first minute.
+     * for [UNREQUESTED_PAGE_MAX_CONNECTIONS] consecutive connections justifies throwing the
+     * algorithm state away and replaying the session from the first minute.
      */
     private fun noteUnrequestedPage() {
         if (!unrequestedPageSeenThisConnection || unrequestedPageCountedThisConnection) return
@@ -1090,8 +1089,8 @@ internal class SibionicsBleManager(
     private val reRequestRunnable = Runnable { reconnect(0L) }
 
     /**
-     * Mirrors the reference rehydration: the exact state is reset and the sensor is asked for the
-     * session from its first minute, so the core replays the whole sequence in order.
+     * The algorithm state is reset and the sensor is asked for the session from its first minute,
+     * so the model replays the whole sequence in order.
      */
     private fun beginAlgorithmRehydration(reason: String) {
         journalBackfillFromIndex = -1

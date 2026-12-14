@@ -17,7 +17,7 @@ class SibionicsEmissionPrecisionTest {
         abs(value * 10f - round(value * 10f)) > 1e-3f
 
     @Test
-    fun stockKeepsTheVendorGridAndV2KeepsFullPrecision() {
+    fun rawBaselineStaysOnTheDisplayGridAndV2KeepsFullPrecision() {
         val rows = SibionicsReplayHarness.replay(
             samples = samples(TRACE_MINUTES),
             variant = SibionicsConstants.Variant.CHINESE,
@@ -35,7 +35,7 @@ class SibionicsEmissionPrecisionTest {
 
         println("PRECISION stockOffGrid=$stockOffGrid/${rows.size} v2OffGrid=$v2OffGrid/${rows.size}")
 
-        assertTrue("stock left the vendor 0.1 grid: $stockOffGrid/${rows.size}", stockOffGrid == 0)
+        assertTrue("raw baseline left the 0.1 display grid: $stockOffGrid/${rows.size}", stockOffGrid == 0)
         assertTrue("V2 output is still quantised: $v2OffGrid/${rows.size}", v2OffGrid > rows.size * 0.95)
     }
 

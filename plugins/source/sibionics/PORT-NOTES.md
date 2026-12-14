@@ -2,6 +2,8 @@
 
 Licensing/provenance: see `NOTICE` in this directory. This module is derived from JugglucoNG (GPL-3.0), itself a fork of Juggluco (GPL-3.0).
 
+Ported from JugglucoNG: the BLE protocol driver (phases, auth, time sync, data requests, packet parsing) and the algorithm-layer scaffolding around it, including `SibionicsAlgorithmRebuilder`, `SibionicsStartupRecovery` and the replay/observation-cadence tests. The vendor-derived algorithm cores were removed; see "Vendor algorithm removal" below.
+
 Test task used by P1 (`<TEST>`): `:plugins:source:sibionics:jvmTest` (jvm target; corpus lives in `jvmSharedMain`, see build.gradle.kts).
 
 Exclusion log — every JugglucoNG file NOT ported in P1 gets a line here with its reason.

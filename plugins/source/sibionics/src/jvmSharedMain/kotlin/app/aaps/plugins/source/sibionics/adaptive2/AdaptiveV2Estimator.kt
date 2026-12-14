@@ -10,9 +10,9 @@ import kotlin.math.sqrt
 /** One minute of sensor-specific input. Note the absence of any stock glucose field. */
 internal data class AdaptiveV2Sample(
     /**
-     * Vendor-calibrated observation on the absolute glucose scale: the front-end
-     * signal with the manufacturer's sensor-state compensation applied, but
-     * before the display filtering and deconvolution V2 replaces.
+     * Validated raw observation on the absolute glucose scale, in mmol/L.
+     * The driver passes the range-checked raw sensor value; no vendor
+     * algorithm sits behind it.
      */
     val calibratedMmol: Float,
     /** Factory/QR sensitivity decoded at pairing. */
@@ -29,16 +29,17 @@ internal data class AdaptiveV2Sample(
     val timestampMs: Long,
 ) {
     /**
-     * How far the vendor's own sensitivity estimate has drifted from the
-     * factory value, in log units.
+     * How far the active sensitivity has moved from the factory value, in log
+     * units.
      *
-     * Diagnostics only, and deliberately *not* a shrinkage target. Because the
-     * observation arrives already normalised by the vendor's active
-     * sensitivity, [V2.LOG_S] is a residual: zero means "the manufacturer's
-     * current estimate is right". Shrinking it toward zero therefore shrinks
-     * toward the vendor's live belief, which moves on its own — so the state
-     * only ever has to explain the small deviation the vendor has not captured,
-     * rather than inventing a whole calibration from one scalar per minute.
+     * Diagnostics only, and deliberately *not* a shrinkage target. The
+     * observation is the validated raw value, so [V2.LOG_S] is a residual:
+     * zero means "the factory value is right". Shrinking it toward zero would
+     * pull it toward whatever the active value happens to be, so the state only
+     * ever has to explain the small deviation that is left, rather than
+     * inventing a whole calibration from one scalar per minute. The tight
+     * prior is justified by revalidation on real traces, not by any vendor
+     * normalisation.
      */
     val vendorSensitivityDrift: Double
         get() = if (
@@ -60,19 +61,18 @@ internal data class AdaptiveV2Reference(
 /**
  * Adaptive V2: an independent probabilistic estimator of sensor state.
  *
- * It does not use final Sibionics stock glucose as a target, anchor,
- * regulariser or hidden truth source. Its glucose observation is the vendor's
- * sensor-state-calibrated signal — the front end with the manufacturer's
- * sensitivity, drift and compensation knowledge applied, but *before* the
- * display filtering and deconvolution this model replaces — plus genuine sensor
- * metadata (factory and active sensitivity, algorithm family, sensor age,
+ * It does not use the baseline glucose as a target, anchor, regulariser or
+ * hidden truth source. Its glucose observation is the validated raw sensor
+ * value - range-checked and rounded, with no vendor algorithm behind it - plus
+ * genuine sensor metadata (factory and active sensitivity, sensor age,
  * temperature, impedance, front-end quality flags) and, when the user provides
  * them, external calibration references.
  *
- * Keeping the manufacturer's sensor-state compensation is not a compromise of
- * independence, it is a precondition for it: an earlier version observed the
- * raw pre-compensation signal and reported roughly 2 mmol/L low on every real
- * sensor, turning ordinary days into hours of fictitious hypoglycaemia.
+ * Before the rework, an earlier version of this estimator observed a
+ * pre-compensation signal and reported roughly 2 mmol/L low on every real
+ * sensor, turning ordinary days into hours of fictitious hypoglycaemia. The
+ * raw baseline is the value that has been validated against real traces, and
+ * the estimator does its own correction on top of it.
  *
  * Structure: an interacting-multiple-model (IMM) bank of four
  * [AdaptiveV2Mode]s, each an EKF over the state in [V2], sharing a robust
@@ -908,8 +908,9 @@ internal class AdaptiveV2Estimator {
             mode.setAt(V2.I, V2.B, INITIAL_GLUCOSE_VARIANCE * 0.9)
             mode.setAt(V2.V, V2.V, INITIAL_RATE_VARIANCE)
             mode.setAt(V2.ACC, V2.ACC, INITIAL_ACCELERATION_VARIANCE)
-            // Factory calibration is the prior, and it is a good one: the
-            // chemical signal is already normalised by the decoded sensitivity.
+            // Factory calibration is the prior. It is revalidated every
+            // minute: the observation is the validated raw value, and the
+            // state only has to explain the residual left after that prior.
             mode.setAt(V2.LOG_S, V2.LOG_S, INITIAL_LOG_SENSITIVITY_VARIANCE)
             mode.setAt(V2.BIAS, V2.BIAS, INITIAL_BIAS_VARIANCE)
             mode.setAt(V2.ARTIFACT, V2.ARTIFACT, INITIAL_ARTIFACT_VARIANCE)
@@ -1140,11 +1141,11 @@ internal class AdaptiveV2Estimator {
         private const val INITIAL_RATE_VARIANCE = 0.02
         private const val INITIAL_ACCELERATION_VARIANCE = 0.004
         /**
-         * ~2.5% one-sigma. Tight on purpose: the observation is already
-         * normalised by the vendor's live sensitivity estimate, so this state
-         * only carries the residual the manufacturer has not captured. A loose
-         * prior here would let it re-absorb the calibration the vendor already
-         * did, which is the identifiability trap this design avoids.
+         * ~2.5% one-sigma. Tight on purpose: the observation is the validated
+         * raw value, so this state only carries the residual that the factory
+         * prior does not explain. A loose prior here would let it re-absorb
+         * calibration that AAPS applies itself, which is the identifiability
+         * trap this design avoids.
          */
         private const val INITIAL_LOG_SENSITIVITY_VARIANCE = 0.0006
         private const val INITIAL_BIAS_VARIANCE = 0.06

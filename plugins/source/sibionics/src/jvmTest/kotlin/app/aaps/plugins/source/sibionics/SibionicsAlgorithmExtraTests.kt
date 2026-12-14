@@ -144,10 +144,9 @@ class SibionicsAlgorithmExtraTests {
     }
 
     @Test
-    fun stockSelectionHasExactContinuationAlways() {
+    fun rawSelectionHasNoCustomContinuationIndex() {
         val ctx = SibionicsAlgorithmContext("SN-TEST")
         ctx.configure(shortCode = "46HU804E", sensitivity = 1.27f, selection = SibionicsAlgorithmSelection.RAW)
         assertNull(ctx.customContinuationIndex())
-        assertTrue(ctx.hasExactContinuation(42))
     }
 }

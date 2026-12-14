@@ -11,11 +11,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Experimental one-minute sensor model layered around, rather than after, the
- * exact Sibionics core. The exact core remains the per-sensor chemical model;
- * this context treats its result as a measurement and combines it with raw
- * current direction, temperature/impedance quality and robust calibration
- * anchors in a persistent glucose/velocity state estimator.
+ * Experimental one-minute sensor model layered on top of the raw baseline.
+ * The baseline is the validated raw sensor value; this context treats it as a
+ * measurement and combines it with raw current direction, temperature and
+ * impedance quality and robust calibration anchors in a persistent
+ * glucose/velocity state estimator.
  */
 internal class SibionicsResponsiveAlgorithmContext {
     private var decodedSensitivity = DEFAULT_SENSITIVITY

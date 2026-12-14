@@ -8,12 +8,12 @@ import org.junit.Test
  * Replays the recorded 11-day sensor history through Raw, Adaptive V1 and
  * Adaptive V2, and reports how they actually behave.
  *
- * This fixture is real: `index,raw_mmol,temperature_c,vendor_mmol` captured
- * from a device, where `vendor_mmol` is the official Sibionics app's own
- * output. It replaces the synthetic proxies that produced two wrong
- * conclusions earlier — a lag prior fitted on ramps too slow to engage the
- * vendor's deconvolution, and an amplitude measurement on sinusoids too smooth
- * to show the attenuation the user was actually seeing.
+ * This fixture is a real recorded packet trace: `index,raw_mmol,temperature_c`
+ * captured from a device. Only those input columns are read here. The file
+ * replaces the synthetic proxies that produced two wrong conclusions earlier:
+ * a lag prior fitted on ramps too slow to show the behaviour, and an amplitude
+ * measurement on sinusoids too smooth to show the attenuation the user was
+ * actually seeing.
  *
  * Raw is the comparison trace. Nothing here optimises V2 toward it: the
  * questions are whether V2 tracks real movement promptly, whether it attenuates
@@ -24,7 +24,7 @@ class SibionicsRealTraceEvaluationTest {
     private data class Row(val index: Int, val rawMmol: Float, val temperatureC: Float)
 
     private fun trace(): List<Row> =
-        checkNotNull(javaClass.classLoader?.getResourceAsStream("sibionics_exact_v115g_replay.csv")) {
+        checkNotNull(javaClass.classLoader?.getResourceAsStream("sibionics_raw_replay.csv")) {
             "missing replay fixture"
         }.bufferedReader().readLines()
             .drop(1)
