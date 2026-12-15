@@ -1,28 +1,28 @@
 package app.aaps.plugins.source.sibionics
 
-import app.aaps.core.interfaces.notifications.NotificationAction
-import app.aaps.core.interfaces.notifications.NotificationId
-import app.aaps.core.interfaces.notifications.NotificationManager
+import app.aaps.core.interfaces.alerts.AlertAction
+import app.aaps.core.interfaces.alerts.AlertLifetime
 import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.plugins.source.sibionics.alerts.SibionicsAlertKind
+import app.aaps.plugins.source.sibionics.alerts.SibionicsDeviceAlerts
 import kotlin.math.ceil
 
 /**
- * Plugin-side driver listener. Owns the notification lifecycle: a recovered link clears the
- * signal-lost warning instead of leaving it up until the next app start, expiry is announced
- * once, and the reset reminder carries the same reset/postpone actions JugglucoNG offered.
+ * Plugin-side driver listener. It owns the alert lifecycle: a recovered link ends the signal-lost
+ * condition instead of leaving it up until the next app start, expiry is announced once, and the
+ * reset reminder carries the reset action.
+ *
+ * The link alert is the connection condition only, not a glucose judgement: the core's BG alarms
+ * raise low, high and missed readings for every source (A1b).
  */
 internal class SibionicsPluginListener(
-    private val notifications: NotificationManager,
-    private val signalLostText: String,
-    private val sensorExpiredText: String,
-    private val resetReminderText: (Int) -> String,
+    private val alerts: SibionicsDeviceAlerts,
+    private val resetReminderText: (Int) -> TextRef,
     private val resetNowAction: TextRef,
-    private val postponeAction: TextRef,
     private val log: (String) -> Unit,
     private val onValues: (List<SibionicsBleManager.EmittedReading>, () -> Unit) -> Unit,
     private val onBatteryLevel: (Int) -> Unit,
-    private val onResetNow: () -> Unit,
-    private val onPostponeReset: (Long) -> Unit,
+    private val onResetNow: () -> Boolean,
     private val onSessionStarted: (Long) -> Unit = {},
     private val onLinkState: (SibionicsLinkState) -> Unit = {},
     private val onReadingTime: (Long) -> Unit = {},
@@ -57,8 +57,8 @@ internal class SibionicsPluginListener(
     }
 
     override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>, onCommitted: () -> Unit) {
-        notifications.dismiss(NotificationId.SIBIONICS_SENSOR_ERROR)
-        notifications.dismiss(NotificationId.SIBIONICS_SIGNAL_LOST)
+        alerts.resolve(SibionicsAlertKind.LINK)
+        alerts.resolve(SibionicsAlertKind.ERROR)
         sensorError = false
         lastReadingAtMs = clock()
         onReadingTime(lastReadingAtMs)
@@ -88,49 +88,36 @@ internal class SibionicsPluginListener(
 
     override fun onBattery(percent: Int?) = percent?.let(onBatteryLevel) ?: Unit
 
-    override fun onError(message: String) {
+    /** A write or setup step failed: a message to read, and the link alert covers the readings it costs. */
+    override fun onError(message: TextRef) {
         sensorError = true
-        notifications.post(NotificationId.SIBIONICS_SENSOR_ERROR, message)
+        alerts.raise(SibionicsAlertKind.ERROR, text = message, lifetime = AlertLifetime.EVENT)
     }
 
     override fun onDisconnected() {
         onLinkState(SibionicsLinkState.LOST)
-        notifications.post(NotificationId.SIBIONICS_SIGNAL_LOST, signalLostText)
+        alerts.raise(SibionicsAlertKind.LINK, lifetime = AlertLifetime.CONDITION)
     }
 
     override fun onSensorExpired() {
         if (sensorExpired) return
         sensorExpired = true
-        notifications.post(NotificationId.SIBIONICS_SENSOR_EXPIRED, sensorExpiredText)
+        alerts.raise(SibionicsAlertKind.EXPIRED, lifetime = AlertLifetime.EVENT)
     }
 
     override fun onResetReminder(dueAtMs: Long, hardDeadlineMs: Long, nowMs: Long) {
         val nextDeadline = if (dueAtMs > nowMs) dueAtMs else hardDeadlineMs
         val hours = ceil(((nextDeadline - nowMs).coerceAtLeast(0L)) / 3_600_000.0).toInt()
-        notifications.post(
-            id = NotificationId.SIBIONICS_RESET_REMINDER,
+        alerts.raise(
+            SibionicsAlertKind.RESET,
             text = resetReminderText(hours),
-            actions = listOf(
-                NotificationAction(resetNowAction) {
-                    notifications.dismiss(NotificationId.SIBIONICS_RESET_REMINDER)
-                    onResetNow()
-                },
-                NotificationAction(postponeAction) {
-                    val now = clock()
-                    val until = if (hardDeadlineMs > now) {
-                        minOf(now + SibionicsResetPolicy.POSTPONE_MS, hardDeadlineMs)
-                    } else {
-                        now
-                    }
-                    notifications.dismiss(NotificationId.SIBIONICS_RESET_REMINDER)
-                    onPostponeReset(until)
-                },
-            ),
+            lifetime = AlertLifetime.EVENT,
+            action = AlertAction(resetNowAction) { onResetNow() },
         )
     }
 
     override fun onResetSent() {
-        notifications.dismiss(NotificationId.SIBIONICS_RESET_REMINDER)
+        alerts.resolve(SibionicsAlertKind.RESET)
     }
 
     override fun onSessionStart(startMs: Long) = onSessionStarted(startMs)

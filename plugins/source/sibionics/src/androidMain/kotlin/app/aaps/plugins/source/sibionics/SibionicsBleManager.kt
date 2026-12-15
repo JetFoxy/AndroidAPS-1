@@ -6,6 +6,8 @@ import android.os.HandlerThread
 import android.os.Looper
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.TrendArrow
+import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -45,7 +47,7 @@ internal class SibionicsBleManager(
 
         fun onStatus(status: String)
         fun onBattery(percent: Int?)
-        fun onError(message: String)
+        fun onError(message: TextRef)
         fun onDisconnected()
 
         /** The sensor is inside the reset window; [nowMs] is when the policy fired. */
@@ -215,7 +217,7 @@ internal class SibionicsBleManager(
         }
 
         override fun onWriteResult(ok: Boolean) {
-            if (!ok) listener.onError("Sibionics write failed")
+            if (!ok) listener.onError(SibionicsStrings.sibionics_write_failed)
         }
 
         override fun onBattery(percent: Int?) {
@@ -240,7 +242,7 @@ internal class SibionicsBleManager(
             scheduleReconnect()
         }
 
-        override fun onError(message: String) = listener.onError(message)
+        override fun onError(message: TextRef) = listener.onError(message)
     }
 
     init {
@@ -395,7 +397,7 @@ internal class SibionicsBleManager(
     }
 
     private fun write(bytes: ByteArray, what: String) {
-        if (!transport.write(bytes)) listener.onError("Sibionics $what write rejected")
+        if (!transport.write(bytes)) listener.onError(SibionicsStrings.sibionics_write_rejected.withArgs(what))
     }
 
     /**
@@ -542,7 +544,7 @@ internal class SibionicsBleManager(
 
     private fun writeResetCommand(reason: String): Boolean {
         val ok = transport.write(SibionicsProtocol.buildMaintenanceResetPacket(record.variant))
-        if (ok) markResetSent() else listener.onError("Sibionics reset-$reason write rejected")
+        if (ok) markResetSent() else listener.onError(SibionicsStrings.sibionics_reset_write_rejected.withArgs(reason))
         return ok
     }
 
@@ -611,7 +613,7 @@ internal class SibionicsBleManager(
         val key = SibionicsProtocol.deriveSessionKey(variant)
         if (key == null) {
             if (++keyGroupIndex < order.size) sendAuthPacket()
-            else listener.onError("No usable Sibionics key")
+            else listener.onError(SibionicsStrings.sibionics_no_key)
             return
         }
         phase = Phase.AUTHENTICATING

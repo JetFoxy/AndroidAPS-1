@@ -1,5 +1,6 @@
 package app.aaps.plugins.source.sibionics
 
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,7 +31,7 @@ class SibionicsGattClientTest {
         override fun onWriteResult(ok: Boolean) { events += "writeResult:$ok" }
         override fun onBattery(percent: Int?) { events += "battery:$percent" }
         override fun onDisconnected(status: Int) { events += "disconnected:$status" }
-        override fun onError(message: String) { events += "error:$message" }
+        override fun onError(message: TextRef) { events += "error:$message" }
     }
 
     @Test
@@ -57,7 +58,7 @@ class SibionicsGattClientTest {
         client.connect(0)
 
         assertEquals(listOf("connect"), ops.events)
-        assertTrue(listener.events.contains("error:Sibionics connect failed"))
+        assertTrue(listener.events.contains("error:${SibionicsStrings.sibionics_connect_failed}"))
     }
 
     @Test

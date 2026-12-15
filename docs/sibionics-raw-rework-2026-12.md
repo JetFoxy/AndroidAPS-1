@@ -92,6 +92,11 @@ revalidate them before Adaptive V2 is recommended to anyone.
   - `2a5da50544` - NOTICE states no vendor algorithm code ships; schema updated
 - Module tests: `:plugins:source:sibionics:jvmTest` 246 passed, 0 failed.
   `:plugins:source:sibionics:testAndroidHostTest` 109 passed, 0 failed.
+- Alerts (2026-12-15): the five device states raise through the alert core
+  (`SibionicsAlertKind`, catalogue bound in DI; link lost NOW/CONDITION, sensor
+  expiry SOON/EVENT, reset reminder ACTION/EVENT, write failures INFO/EVENT,
+  duplicate source stays a plain card). Suites after the change: `jvmTest`
+  252 passed, 0 failed; `testAndroidHostTest` 115 passed, 0 failed.
 - App tests: `:app:testFullDebugUnitTest` 155 passed, 1 failed. The failure is
   `ContributedPluginsTest`, which expects every contributed plugin's order key and
   did not find 560 for `SibionicsPlugin`. It fails the same way at the branch

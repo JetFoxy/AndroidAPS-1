@@ -8,12 +8,14 @@ import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
+import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.plugins.source.sibionics.alerts.SibionicsAlertKind
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
@@ -42,6 +44,7 @@ class SibionicsPluginTest {
         prefs: FakePreferences,
         persistenceLayer: PersistenceLayer = mock(PersistenceLayer::class.java),
         config: Config = mock(Config::class.java),
+        alerts: Alerts = mock(Alerts::class.java),
     ): SibionicsPlugin =
         SibionicsPlugin(
             mock(Context::class.java),
@@ -52,6 +55,7 @@ class SibionicsPluginTest {
             mock(NotificationManager::class.java),
             persistenceLayer,
             mock(ActivePlugin::class.java),
+            { alerts },
         )
 
     private fun sensorChange(timestamp: Long): TE =
@@ -215,18 +219,13 @@ class SibionicsPluginTest {
     }
 
     @Test
-    fun postponingAResetTargetsTheActiveSensorNotAStaleRecord() {
-        val prefs = FakePreferences()
-        val registry = SibionicsRegistry(prefs.prefs)
-        val old = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_001")
-        val active = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:02", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_002")
-        val plugin = plugin(prefs)
+    fun stoppingTheSourceEndsAllOfItsAlerts() {
+        val alerts: Alerts = mock()
+        val plugin = plugin(FakePreferences(), alerts = alerts)
 
-        plugin.postponeReset(1_700_000_000_000L)
+        runBlocking { plugin.onStop() }
 
-        val restored = SibionicsRegistry(prefs.prefs)
-        assertEquals(1_700_000_000_000L, restored.loadResetPostponedUntilMs(active.sensorId))
-        assertEquals(0L, restored.loadResetPostponedUntilMs(old.sensorId))
+        verify(alerts).resolveAll(SibionicsAlertKind.SOURCE)
     }
 
     @Test

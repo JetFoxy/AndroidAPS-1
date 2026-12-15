@@ -1,5 +1,6 @@
 package app.aaps.plugins.source.sibionics
 
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -24,7 +25,7 @@ class SibionicsBatteryFlowTest {
         override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) = Unit
         override fun onStatus(status: String) = Unit
         override fun onBattery(percent: Int?) { percent?.let { batteries += it } }
-        override fun onError(message: String) = Unit
+        override fun onError(message: TextRef) = Unit
         override fun onDisconnected() = Unit
     }
 

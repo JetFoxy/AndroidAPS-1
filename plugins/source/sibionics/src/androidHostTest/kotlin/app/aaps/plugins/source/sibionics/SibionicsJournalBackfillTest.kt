@@ -1,5 +1,6 @@
 package app.aaps.plugins.source.sibionics
 
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -40,7 +41,7 @@ class SibionicsJournalBackfillTest {
         }
 
         override fun onBattery(percent: Int?) = Unit
-        override fun onError(message: String) = Unit
+        override fun onError(message: TextRef) = Unit
         override fun onDisconnected() = Unit
     }
 

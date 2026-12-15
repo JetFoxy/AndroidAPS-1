@@ -9,6 +9,7 @@ import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
 import app.aaps.core.data.ue.ValueWithUnit
+import app.aaps.core.interfaces.alerts.Alerts
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -24,8 +25,11 @@ import app.aaps.core.interfaces.source.BgSource
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
 import app.aaps.core.ui.compose.icons.IcPluginSibionics
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
+import app.aaps.plugins.source.sibionics.alerts.SibionicsAlertKind
+import app.aaps.plugins.source.sibionics.alerts.SibionicsDeviceAlerts
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
@@ -58,6 +62,8 @@ class SibionicsPlugin(
     private val aapsNotifications: NotificationManager,
     private val persistenceLayer: PersistenceLayer,
     private val activePlugin: ActivePlugin,
+    // A provider: the alert core reaches the plugins, this one among them
+    private val alerts: () -> Alerts,
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.BGSOURCE)
@@ -90,6 +96,9 @@ class SibionicsPlugin(
     override var sensorBatteryLevel: Int = -1
 
     private var driverListener: SibionicsPluginListener? = null
+
+    /** The sensor whose alerts were last raised; a new sensor's start ends the old sensor's. */
+    private var alertsSensorId: String? = null
 
     private val mutableLinkState = MutableStateFlow(SibionicsLinkState.STOPPED)
     private val mutableLastReadingMs = MutableStateFlow(0L)
@@ -159,14 +168,6 @@ class SibionicsPlugin(
         cgmInsertChannel?.trySend(CgmBatch(sensorId, readings, onCommitted))
     }
 
-    /** The notification may outlive a re-pair, so act on the active sensor, never a captured record. */
-    internal fun postponeReset(until: Long) {
-        val sensorId = registry.activeSensorId()
-        if (sensorId.isEmpty()) return
-        registry.postponeReset(sensorId, until)
-        registry.markResetReminderShown(sensorId, System.currentTimeMillis())
-    }
-
     override fun hasSensorError(): Boolean = driverListener?.let { it.sensorError || it.hasSustainedSilence() } ?: false
 
     /** The import replaces the registry blob; drop the process-lifetime cache before it is used. */
@@ -214,18 +215,22 @@ class SibionicsPlugin(
         // AAPS careportal already knows it so SAGE and the calibration session window are right.
         pluginScope.launch { ensureSensorChange(record.sensorId, registry.loadStartTimeMs(record.sensorId)) }
         warnAboutDuplicateSiAppSource()
+        // The old sensor's alerts are not the new sensor's: end them, so no stale title stays
+        if (alertsSensorId != null && alertsSensorId != record.sensorId) alerts().resolveAll(SibionicsAlertKind.SOURCE)
+        alertsSensorId = record.sensorId
+        val deviceAlerts = SibionicsDeviceAlerts(
+            alerts = alerts(),
+            registry = registry,
+            sensorId = { registry.activeSensorId().takeIf { it.isNotEmpty() } },
+        )
         val listener = SibionicsPluginListener(
-            notifications = aapsNotifications,
-            signalLostText = context.getString(R.string.sibionics_signal_lost),
-            sensorExpiredText = context.getString(R.string.sibionics_sensor_expired),
-            resetReminderText = { hours -> context.getString(R.string.sibionics_reset_reminder_text, hours) },
-            resetNowAction = TextRef.AndroidRes(R.string.sibionics_reset_now),
-            postponeAction = TextRef.AndroidRes(R.string.sibionics_reset_postpone),
+            alerts = deviceAlerts,
+            resetReminderText = { hours -> SibionicsStrings.sibionics_reset_reminder_text.withArgs(hours) },
+            resetNowAction = SibionicsStrings.sibionics_reset_now,
             log = { status -> aapsLogger.debug(LTag.BGSOURCE) { "Sibionics: $status" } },
             onValues = { readings, onCommitted -> handleReadings(record.sensorId, readings, onCommitted) },
             onBatteryLevel = { sensorBatteryLevel = it },
-            onResetNow = { manager?.requestReset() },
-            onPostponeReset = { until -> postponeReset(until) },
+            onResetNow = { manager?.requestReset() ?: false },
             onSessionStarted = { startMs -> pluginScope.launch { ensureSensorChange(record.sensorId, startMs) } },
             onLinkState = { mutableLinkState.value = it },
             onReadingTime = { mutableLastReadingMs.value = it },
@@ -253,6 +258,9 @@ class SibionicsPlugin(
         cgmInsertChannel = null
         cgmInsertJob = null
         driverListener = null
+        alertsSensorId = null
+        // Stopped, another source chosen or unpaired: nothing could end its alerts any more (A6)
+        alerts().resolveAll(SibionicsAlertKind.SOURCE)
         SibionicsLogBridge.uninstall()
         super.onStop()
     }

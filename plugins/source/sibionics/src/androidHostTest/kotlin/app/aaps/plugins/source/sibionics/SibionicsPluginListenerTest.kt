@@ -1,105 +1,63 @@
 package app.aaps.plugins.source.sibionics
 
-import app.aaps.core.interfaces.notifications.AapsNotification
-import app.aaps.core.interfaces.notifications.AlarmSound
-import app.aaps.core.interfaces.notifications.NotificationAction
-import app.aaps.core.interfaces.notifications.NotificationHandle
-import app.aaps.core.interfaces.notifications.NotificationId
-import app.aaps.core.interfaces.notifications.NotificationLevel
-import app.aaps.core.interfaces.notifications.NotificationManager
-import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.core.interfaces.alerts.Alert
+import app.aaps.core.interfaces.alerts.AlertLifetime
+import app.aaps.core.interfaces.alerts.AlertSeverity
+import app.aaps.core.interfaces.alerts.Alerts
+import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
+import app.aaps.plugins.source.sibionics.alerts.SibionicsAlertKind
+import app.aaps.plugins.source.sibionics.alerts.SibionicsDeviceAlerts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.mock
 
 class SibionicsPluginListenerTest {
 
-    private class FakeNotifications : NotificationManager {
-        val posted = mutableListOf<Pair<NotificationId, String>>()
-        val dismissed = mutableListOf<NotificationId>()
-        val actionLists = mutableListOf<List<NotificationAction>>()
-        override val notifications: StateFlow<List<AapsNotification>> =
-            MutableStateFlow(emptyList())
+    /** The alert core as the driver sees it: what was raised and ended, and what is active now. */
+    private class RecordingAlerts(delegate: Alerts = mock()) : Alerts by delegate {
 
-        override fun cleanUp() = Unit
+        val raised = mutableListOf<Alert>()
+        val resolved = mutableListOf<Pair<String, String>>()
+        val resolvedAll = mutableListOf<String>()
+        private val current = MutableStateFlow<List<Alert>>(emptyList())
+        override val active: StateFlow<List<Alert>> get() = current
 
-        override fun post(
-            id: NotificationId,
-            text: String,
-            level: NotificationLevel,
-            validMinutes: Int,
-            sound: AlarmSound?,
-            actions: List<NotificationAction>,
-            validityCheck: (() -> Boolean)?,
-        ): NotificationHandle {
-            posted += id to text
-            actionLists += actions
-            return NotificationHandle(posted.size)
+        override fun raise(alert: Alert) {
+            raised += alert
+            current.value = current.value.filterNot { it.source == alert.source && it.key == alert.key } + alert
         }
 
-        override fun post(
-            id: NotificationId,
-            text: String,
-            level: NotificationLevel,
-            date: Long,
-            validTo: Long,
-            sound: AlarmSound?,
-            actions: List<NotificationAction>,
-            validityCheck: (() -> Boolean)?,
-            alarmTitle: String?,
-            canMute: Boolean,
-            tellWatch: Boolean,
-            breakThroughDnd: Boolean,
-            ringtoneUri: String?,
-            systemText: String?,
-            vibrateOnly: Boolean,
-        ): NotificationHandle = post(id, text, level, 0, sound, actions, validityCheck)
-
-        override fun post(
-            id: NotificationId,
-            textRef: TextRef,
-            level: NotificationLevel,
-            validMinutes: Int,
-            date: Long,
-            validTo: Long,
-            sound: AlarmSound?,
-            actions: List<NotificationAction>,
-            validityCheck: (() -> Boolean)?,
-        ): NotificationHandle = post(id, textRef.toString(), level, validMinutes, sound, actions, validityCheck)
-
-        override fun dismiss(id: NotificationId) {
-            dismissed += id
+        override fun resolve(source: String, key: String) {
+            resolved += source to key
+            current.value = current.value.filterNot { it.source == source && it.key == key }
         }
 
-        override fun dismiss(handle: NotificationHandle) = Unit
-
-        override fun muteAllAlarms() = Unit
-
-        override fun clearLeftovers() = Unit
+        override fun resolveAll(source: String) {
+            resolvedAll += source
+            current.value = current.value.filterNot { it.source == source }
+        }
     }
 
-    private val notifications = FakeNotifications()
+    private val alerts = RecordingAlerts()
+    private val registry = SibionicsRegistry(FakePreferences().prefs)
     private val delivered = mutableListOf<List<SibionicsBleManager.EmittedReading>>()
     private var now = 1_700_000_000_000L
     private var resetNow = 0
-    private var postponedUntil = 0L
+    private val sensorId = "SIBI:test"
 
-    private fun listener(onWarmUpMinutesLeft: (Int?) -> Unit = {}) = SibionicsPluginListener(
-        notifications = notifications,
-        signalLostText = "signal lost",
-        sensorExpiredText = "expired",
-        resetReminderText = { hours -> "reminder in $hours h" },
-        resetNowAction = TextRef.Literal("Reset now"),
-        postponeAction = TextRef.Literal("Postpone"),
+    private fun listener() = SibionicsPluginListener(
+        alerts = SibionicsDeviceAlerts(alerts, registry, { sensorId }, clock = { now }),
+        resetReminderText = { hours -> SibionicsStrings.sibionics_reset_reminder_text.withArgs(hours) },
+        resetNowAction = SibionicsStrings.sibionics_reset_now,
         log = {},
         onValues = { readings, _ -> delivered += readings },
         onBatteryLevel = {},
-        onResetNow = { resetNow++ },
-        onPostponeReset = { postponedUntil = it },
-        onWarmUpMinutesLeft = onWarmUpMinutesLeft,
+        onResetNow = { resetNow++; true },
         clock = { now },
     )
 
@@ -107,22 +65,19 @@ class SibionicsPluginListenerTest {
         SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, index, true)
 
     @Test
-    fun readingsDismissTheSignalLostNotification() {
-        val l = listener()
-        l.onDisconnected()
-        assertFalse(l.sensorError)
-
-        l.onReadings(listOf(SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true)))
-
-        assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_ERROR, NotificationId.SIBIONICS_SIGNAL_LOST), notifications.dismissed)
-        assertEquals(1, delivered.size)
-        assertFalse(l.sensorError)
-    }
-
-    @Test
     fun theWarmUpCountdownStopsAtTheFirstUsableReading() {
         val left = mutableListOf<Int?>()
-        val l = listener { left += it }
+        val l = SibionicsPluginListener(
+            alerts = SibionicsDeviceAlerts(alerts, registry, { sensorId }, clock = { now }),
+            resetReminderText = { hours -> SibionicsStrings.sibionics_reset_reminder_text.withArgs(hours) },
+            resetNowAction = SibionicsStrings.sibionics_reset_now,
+            log = {},
+            onValues = { readings, _ -> delivered += readings },
+            onBatteryLevel = {},
+            onResetNow = { true },
+            onWarmUpMinutesLeft = { left += it },
+            clock = { now },
+        )
 
         l.onReadings(listOf(reading(index = 118)))
         l.onReadings(listOf(reading(index = 119)))
@@ -137,7 +92,7 @@ class SibionicsPluginListenerTest {
     @Test
     fun aDisconnectBecomesAnErrorOnlyAfterSustainedSilence() {
         val l = listener()
-        l.onReadings(listOf(SibionicsBleManager.EmittedReading(1_700_000_000L, 123.4f, 98.7f, 34f, 0f, 2, true)))
+        l.onReadings(listOf(reading(index = 2)))
         l.onDisconnected()
 
         assertFalse(l.sensorError)
@@ -148,46 +103,134 @@ class SibionicsPluginListenerTest {
         assertTrue(l.hasSustainedSilence())
     }
 
+    /** No readings now: the link alert is a condition that rings until the link is back (A3, A9). */
     @Test
-    fun disconnectPostsSignalLostWithTheConfiguredText() {
+    fun aDisconnectRaisesTheLinkCondition() {
         listener().onDisconnected()
-        assertEquals(listOf(NotificationId.SIBIONICS_SIGNAL_LOST to "signal lost"), notifications.posted)
+
+        val alert = alerts.raised.single()
+        assertEquals(SibionicsAlertKind.LINK, alert.kind)
+        assertEquals(AlertSeverity.CRITICAL, alert.severity)
+        assertEquals(AlertLifetime.CONDITION, alert.lifetime)
+        assertTrue(alert.kind.isProtected)
     }
 
     @Test
-    fun errorPostsSensorErrorWithTheMessage() {
-        listener().onError("write rejected")
-        assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_ERROR to "write rejected"), notifications.posted)
+    fun readingsEndTheLinkCondition() {
+        val l = listener()
+        l.onDisconnected()
+
+        l.onReadings(listOf(reading(index = 2)))
+
+        assertTrue(alerts.active.value.isEmpty())
+        assertTrue(alerts.resolved.any { it == SibionicsAlertKind.SOURCE to SibionicsAlertKind.LINK.key })
+        assertEquals(1, delivered.size)
     }
 
+    /** A repeat of the same condition keeps its time: it does not ring again and a silence still holds (A4). */
     @Test
-    fun expiryIsPostedOnlyOnce() {
+    fun aRepeatedDisconnectKeepsTheTimeItBegan() {
+        val l = listener()
+        l.onDisconnected()
+        val first = alerts.raised.single().raisedAt
+        now += 60_000L
+
+        l.onDisconnected()
+
+        assertEquals(first, alerts.raised.last().raisedAt)
+    }
+
+    /** After a restart the store still has the time, so the alert comes back with it, not with the call time (A4). */
+    @Test
+    fun afterARestartTheLinkIsRaisedAgainWithTheStoredTime() {
+        val lostAt = now - 10 * 60_000L
+        registry.alertRaisedAt(sensorId, SibionicsAlertKind.LINK.key, lostAt)
+
+        listener().onDisconnected()
+
+        assertEquals(lostAt, alerts.raised.single().raisedAt)
+    }
+
+    /** Once the link is back the occurrence is over: a later loss is a new one and rings (A4). */
+    @Test
+    fun aRecoveredLinkStartsANewOccurrence() {
+        val l = listener()
+        l.onDisconnected()
+        val first = alerts.raised.single().raisedAt
+        l.onReadings(listOf(reading(index = 2)))
+        now += 60_000L
+
+        l.onDisconnected()
+
+        assertEquals(now, alerts.raised.last().raisedAt)
+        assertTrue(alerts.raised.last().raisedAt > first)
+    }
+
+    /** The sensor is at its end: one warning event, announced once. */
+    @Test
+    fun expiryIsAWarningEventRaisedOnce() {
         val l = listener()
         l.onSensorExpired()
         l.onSensorExpired()
 
-        assertEquals(listOf(NotificationId.SIBIONICS_SENSOR_EXPIRED to "expired"), notifications.posted)
+        val alert = alerts.raised.single()
+        assertEquals(SibionicsAlertKind.EXPIRED, alert.kind)
+        assertEquals(AlertSeverity.WARNING, alert.severity)
+        assertEquals(AlertLifetime.EVENT, alert.lifetime)
     }
 
+    /** Something to do, dosing not affected by the reminder: an action event, carrying the reset step (A5). */
     @Test
-    fun theReminderCountsHoursAndOffersResetAndPostpone() {
-        val l = listener()
-        l.onResetReminder(
+    fun theResetReminderIsAnActionEventWithTheResetAction() {
+        listener().onResetReminder(
             dueAtMs = now + 2 * 3_600_000L,
             hardDeadlineMs = now + 10 * 3_600_000L,
             nowMs = now,
         )
 
-        assertEquals(listOf(NotificationId.SIBIONICS_RESET_REMINDER to "reminder in 2 h"), notifications.posted)
-        val actions = notifications.actionLists.single()
-        assertEquals(2, actions.size)
-
-        actions[0].action()
+        val alert = alerts.raised.single()
+        assertEquals(SibionicsAlertKind.RESET, alert.kind)
+        assertEquals(AlertSeverity.WARNING, alert.severity)
+        assertEquals(AlertLifetime.EVENT, alert.lifetime)
+        assertEquals(SibionicsStrings.sibionics_reset_reminder_text.withArgs(2), alert.text)
+        assertEquals(SibionicsStrings.sibionics_reset_now, alert.action?.label)
+        assertEquals(true, runBlocking { alert.action?.run?.invoke() })
         assertEquals(1, resetNow)
-        assertTrue(notifications.dismissed.contains(NotificationId.SIBIONICS_RESET_REMINDER))
+    }
 
-        actions[1].action()
-        assertEquals(now + SibionicsResetPolicy.POSTPONE_MS, postponedUntil)
-        assertEquals(2, notifications.dismissed.count { it == NotificationId.SIBIONICS_RESET_REMINDER })
+    @Test
+    fun aSentResetEndsTheReminder() {
+        val l = listener()
+        l.onResetReminder(dueAtMs = now + 2 * 3_600_000L, hardDeadlineMs = now + 10 * 3_600_000L, nowMs = now)
+
+        l.onResetSent()
+
+        assertEquals(listOf(SibionicsAlertKind.SOURCE to SibionicsAlertKind.RESET.key), alerts.resolved)
+        assertTrue(alerts.active.value.isEmpty())
+    }
+
+    /** A write or setup failure is a message to read: an info event with the driver's text (A3, A10). */
+    @Test
+    fun aWriteFailureIsAnInfoEventWithItsMessage() {
+        listener().onError(SibionicsStrings.sibionics_write_failed)
+
+        val alert = alerts.raised.single()
+        assertEquals(SibionicsAlertKind.ERROR, alert.kind)
+        assertEquals(AlertSeverity.INFO, alert.severity)
+        assertEquals(AlertLifetime.EVENT, alert.lifetime)
+        assertEquals(SibionicsStrings.sibionics_write_failed, alert.text)
+        assertFalse(alert.kind.isProtected)
+    }
+
+    /** The error flag marks the data as untrusted (A1b: the core's stale-data rule is the missed-readings alarm). */
+    @Test
+    fun anErrorMarksTheDataUntrustedUntilReadings() {
+        val l = listener()
+        l.onError(SibionicsStrings.sibionics_write_failed)
+        assertTrue(l.sensorError)
+
+        l.onReadings(listOf(reading(index = 2)))
+
+        assertFalse(l.sensorError)
     }
 }

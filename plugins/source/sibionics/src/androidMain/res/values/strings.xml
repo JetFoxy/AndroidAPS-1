@@ -97,7 +97,12 @@
     <string name="sibionics_auto_reset_22">Near day 22</string>
     <string name="sibionics_auto_reset_off">Off</string>
     <string name="sibionics_auto_reset_summary">Resets a Sibionics 2 transmitter near day 22, preferring a steady glucose window. A safety reset still runs before expiry when this is off. Other sensor types ignore the setting.</string>
+    <string name="sibionics_reset_reminder_title">Sibionics reset reminder</string>
     <string name="sibionics_reset_reminder_text">The sensor reaches its reset point in about %1$d hours. Reset it in time to keep it running.</string>
     <string name="sibionics_reset_now">Reset now</string>
-    <string name="sibionics_reset_postpone">Postpone 2 hours</string>
+    <string name="sibionics_connect_failed">Sibionics connect failed</string>
+    <string name="sibionics_write_failed">Sibionics write failed</string>
+    <string name="sibionics_write_rejected" comment="%1$s is what was written, for example a command name">Sibionics %1$s write rejected</string>
+    <string name="sibionics_reset_write_rejected" comment="%1$s is the reason the reset was written, for example user">Sibionics reset write rejected (%1$s)</string>
+    <string name="sibionics_no_key">No usable Sibionics key</string>
 </resources>

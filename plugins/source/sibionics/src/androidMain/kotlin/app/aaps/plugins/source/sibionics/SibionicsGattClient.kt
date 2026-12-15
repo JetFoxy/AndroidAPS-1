@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.aaps.core.keys.interfaces.TextRef
 import java.util.ArrayDeque
 
 /**
@@ -50,7 +51,7 @@ internal class SibionicsGattClient(
         fun onDisconnected(status: Int)
 
         /** A transport failure that produces no disconnect callback (e.g. connectGatt returned null). */
-        fun onError(message: String) = Unit
+        fun onError(message: TextRef) = Unit
     }
 
     sealed class Event {
@@ -87,11 +88,11 @@ internal class SibionicsGattClient(
         retryScheduled = false
         writeQueue.clear()
         if (delayMillis <= 0) {
-            if (!ops.connect()) listener.onError("Sibionics connect failed")
+            if (!ops.connect()) listener.onError(SibionicsStrings.sibionics_connect_failed)
         } else {
             val requested = generation
             scheduler(delayMillis) {
-                if (generation == requested && !connected && !ops.connect()) listener.onError("Sibionics connect failed")
+                if (generation == requested && !connected && !ops.connect()) listener.onError(SibionicsStrings.sibionics_connect_failed)
             }
         }
     }

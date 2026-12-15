@@ -1,6 +1,7 @@
 package app.aaps.plugins.source.sibionics
 
 import android.os.Looper
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,7 +43,7 @@ class SibionicsResetFlowTest {
         }
 
         override fun onBattery(percent: Int?) = Unit
-        override fun onError(message: String) = Unit
+        override fun onError(message: TextRef) = Unit
         override fun onDisconnected() = Unit
         override fun onResetReminder(dueAtMs: Long, hardDeadlineMs: Long, nowMs: Long) {
             reminders += Triple(dueAtMs, hardDeadlineMs, nowMs)

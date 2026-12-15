@@ -352,6 +352,28 @@ class SibionicsRegistry(private val preferences: Preferences) {
         setField(sensorId, "reset_not_before", null)
     }
 
+    // ---- Alert raisedAt (A4): the time the driver first saw a condition, kept across a restart ----
+
+    /**
+     * The time the alert [key] of the sensor was first seen, or [nowMs] stored as it when it is new. Kept while the
+     * alert is raised, so raising it again after a restart passes the same time and a silence still holds.
+     */
+    fun alertRaisedAt(sensorId: String, key: String, nowMs: Long): Long = synchronized(lock) {
+        val state = loadLocked()
+        val fieldKey = sensorId + "|alert_" + key
+        state.fields[fieldKey]?.let { decode(it).toLongOrNull() } ?: nowMs.also {
+            state.fields[fieldKey] = encode(it.toString())
+            saveLocked(state)
+        }
+    }
+
+    /** The alert [key] is over: a later occurrence gets a new time and rings again. */
+    fun clearAlertRaisedAt(sensorId: String, key: String) = synchronized(lock) {
+        val state = loadLocked()
+        // Only when there is one: a reading clears two alerts every minute, and must not rewrite the blob for nothing
+        if (state.fields.remove(sensorId + "|alert_" + key) != null) saveLocked(state)
+    }
+
     fun loadCustomAlgorithmEnabled(sensorId: String): Boolean = intField(sensorId, "custom_algorithm_enabled") != 0
 
     fun saveCustomAlgorithmEnabled(sensorId: String, enabled: Boolean) =

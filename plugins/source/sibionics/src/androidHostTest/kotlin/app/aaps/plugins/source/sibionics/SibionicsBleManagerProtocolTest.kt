@@ -1,6 +1,7 @@
 package app.aaps.plugins.source.sibionics
 
 import app.aaps.core.data.model.TrendArrow
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +25,7 @@ class SibionicsBleManagerProtocolTest {
         override fun onReadings(values: List<SibionicsBleManager.EmittedReading>) { readings += values }
         override fun onStatus(status: String) { statuses += status }
         override fun onBattery(percent: Int?) = Unit
-        override fun onError(message: String) { statuses += "error:$message" }
+        override fun onError(message: TextRef) { statuses += "error:$message" }
         override fun onDisconnected() = Unit
         override fun onSessionStart(startMs: Long) { sessionStarts += startMs }
     }

@@ -48,6 +48,15 @@ Landed in P4 (see `docs/superpowers/plans/2026-11-18-sibionics-p4-driver-subsyst
 
 Landed with the review closeout: sensor-error dismissal on recovery, distinct duplicate-source warning id, failed-connect reporting, pairing-while-running restart (no toggle), stable journal path digest.
 
+## Alerts through the core (2026-12-15)
+
+The five device states raise through `Alerts` as `SibionicsAlertKind`, one kind per title:
+link lost = `NOW` (`CONDITION`, resolved by the first reading), sensor expiry = `SOON` (`EVENT`),
+the S2 reset reminder = `ACTION` (`EVENT`, its one action sends the reset), and write/setup
+failures = `INFO` (`EVENT`). The duplicate-source message stays a plain card. The old Postpone
+action has no place: an alert carries one action, and the reset policy reminds again two hours
+after a reminder anyway.
+
 ## Hardware hotfix port (2026-11-25, from 4.0-sibionics-source `2faa265b30`)
 
 The parallel round on this branch already carried the timeouts, the Chinese poll, the handshake

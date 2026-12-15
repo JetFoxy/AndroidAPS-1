@@ -1,6 +1,7 @@
 package app.aaps.plugins.source.sibionics
 
 import app.aaps.core.data.model.CAL
+import app.aaps.core.keys.interfaces.TextRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +24,7 @@ class SibionicsCalibrationAnchorTest {
         override fun onReadings(values: List<SibionicsBleManager.EmittedReading>) { readings += values }
         override fun onStatus(status: String) = Unit
         override fun onBattery(percent: Int?) = Unit
-        override fun onError(message: String) = Unit
+        override fun onError(message: TextRef) = Unit
         override fun onDisconnected() = Unit
     }
 
