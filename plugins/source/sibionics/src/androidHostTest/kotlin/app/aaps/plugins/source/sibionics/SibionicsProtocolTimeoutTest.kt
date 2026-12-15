@@ -209,9 +209,109 @@ class SibionicsProtocolTimeoutTest {
         assertTrue(f.listener.statuses.any { it.startsWith("rehydrate-from-1") })
     }
 
+    @Test
+    fun aFirstUnansweredActivationReSendsAuth() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        val writesBefore = f.ops.writes.size
+
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+
+        assertEquals(writesBefore + 1, f.ops.writes.size)
+        assertEquals(26, f.ops.writes.last().size)
+        assertEquals(0, f.ops.closes)
+        assertTrue(f.listener.statuses.contains("Handshake timeout"))
+    }
+
+    @Test
+    fun aSecondUnansweredActivationClosesTheLinkAndSchedulesTheReconnect() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+        val writesAfterFirstTimeout = f.ops.writes.size
+
+        // The sensor answers the repeated auth but stays silent to the second activation.
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+
+        assertEquals(1, f.ops.closes)
+        assertEquals(writesAfterFirstTimeout + 1, f.ops.writes.size)
+        assertTrue(f.listener.statuses.contains("Handshake timeout (2), relinking"))
+        assertEquals(1, f.ops.connects)
+
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        assertEquals(2, f.ops.connects)
+    }
+
+    @Test
+    fun reachingStreamingResetsTheHandshakeFailureCount() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1) // one failure
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.handshake(TIME_SYNC_NEEDED)
+        f.ack()
+        f.handshake(STREAMING_READY) // streaming resets the count
+
+        // A mid-stream auth challenge puts the same link back into the handshake.
+        f.packet(AUTH_MARKER)
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+
+        assertEquals(0, f.ops.closes)
+        assertTrue(f.listener.statuses.contains("Handshake timeout"))
+        assertFalse(f.listener.statuses.contains("Handshake timeout (2), relinking"))
+    }
+
+    @Test
+    fun afterTheRelinkAFullHandshakeStreamsAgain() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.idle(SibionicsBleManager.HANDSHAKE_TIMEOUT_MS + 1)
+        assertEquals(1, f.ops.closes)
+
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        assertEquals(2, f.ops.connects)
+
+        f.ready()
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.handshake(STREAMING_READY)
+
+        assertTrue(f.listener.statuses.contains("Streaming"))
+        f.page(index = 5)
+        assertEquals(6, f.registry.loadLastIndex(f.sensorId))
+    }
+
     private companion object {
         const val BASE_SECONDS = 1_700_000_000L
         const val DATA_REQUESTED = 0x03
+        const val AUTH_ACCEPTED = 0x01
+        const val TIME_SYNC_NEEDED = 0x07
+        const val STREAMING_READY = 0x08
+        val AUTH_MARKER = byteArrayOf(0x23, 0xF7.toByte(), 0x6F, 0xD9.toByte(), 0xF4.toByte())
     }
 }
 

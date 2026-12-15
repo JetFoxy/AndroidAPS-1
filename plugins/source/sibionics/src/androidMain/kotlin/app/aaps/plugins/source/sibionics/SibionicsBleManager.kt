@@ -94,6 +94,8 @@ internal class SibionicsBleManager(
     @Volatile
     private var phase = Phase.IDLE
     @Volatile
+    private var consecutiveHandshakeFailures = 0
+    @Volatile
     private var protocolMode = record.variant.let { registry.loadProtocolMode(record.sensorId) }
         .let { SibionicsConstants.initialProtocolMode(record.variant, it) }
     @Volatile
@@ -192,6 +194,7 @@ internal class SibionicsBleManager(
     private val gattListener = object : SibionicsGattClient.Listener {
         override fun onConnected() {
             handler.removeCallbacks(connectCallbackTimeoutRunnable)
+            consecutiveHandshakeFailures = 0
             scheduleSetupStageTimeout()
             unrequestedPageSeenThisConnection = false
             unrequestedPageCountedThisConnection = false
@@ -660,6 +663,7 @@ internal class SibionicsBleManager(
                     protocolMode = SibionicsConstants.ProtocolMode.V120
                 }
                 handler.removeCallbacks(handshakeTimeoutRunnable)
+                consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
                 val now = clock()
                 emitEntries(parsed.entries.map {
@@ -684,6 +688,7 @@ internal class SibionicsBleManager(
                 }
                 handler.removeCallbacks(chineseProbeTimeoutRunnable)
                 handler.removeCallbacks(chineseDataTimeoutRunnable)
+                consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
                 emitEntries(parsed.entries.map {
                     Sample(it.index, it.eventTimeMs(nowMs = clock()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
@@ -773,6 +778,7 @@ internal class SibionicsBleManager(
                 // request here pokes a sensor that has not asked for one.
                 if (phase == Phase.STREAMING) return
                 handler.removeCallbacks(handshakeTimeoutRunnable)
+                consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
                 listener.onStatus("Streaming")
                 if (protocolMode == SibionicsConstants.ProtocolMode.CHINESE) scheduleChinesePoll()
@@ -1193,12 +1199,21 @@ internal class SibionicsBleManager(
         sendAuthPacket()
     }
 
-    /** No ACK after activation, time sync or the data request: restart the handshake from auth. */
+    /**
+     * No ACK after activation, time sync or the data request: restart the handshake from auth.
+     * A second unanswered handshake on the same link means the link is dead even when the
+     * sensor still answers auth, so it is dropped and reconnected instead of hammered.
+     */
     private val handshakeTimeoutRunnable = Runnable {
-        if (!stopped && (phase == Phase.ACTIVATING || phase == Phase.REQUESTING_DATA)) {
-            listener.onStatus("Handshake timeout")
-            sendAuthPacket()
+        if (stopped || (phase != Phase.ACTIVATING && phase != Phase.REQUESTING_DATA)) return@Runnable
+        consecutiveHandshakeFailures++
+        if (consecutiveHandshakeFailures >= 2) {
+            listener.onStatus("Handshake timeout (2), relinking")
+            reconnect(RECONNECT_DELAY_MS)
+            return@Runnable
         }
+        listener.onStatus("Handshake timeout")
+        sendAuthPacket()
     }
 
     /** An unanswered probe is the Chinese firmware refusing AA55: assume V120 and authenticate. */

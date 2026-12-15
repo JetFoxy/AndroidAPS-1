@@ -77,6 +77,8 @@ the 2026-11-22 field log:
   late packets into the new manager (the dispatcher's session token covers the transport side).
 - **Frame-level `rx` logging** through the `SibionicsLog` facade (installed by the plugin under
   `LTag.BGSOURCE`), so hardware logs show the raw exchange: bytes, protocol mode and phase.
+- **Handshake relink**: a link that answers auth but never acks activation is dropped and
+  reconnected after two unanswered handshakes, per the acceptance's replace-a-link rule (D4).
 
 ## Vendor algorithm removal (2026-12-14)
 
