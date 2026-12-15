@@ -185,6 +185,16 @@ internal class SibionicsBleManager(
     @Volatile
     private var dataRequestSentThisConnection = false
 
+    /** The handshake completed on this link and a data page arrived on it. */
+    private var handshakeCompletedThisConnection = false
+    private var dataPageReceivedThisConnection = false
+    private var connectionFinalized = false
+
+    /** Consecutive handshaken links that carried no data page. */
+    private var zeroDataHandshakeConnections = 0
+    private var sessionStartProbeNext = false
+    private var connectionIsSessionStartProbe = false
+
     /** The exact state could not be restored; a complete journal is needed before rebuilding. */
     private var backfillRebuildPending = false
 
@@ -209,6 +219,10 @@ internal class SibionicsBleManager(
             dataRequestSentThisConnection = false
             restartDownloadPending = false
             connectionRequestedBackfillPage = false
+            handshakeCompletedThisConnection = false
+            dataPageReceivedThisConnection = false
+            connectionFinalized = false
+            connectionIsSessionStartProbe = false
             dispatcher.beginSession()
             listener.onStatus("Connected")
         }
@@ -249,6 +263,7 @@ internal class SibionicsBleManager(
             listener.onStatus("Link down")
             dispatcher.invalidateSession()
             clearProtocolTimeouts()
+            noteConnectionEnded()
             marshal { resetBatterySession() }
             resetAwaitingDisconnect = false
             listener.onDisconnected()
@@ -679,6 +694,11 @@ internal class SibionicsBleManager(
                 handler.removeCallbacks(handshakeTimeoutRunnable)
                 consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
+                if (parsed.entries.isNotEmpty()) {
+                    dataPageReceivedThisConnection = true
+                    zeroDataHandshakeConnections = 0
+                    sessionStartProbeNext = false
+                }
                 val now = clock()
                 emitEntries(parsed.entries.map {
                     val current = it.eventTimeMs in
@@ -704,6 +724,11 @@ internal class SibionicsBleManager(
                 handler.removeCallbacks(chineseDataTimeoutRunnable)
                 consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
+                if (parsed.entries.isNotEmpty()) {
+                    dataPageReceivedThisConnection = true
+                    zeroDataHandshakeConnections = 0
+                    sessionStartProbeNext = false
+                }
                 emitEntries(parsed.entries.map {
                     Sample(it.index, it.eventTimeMs(nowMs = clock()), it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), it.isLive)
                 })
@@ -794,6 +819,7 @@ internal class SibionicsBleManager(
                 handler.removeCallbacks(handshakeTimeoutRunnable)
                 consecutiveHandshakeFailures = 0
                 phase = Phase.STREAMING
+                handshakeCompletedThisConnection = true
                 listener.onStatus("Streaming")
                 if (protocolMode == SibionicsConstants.ProtocolMode.CHINESE) scheduleChinesePoll()
                 scheduleStreamingTimeout()
@@ -952,6 +978,14 @@ internal class SibionicsBleManager(
      * is never starved for the length of the transfer.
      */
     internal fun nextDataRequestIndex(): Int {
+        if (connectionIsSessionStartProbe && lastIndex > 1) return 0
+        if (sessionStartProbeNext && lastIndex > 1) {
+            sessionStartProbeNext = false
+            connectionIsSessionStartProbe = true
+            connectionRequestedBackfillPage = false
+            listener.onStatus("session-start-probe-idx-0")
+            return 0
+        }
         // The Chinese protocol serves history pages as readily as V120 does, so its poll alternates
         // journal-gap pages on backfill turns too; only the reconnect scheduling in
         // advanceJournalBackfill stays V120 (the Chinese poll keeps polling without one). Without
@@ -1007,6 +1041,7 @@ internal class SibionicsBleManager(
 
     private fun reconnect(delayMs: Long) {
         if (stopped) return
+        noteConnectionEnded()
         clearProtocolTimeouts()
         dataRequestSentThisConnection = false
         scheduleConnectCallbackTimeout(delayMs)
@@ -1022,6 +1057,31 @@ internal class SibionicsBleManager(
     }
 
     /**
+     * Counts a link that finished the handshake but delivered no data page. The V120
+     * handshake answers carry no sensor index, so a session reset behind the driver's back
+     * looks exactly like a sensor that will not serve the stale cursor. After
+     * [ZERO_DATA_HANDSHAKE_MAX_CONNECTIONS] such links the next request asks from idx=0.
+     */
+    private fun noteConnectionEnded() {
+        if (connectionFinalized) return
+        connectionFinalized = true
+        if (dataPageReceivedThisConnection) {
+            zeroDataHandshakeConnections = 0
+            return
+        }
+        if (!handshakeCompletedThisConnection || lastIndex <= 1) return
+        zeroDataHandshakeConnections++
+        if (SibionicsSessionPolicy.shouldProbeSessionStartAfterZeroDataPages(
+                consecutiveZeroDataConnections = zeroDataHandshakeConnections,
+                maxConnections = ZERO_DATA_HANDSHAKE_MAX_CONNECTIONS,
+            )
+        ) {
+            sessionStartProbeNext = true
+            listener.onStatus("session-start-probe-after-$zeroDataHandshakeConnections-zero-data-links")
+        }
+    }
+
+    /**
      * Mirrors JugglucoNG's checkSessionRestart(): a transmitter reset restarts its index with the
      * old session's state still in place, so the stale gate would drop the new session forever.
      * Returns false when the proving page must be set aside and the session downloaded from idx=0.
@@ -1029,6 +1089,7 @@ internal class SibionicsBleManager(
     private fun handleSessionRestart(samples: List<Sample>): Boolean {
         if (samples.isEmpty()) return true
         val sessionSamples = samples.map { SibionicsSessionPolicy.SessionSample(it.index, it.eventMs, it.live) }
+        val probeResponse = connectionIsSessionStartProbe
         val restartedAtMs = SibionicsSessionPolicy.restartedSessionStartMs(
             samples = sessionSamples,
             knownStartMs = startTimeMs,
@@ -1036,7 +1097,14 @@ internal class SibionicsBleManager(
             lastSeenMs = lastSeenMs,
             isRehydrating = false,
             nowMs = clock(),
-        ) ?: return true
+        ) ?: if (probeResponse) {
+            sessionSamples.filter { it.index >= 0 && it.eventMs > 0L }.minByOrNull { it.index }
+                ?.let { SibionicsSessionPolicy.impliedStartMs(it.index, it.eventMs) }
+                ?.takeIf { it > 0L }
+                ?: clock()
+        } else {
+            return true
+        }
         listener.onStatus("session-restart-$restartedAtMs")
         resetBatterySession()
         algorithm.reset()
@@ -1057,10 +1125,14 @@ internal class SibionicsBleManager(
         unrequestedPageConnections = 0
         unrequestedPageSeenThisConnection = false
         unrequestedPageCountedThisConnection = false
+        zeroDataHandshakeConnections = 0
+        sessionStartProbeNext = false
+        connectionIsSessionStartProbe = false
         registry.saveStartTimeMs(record.sensorId, 0L)
         registry.saveAlgorithmCheckpoint(record.sensorId, 0, algorithm.snapshot())
         registry.clearResetMaintenanceState(record.sensorId)
         listener.onResetSent()
+        if (probeResponse) return true
         if (!SibionicsSessionPolicy.shouldDownloadRestartedSessionFromStart(sessionSamples)) return true
         restartDownloadPending = true
         handler.postDelayed(
@@ -1294,6 +1366,7 @@ internal class SibionicsBleManager(
         const val CHINESE_POLL_INTERVAL_MS = 60_000L
         const val CHINESE_POLL_RETRY_DELAY_MS = 1_000L
         const val UNREQUESTED_PAGE_MAX_CONNECTIONS = 8
+        const val ZERO_DATA_HANDSHAKE_MAX_CONNECTIONS = 2
         const val ANCHOR_CACHE_TTL_MS = 5L * 60L * 1000L
         const val MAX_RECONNECT_DELAY_MS = 5L * 60L * 1000L
         private const val MAX_RECONNECT_SHIFT = 6

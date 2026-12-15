@@ -78,18 +78,55 @@ class SibionicsBleManagerProtocolTest {
         }
     }
 
-    private fun v120Frame(index: Int, seconds: Long, rawGlucose: Int = 100): ByteArray {
-        val plain = ByteArray(18)
-        plain[0] = 17
+    private fun writeEvent(packet: ByteArray): String =
+        "write:" + packet.joinToString(",") { it.toString() }
+
+    private fun Session.connectV120(): List<String> {
+        val from = ops.events.size
+        connect()
+        transport.onEvent(
+            SibionicsGattClient.Event.Packet(
+                transport.generation,
+                handshake(SibionicsProtocol.ResponseType.AUTH_ACCEPTED.code),
+            ),
+        )
+        transport.onEvent(SibionicsGattClient.Event.WriteResult(transport.generation, 0))
+        transport.onEvent(
+            SibionicsGattClient.Event.Packet(
+                transport.generation,
+                handshake(SibionicsProtocol.ResponseType.DATA_REQUESTED.code),
+            ),
+        )
+        transport.onEvent(SibionicsGattClient.Event.WriteResult(transport.generation, 0))
+        transport.onEvent(SibionicsGattClient.Event.Packet(transport.generation, streamingReady()))
+        return ops.events.drop(from)
+    }
+
+    private fun journalAt(dir: File, sensorId: String): SibionicsSampleJournal =
+        SibionicsSampleJournal(
+            File(dir, "sibionics-managed/${SibionicsJournalPath.directoryFor(sensorId)}/source-samples-v1.bin"),
+        )
+
+    private fun v120Frame(index: Int, seconds: Long, rawGlucose: Int = 100): ByteArray =
+        v120Page(index..index, seconds, rawGlucose)
+
+    private fun v120Page(indices: IntRange, startSeconds: Long, rawGlucose: Int = 100): ByteArray {
+        val count = indices.count()
+        val plain = ByteArray(9 + count * 8 + 1)
+        plain[0] = (plain.size - 1).toByte()
         plain[1] = 0x08
-        plain[2] = 1
-        plain[3] = (index and 0xFF).toByte()
-        plain[4] = ((index shr 8) and 0xFF).toByte()
-        for (i in 0..3) plain[5 + i] = (seconds shr (8 * i)).toByte()
-        plain[13] = (rawGlucose and 0xFF).toByte()
-        plain[14] = ((rawGlucose shr 8) and 0xFF).toByte()
-        plain[15] = 0x20
-        plain[17] = SibionicsProtocol.checksum(plain, 17)
+        plain[2] = count.toByte()
+        val base = indices.first
+        plain[3] = (base and 0xFF).toByte()
+        plain[4] = ((base shr 8) and 0xFF).toByte()
+        for (i in 0..3) plain[5 + i] = (startSeconds shr (8 * i)).toByte()
+        for (i in 0 until count) {
+            val o = 9 + i * 8
+            plain[o + 4] = (rawGlucose and 0xFF).toByte()
+            plain[o + 5] = ((rawGlucose shr 8) and 0xFF).toByte()
+            plain[o + 6] = 0x20
+        }
+        plain[plain.size - 1] = SibionicsProtocol.checksum(plain, plain.size - 1)
         return SibionicsProtocol.encrypt(plain)
     }
 
@@ -529,6 +566,131 @@ class SibionicsBleManagerProtocolTest {
 
         assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
         assertEquals(5, f.listener.readings[0].index)
+        f.manager.stop()
+    }
+
+    @Test
+    fun sensorSessionResetPageFromStartIsAdoptedWithWarmUpGate() {
+        val baseSeconds = 1_700_000_000L
+        var nowMs = baseSeconds * 1000L
+        val f = Fixture(clock = { nowMs })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(179, baseSeconds)))
+        assertEquals(180, f.registry.loadLastIndex(f.record.sensorId))
+        val oldStart = f.registry.loadStartTimeMs(f.record.sensorId)
+        assertEquals(1, f.listener.sessionStarts.size)
+
+        // The sensor's session was reset behind the driver: its first five minutes arrive
+        // as a response to a request from the start.
+        nowMs = (baseSeconds + 24 * 3600L) * 1000L
+        val nowSeconds = nowMs / 1000L
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Page(1..5, nowSeconds - 240)))
+
+        assertEquals("statuses=" + f.listener.statuses, 6, f.registry.loadLastIndex(f.record.sensorId))
+        val newReadings = f.listener.readings.filter { it.index in 1..5 }
+        assertEquals(listOf(1, 2, 3, 4, 5), newReadings.map { it.index })
+        assertTrue(
+            "new session indices must be inside the warm-up gate: " + newReadings.map { it.index },
+            newReadings.all { SibionicsConstants.isWarmingUp(it.index) },
+        )
+        assertTrue(SibionicsConstants.warmUpMinutesLeft(5) > 0)
+        val newStart = f.registry.loadStartTimeMs(f.record.sensorId)
+        assertTrue("new start=$newStart old start=$oldStart", newStart > oldStart)
+        assertEquals(2, f.listener.sessionStarts.size)
+        assertTrue(f.listener.sessionStarts[1] > f.listener.sessionStarts[0])
+        assertEquals(
+            (1..5).toList(),
+            journalAt(f.dir, f.record.sensorId).snapshot().map { it.index }.sorted(),
+        )
+        f.manager.stop()
+    }
+
+    @Test
+    fun twoZeroDataHandshakeLinksMakeTheDriverRequestFromTheStartAndRecover() {
+        val baseSeconds = 1_700_000_000L
+        var nowMs = baseSeconds * 1000L
+        val prefs = FakePreferences()
+        val registry = SibionicsRegistry(prefs.prefs)
+        val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:09", null, SibionicsConstants.Variant.SIBIONICS2, "Sibionics2_009")
+        val dir = File(System.getProperty("java.io.tmpdir"), "sibionics-test-" + System.nanoTime()).apply { mkdirs() }
+        val s = Session(prefs, registry, record, dir, clock = { nowMs })
+        val oldRequest = writeEvent(SibionicsProtocol.buildDataRequestPacket(180))
+        val startRequest = writeEvent(SibionicsProtocol.buildDataRequestPacket(0))
+
+        s.connectV120()
+        s.transport.onEvent(SibionicsGattClient.Event.Packet(s.transport.generation, v120Frame(179, baseSeconds)))
+        assertEquals(180, registry.loadLastIndex(record.sensorId))
+
+        // The sensor session was reset behind the driver; the clock moves on.
+        nowMs = (baseSeconds + 24 * 3600L) * 1000L
+        s.transport.onEvent(SibionicsGattClient.Event.ConnectionState(s.transport.generation, 0))
+
+        // Link 1: handshake completes, stale cursor requested, no data page, link drops.
+        val link1 = s.connectV120()
+        assertTrue("stale cursor request missing on link 1: $link1", link1.any { it == oldRequest })
+        s.transport.onEvent(SibionicsGattClient.Event.ConnectionState(s.transport.generation, 0))
+
+        // Link 2: same stale cursor and zero data pages.
+        val link2 = s.connectV120()
+        assertTrue("stale cursor request missing on link 2: $link2", link2.any { it == oldRequest })
+        s.transport.onEvent(SibionicsGattClient.Event.ConnectionState(s.transport.generation, 0))
+
+        // Link 3: the driver must ask for the start, not the dead cursor.
+        val link3 = s.connectV120()
+        val writes3 = link3.filter { it.startsWith("write:") }
+        assertTrue("start request missing after two zero-data handshakes: $writes3", link3.any { it == startRequest })
+        assertTrue("stale cursor must not be requested again: $writes3", link3.none { it == oldRequest })
+
+        val nowSeconds = nowMs / 1000L
+        s.transport.onEvent(SibionicsGattClient.Event.Packet(s.transport.generation, v120Page(1..5, nowSeconds - 240)))
+        val newReadings = s.listener.readings.filter { it.index in 1..5 }
+        assertEquals("statuses=" + s.listener.statuses, listOf(1, 2, 3, 4, 5), newReadings.map { it.index })
+        assertTrue(newReadings.all { SibionicsConstants.isWarmingUp(it.index) })
+        assertEquals(6, registry.loadLastIndex(record.sensorId))
+        assertEquals(
+            (1..5).toList(),
+            journalAt(dir, record.sensorId).snapshot().map { it.index }.sorted(),
+        )
+        assertTrue(
+            "restart status missing: " + s.listener.statuses,
+            s.listener.statuses.any { it.startsWith("session-restart-") },
+        )
+        s.manager.stop()
+    }
+
+    @Test
+    fun sameSessionBackfillNearTheCursorDoesNotResetTheSession() {
+        val baseSeconds = 1_700_000_000L
+        var nowMs = baseSeconds * 1000L
+        val f = Fixture(clock = { nowMs })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(179, baseSeconds)))
+        val oldStart = f.registry.loadStartTimeMs(f.record.sensorId)
+        assertEquals(180, f.registry.loadLastIndex(f.record.sensorId))
+        assertEquals(1, f.listener.readings.size)
+
+        // A backfill page of the same session: index 178, recorded one minute before 179.
+        nowMs = (baseSeconds + 600L) * 1000L
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(178, baseSeconds - 60)))
+
+        assertEquals(180, f.registry.loadLastIndex(f.record.sensorId))
+        assertEquals(oldStart, f.registry.loadStartTimeMs(f.record.sensorId))
+        assertEquals(1, f.listener.readings.size)
+        assertEquals(1, f.listener.sessionStarts.size)
+        assertTrue(
+            "unexpected restart status: " + f.listener.statuses,
+            f.listener.statuses.none { it.startsWith("session-restart-") },
+        )
+        assertTrue(
+            "journal was cleared: " + journalAt(f.dir, f.record.sensorId).snapshot().map { it.index },
+            journalAt(f.dir, f.record.sensorId).snapshot().any { it.index == 179 },
+        )
         f.manager.stop()
     }
 }

@@ -103,6 +103,10 @@ raw value through after a range check. It does not copy the vendor app.
 
 - A pending connect is cancelled with disconnect-then-close; the setup backstop also covers a leftover STREAMING phase from the previous link. A connected link that never finishes setup is replaced after the setup timeout (15 s) unless this link delivered a protocol frame; GATT status codes are logged.
 
+## Sensor session reset (2026-12-15)
+
+A sensor-side session reset is detected from a proving page, or after two handshake-complete links with no data page by requesting idx=0 and adopting the page as the new session (warm-up gate applies).
+
 ## Limitations
 
 - Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live

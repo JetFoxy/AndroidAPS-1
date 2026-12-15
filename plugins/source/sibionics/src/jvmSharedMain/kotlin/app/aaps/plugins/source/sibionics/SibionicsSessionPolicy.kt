@@ -151,6 +151,17 @@ internal object SibionicsSessionPolicy {
     ): Boolean = consecutiveUnrequestedConnections >= maxAttempts
 
     /**
+     * A sensor that will not serve the stored cursor on [maxConnections] handshaken links
+     * in a row, and sends no data page on any of them, is treated as a new session: the
+     * next data request asks from idx=0 instead. The handshake responses carry no index,
+     * so the driver can only learn the sensor's session from a data page or this probe.
+     */
+    fun shouldProbeSessionStartAfterZeroDataPages(
+        consecutiveZeroDataConnections: Int,
+        maxConnections: Int,
+    ): Boolean = consecutiveZeroDataConnections >= maxConnections
+
+    /**
      * Index to put in the next data-request. While the source journal is being
      * backfilled behind a live algorithm, connections alternate between the
      * journal gap and the live cursor so readings keep flowing during the
