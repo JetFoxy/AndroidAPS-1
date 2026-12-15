@@ -129,6 +129,10 @@ internal class SibionicsBleManager(
     /** Phone-clock time of the last packet on this link; the streaming watchdog measures from it. */
     private var lastPacketAtMs = 0L
 
+    /** True once the current GATT link has delivered a protocol frame. */
+    @Volatile
+    private var frameReceivedThisLink = false
+
     private val autoResetDays = SibionicsResetPolicy.normalizedDays(
         record.variant,
         registry.loadAutoResetDays(record.sensorId),
@@ -198,6 +202,7 @@ internal class SibionicsBleManager(
         override fun onConnected() {
             handler.removeCallbacks(connectCallbackTimeoutRunnable)
             consecutiveHandshakeFailures = 0
+            frameReceivedThisLink = false
             scheduleSetupStageTimeout()
             unrequestedPageSeenThisConnection = false
             unrequestedPageCountedThisConnection = false
@@ -635,6 +640,7 @@ internal class SibionicsBleManager(
 
     private fun handlePacket(bytes: ByteArray) {
         if (stopped) return
+        frameReceivedThisLink = true
         lastPacketAtMs = clock()
         // The first frame proves the GATT setup works; the stage timeouts guard the rest.
         handler.removeCallbacks(setupStageTimeoutRunnable)
@@ -1190,13 +1196,12 @@ internal class SibionicsBleManager(
 
     /**
      * The outer backstop of the setup window: it runs from the GATT connect until the first
-     * protocol frame, whatever phase the previous link left behind. Without it a connected link
-     * that never finishes service discovery or the notification setup hung forever outside
-     * STREAMING (live log 2026-12-15, 17:34:01: connected, no frames, recovered only because the
-     * phase was still STREAMING and the streaming watchdog fired).
+     * protocol frame on this link, whatever phase the previous link left behind. A leftover
+     * STREAMING phase from the old link must not hide a new link that never finishes setup
+     * (live log 2026-12-15, 17:34:01).
      */
     private val setupStageTimeoutRunnable = Runnable {
-        if (stopped || !transport.isConnected || phase == Phase.STREAMING) return@Runnable
+        if (stopped || !transport.isConnected || frameReceivedThisLink) return@Runnable
         listener.onStatus("Setup timeout")
         reconnect(RECONNECT_DELAY_MS)
     }

@@ -101,7 +101,7 @@ raw value through after a range check. It does not copy the vendor app.
 
 ## Setup link replacement (2026-12-15)
 
-- A connected link that never finishes setup is replaced after the setup timeout (15 s, any phase but STREAMING); GATT status codes are logged.
+- A pending connect is cancelled with disconnect-then-close; the setup backstop also covers a leftover STREAMING phase from the previous link. A connected link that never finishes setup is replaced after the setup timeout (15 s) unless this link delivered a protocol frame; GATT status codes are logged.
 
 ## Limitations
 

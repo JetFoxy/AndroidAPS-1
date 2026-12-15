@@ -22,15 +22,16 @@ class SibionicsProtocolTimeoutTest {
 
     private class FakeOps : SibionicsGattClient.Ops {
         val writes = mutableListOf<ByteArray>()
+        val calls = mutableListOf<String>()
         var connects = 0
         var closes = 0
-        override fun connect(): Boolean { connects++; return true }
-        override fun disconnect() = Unit
+        override fun connect(): Boolean { connects++; calls += "connect"; return true }
+        override fun disconnect() { calls += "disconnect" }
         override fun discoverServices(): Boolean = true
         override fun enableNotifications(): Boolean = true
         override fun write(bytes: ByteArray): Boolean { writes += bytes.copyOf(); return true }
         override fun readBattery(): Boolean = true
-        override fun close() { closes++ }
+        override fun close() { closes++; calls += "close" }
     }
 
     private class RecordingListener : SibionicsBleManager.Listener {
@@ -312,6 +313,69 @@ class SibionicsProtocolTimeoutTest {
         assertEquals(closesBefore + 1, f.ops.closes)
         f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
         assertEquals(connectsBefore + 1, f.ops.connects)
+    }
+
+    @Test
+    fun aConnectAttemptThatTimesOutIsDisconnectedBeforeItIsClosed() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+
+        f.idle(SibionicsBleManager.CONNECT_CALLBACK_TIMEOUT_MS + 1)
+
+        assertTrue(f.listener.statuses.contains("connect-callback-timeout"))
+        val disconnectAt = f.ops.calls.indexOf("disconnect")
+        val closeAt = f.ops.calls.indexOf("close")
+        assertTrue("disconnect was not called", disconnectAt >= 0)
+        assertTrue("close was not called", closeAt >= 0)
+        assertTrue("disconnect must run before close: ${f.ops.calls}", disconnectAt < closeAt)
+    }
+
+    /**
+     * Live evidence 2026-12-15, 17:34:01: the old streaming link dropped and left the phase at
+     * STREAMING. The next link connected but never finished setup, and no protocol frame arrived.
+     */
+    @Test
+    fun aReconnectWithAStaleStreamingPhaseAndNoFrameIsReplacedByTheSetupTimeout() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        f.disconnect()
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        val connectsAfterReconnect = f.ops.connects
+        val closesAfterReconnect = f.ops.closes
+
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.idle(SibionicsBleManager.SETUP_STAGE_TIMEOUT_MS + 1)
+
+        assertTrue(f.listener.statuses.contains("Setup timeout"))
+        assertEquals(closesAfterReconnect + 1, f.ops.closes)
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        assertEquals(connectsAfterReconnect + 1, f.ops.connects)
+    }
+
+    @Test
+    fun aReconnectWithAStaleStreamingPhaseAndAFrameAtTenSecondsSkipsTheSetupTimeout() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        f.disconnect()
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        val closesAfterReconnect = f.ops.closes
+
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.idle(10_000)
+        f.page(index = 6)
+        f.idle(SibionicsBleManager.SETUP_STAGE_TIMEOUT_MS - 10_000 + 1)
+
+        assertFalse(f.listener.statuses.contains("Setup timeout"))
+        assertEquals(closesAfterReconnect, f.ops.closes)
     }
 
     @Test

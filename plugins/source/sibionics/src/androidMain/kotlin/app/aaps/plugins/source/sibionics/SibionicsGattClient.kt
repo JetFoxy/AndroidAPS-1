@@ -118,6 +118,7 @@ internal class SibionicsGattClient(
         inFlightBytes = null
         writeAttempts = 0
         retryScheduled = false
+        ops.disconnect()
         ops.close()
     }
 
@@ -309,7 +310,10 @@ internal class SibionicsGattClient(
         }
 
         override fun connect(): Boolean {
-            gatt?.close()
+            gatt?.let {
+                it.disconnect()
+                it.close()
+            }
             gatt = device?.connectGatt(appContext, false, callback)
             return gatt != null
         }
