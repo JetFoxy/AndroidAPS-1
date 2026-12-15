@@ -374,6 +374,9 @@ class SibionicsRegistry(private val preferences: Preferences) {
         if (state.fields.remove(sensorId + "|alert_" + key) != null) saveLocked(state)
     }
 
+    /** The time the alert [key] of the sensor was first seen, or null when it is not raised. */
+    fun loadAlertRaisedAt(sensorId: String, key: String): Long? = field(sensorId, "alert_$key")?.toLongOrNull()
+
     fun loadCustomAlgorithmEnabled(sensorId: String): Boolean = intField(sensorId, "custom_algorithm_enabled") != 0
 
     fun saveCustomAlgorithmEnabled(sensorId: String, enabled: Boolean) =

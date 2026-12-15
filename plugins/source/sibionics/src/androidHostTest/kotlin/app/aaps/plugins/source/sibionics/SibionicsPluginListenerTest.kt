@@ -103,10 +103,27 @@ class SibionicsPluginListenerTest {
         assertTrue(l.hasSustainedSilence())
     }
 
+    /** A disconnect alone is a reconnect, not a fault: the readings are still recent. */
+    @Test
+    fun aDisconnectWithRecentReadingsRaisesNoAlert() {
+        val l = listener()
+        l.onReadings(listOf(reading(index = 2)))
+        now += SibionicsBleManager.STREAMING_TIMEOUT_MS
+
+        l.onDisconnected()
+
+        assertTrue(alerts.raised.isEmpty())
+    }
+
     /** No readings now: the link alert is a condition that rings until the link is back (A3, A9). */
     @Test
-    fun aDisconnectRaisesTheLinkCondition() {
-        listener().onDisconnected()
+    fun sustainedSilenceRaisesTheLinkConditionOnce() {
+        val l = listener()
+        l.onReadings(listOf(reading(index = 2)))
+        now += 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS + 1L
+
+        l.onDisconnected()
+        l.onDisconnected()
 
         val alert = alerts.raised.single()
         assertEquals(SibionicsAlertKind.LINK, alert.kind)
@@ -118,26 +135,48 @@ class SibionicsPluginListenerTest {
     @Test
     fun readingsEndTheLinkCondition() {
         val l = listener()
+        l.onReadings(listOf(reading(index = 2)))
+        now += 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS + 1L
         l.onDisconnected()
 
-        l.onReadings(listOf(reading(index = 2)))
+        l.onReadings(listOf(reading(index = 3)))
 
         assertTrue(alerts.active.value.isEmpty())
         assertTrue(alerts.resolved.any { it == SibionicsAlertKind.SOURCE to SibionicsAlertKind.LINK.key })
-        assertEquals(1, delivered.size)
+        assertEquals(2, delivered.size)
     }
 
-    /** A repeat of the same condition keeps its time: it does not ring again and a silence still holds (A4). */
+    /** One ongoing outage is one occurrence: a silence the user gave it holds, and the next one rings (A4). */
     @Test
-    fun aRepeatedDisconnectKeepsTheTimeItBegan() {
+    fun repeatedStatusCallbacksDuringOneOutageRaiseOnce() {
         val l = listener()
+        l.onReadings(listOf(reading(index = 2)))
+        now += 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS + 1L
+
+        l.onStatus("Streaming timeout")
+        l.onDisconnected()
+        l.onStatus("connect-callback-timeout")
+        l.onDisconnected()
+
+        assertEquals(1, alerts.raised.size)
+        assertEquals(SibionicsAlertKind.LINK, alerts.raised.single().kind)
+    }
+
+    /** A recovered link ends the occurrence: a later outage is a new one and is not swallowed (A4). */
+    @Test
+    fun aSecondOutageAfterRecoveryStartsANewOccurrence() {
+        val l = listener()
+        l.onReadings(listOf(reading(index = 2)))
+        now += 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS + 1L
         l.onDisconnected()
         val first = alerts.raised.single().raisedAt
-        now += 60_000L
+        l.onReadings(listOf(reading(index = 3)))
+        now += 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS + 1L
 
         l.onDisconnected()
 
-        assertEquals(first, alerts.raised.last().raisedAt)
+        assertEquals(2, alerts.raised.size)
+        assertTrue(alerts.raised.last().raisedAt > first)
     }
 
     /** After a restart the store still has the time, so the alert comes back with it, not with the call time (A4). */
@@ -149,21 +188,6 @@ class SibionicsPluginListenerTest {
         listener().onDisconnected()
 
         assertEquals(lostAt, alerts.raised.single().raisedAt)
-    }
-
-    /** Once the link is back the occurrence is over: a later loss is a new one and rings (A4). */
-    @Test
-    fun aRecoveredLinkStartsANewOccurrence() {
-        val l = listener()
-        l.onDisconnected()
-        val first = alerts.raised.single().raisedAt
-        l.onReadings(listOf(reading(index = 2)))
-        now += 60_000L
-
-        l.onDisconnected()
-
-        assertEquals(now, alerts.raised.last().raisedAt)
-        assertTrue(alerts.raised.last().raisedAt > first)
     }
 
     /** The sensor is at its end: one warning event, announced once. */

@@ -49,6 +49,12 @@ internal class SibionicsDeviceAlerts(
         alerts.resolve(SibionicsAlertKind.SOURCE, kind.key)
     }
 
+    /** Whether the condition of [kind] is raised now, also from before a restart: its occurrence is not over. */
+    fun isRaised(kind: SibionicsAlertKind): Boolean {
+        val sensorId = sensorId() ?: return false
+        return registry.loadAlertRaisedAt(sensorId, kind.key) != null
+    }
+
     /**
      * The driver stopped or another source was chosen: every alert of it ends (A6). The stored times stay, so a start
      * that finds the same condition again raises it with the same time and a silence still holds.

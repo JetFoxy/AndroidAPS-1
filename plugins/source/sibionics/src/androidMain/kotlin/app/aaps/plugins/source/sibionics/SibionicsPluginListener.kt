@@ -13,7 +13,9 @@ import kotlin.math.ceil
  * reset reminder carries the reset action.
  *
  * The link alert is the connection condition only, not a glucose judgement: the core's BG alarms
- * raise low, high and missed readings for every source (A1b).
+ * raise low, high and missed readings for every source (A1b). It is one occurrence per sustained
+ * absence of readings, not one per Bluetooth disconnect, so a brief gap is no alarm and the user's
+ * silence holds while the same condition lasts.
  */
 internal class SibionicsPluginListener(
     private val alerts: SibionicsDeviceAlerts,
@@ -40,6 +42,10 @@ internal class SibionicsPluginListener(
     @Volatile
     private var lastReadingAtMs = 0L
 
+    /** Whether the link condition is raised now: one occurrence until a reading ends it. */
+    @Volatile
+    private var linkRaised = false
+
     @Volatile
     private var newestSensorIndex = 0
 
@@ -52,15 +58,28 @@ internal class SibionicsPluginListener(
     fun hasSustainedSilence(): Boolean =
         lastReadingAtMs > 0L && clock() - lastReadingAtMs > 2L * SibionicsBleManager.STREAMING_TIMEOUT_MS
 
+    /**
+     * Raises the link condition once the sensor has been silent long enough, and only once per
+     * outage: the same ongoing condition is one occurrence, so a silence the user gave it holds
+     * until a reading ends it. A condition raised before a restart is still the same occurrence.
+     */
+    private fun checkLink() {
+        if (linkRaised) return
+        if (!hasSustainedSilence() && !alerts.isRaised(SibionicsAlertKind.LINK)) return
+        linkRaised = true
+        alerts.raise(SibionicsAlertKind.LINK, lifetime = AlertLifetime.CONDITION)
+    }
+
     override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) {
         onReadings(readings) {}
     }
 
     override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>, onCommitted: () -> Unit) {
+        lastReadingAtMs = clock()
+        linkRaised = false
         alerts.resolve(SibionicsAlertKind.LINK)
         alerts.resolve(SibionicsAlertKind.ERROR)
         sensorError = false
-        lastReadingAtMs = clock()
         onReadingTime(lastReadingAtMs)
         onLinkState(SibionicsLinkState.STREAMING)
         noteWarmUp(readings)
@@ -83,7 +102,10 @@ internal class SibionicsPluginListener(
 
     override fun onStatus(status: String) {
         log(status)
-        SibionicsLinkState.fromStatus(status)?.let(onLinkState)
+        SibionicsLinkState.fromStatus(status)?.let {
+            onLinkState(it)
+            checkLink()
+        }
     }
 
     override fun onBattery(percent: Int?) = percent?.let(onBatteryLevel) ?: Unit
@@ -96,7 +118,7 @@ internal class SibionicsPluginListener(
 
     override fun onDisconnected() {
         onLinkState(SibionicsLinkState.LOST)
-        alerts.raise(SibionicsAlertKind.LINK, lifetime = AlertLifetime.CONDITION)
+        checkLink()
     }
 
     override fun onSensorExpired() {

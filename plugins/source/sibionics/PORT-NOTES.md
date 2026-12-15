@@ -56,6 +56,8 @@ the S2 reset reminder = `ACTION` (`EVENT`, its one action sends the reset), and 
 failures = `INFO` (`EVENT`). The duplicate-source message stays a plain card. The old Postpone
 action has no place: an alert carries one action, and the reset policy reminds again two hours
 after a reminder anyway.
+- The link alert fires on a sustained absence of readings (about 6 min), not on each Bluetooth
+  disconnect: one occurrence per outage, so a brief gap is no alarm and the user's silence holds.
 
 ## Hardware hotfix port (2026-11-25, from 4.0-sibionics-source `2faa265b30`)
 
