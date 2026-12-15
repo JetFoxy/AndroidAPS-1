@@ -95,6 +95,10 @@ raw value through after a range check. It does not copy the vendor app.
 - Unpair stops the driver, removes the record and the pairing keys, resolves the alerts and removes the Bluetooth bond; when the bond cannot be removed the screen says to forget the device.
 - Stop clears the battery and last-reading state, so a reload shows nothing stale from the old link.
 
+## Streaming link replacement (2026-12-15)
+
+- A streaming link that brings no packet for 180 s is replaced (close and reconnect), per the acceptance's link-replacement rule (D4); every packet re-arms the window, journal-gap pages included.
+
 ## Limitations
 
 - Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live

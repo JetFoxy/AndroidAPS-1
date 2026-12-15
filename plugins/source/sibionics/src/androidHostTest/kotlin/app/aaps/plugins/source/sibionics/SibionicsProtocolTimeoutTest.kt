@@ -34,15 +34,23 @@ class SibionicsProtocolTimeoutTest {
     }
 
     private class RecordingListener : SibionicsBleManager.Listener {
+        val readings = mutableListOf<SibionicsBleManager.EmittedReading>()
         val statuses = mutableListOf<String>()
-        override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) = Unit
+        override fun onReadings(readings: List<SibionicsBleManager.EmittedReading>) {
+            this.readings += readings
+        }
         override fun onStatus(status: String) { statuses += status }
         override fun onBattery(percent: Int?) = Unit
         override fun onError(message: TextRef) = Unit
         override fun onDisconnected() = Unit
     }
 
-    private class Fixture(variant: SibionicsConstants.Variant, protocolMode: SibionicsConstants.ProtocolMode?) {
+    private class Fixture(
+        variant: SibionicsConstants.Variant,
+        protocolMode: SibionicsConstants.ProtocolMode?,
+        cursor: Int? = null,
+        seeded: List<IntRange> = emptyList(),
+    ) {
         var nowMs = BASE_SECONDS * 1000L
         val prefs = FakePreferences()
         val registry = SibionicsRegistry(prefs.prefs)
@@ -56,6 +64,11 @@ class SibionicsProtocolTimeoutTest {
         init {
             record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:02", null, variant, "Sibionics_test_001")
             protocolMode?.let { registry.saveProtocolMode(record.sensorId, it) }
+            if (cursor != null) {
+                registry.saveStartTimeMs(record.sensorId, BASE_SECONDS * 1000L)
+                registry.saveLastIndex(record.sensorId, cursor)
+                seedJournal(variant, seeded)
+            }
             transport = SibionicsGattClient(record.sensorId, ops, object : SibionicsGattClient.Listener {
                 override fun onConnected() = Unit
                 override fun onServicesReady() = Unit
@@ -76,6 +89,27 @@ class SibionicsProtocolTimeoutTest {
             manager.start()
         }
 
+        /** A journal that spans the session start but has a hole, so the backfill fetches the gap. */
+        private fun seedJournal(variant: SibionicsConstants.Variant, seeded: List<IntRange>) {
+            val journal = SibionicsSampleJournal(
+                File(dir, "sibionics-managed/${SibionicsJournalPath.directoryFor(record.sensorId)}/source-samples-v1.bin"),
+            )
+            seeded.forEach { range ->
+                range.forEach { index ->
+                    journal.append(
+                        SibionicsSourceSample(
+                            index = index,
+                            timestampMs = BASE_SECONDS * 1000L + index * SibionicsConstants.READING_INTERVAL_MS,
+                            rawMmol = 5.5f,
+                            temperatureC = 34f,
+                            impedance = 0f,
+                            variantId = variant.ordinal,
+                        ),
+                    )
+                }
+            }
+        }
+
         val sensorId: String
             get() = record.sensorId
 
@@ -90,6 +124,9 @@ class SibionicsProtocolTimeoutTest {
         }
 
         fun page(index: Int, seconds: Long = nowMs / 1000) = packet(v120PageFrame(index, seconds))
+
+        fun pageFrom(baseIndex: Int, count: Int, seconds: Long = nowMs / 1000) =
+            packet(v120PageFrame(baseIndex, seconds, count = count))
 
         fun handshake(code: Int) = packet(v120HandshakeFrame(code))
 
@@ -149,6 +186,105 @@ class SibionicsProtocolTimeoutTest {
         assertEquals(1, f.ops.closes)
         f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
         assertEquals(2, f.ops.connects)
+    }
+
+    /**
+     * Live evidence 2026-12-15: the link dropped 7 s after "Streaming" (14:03:26) while the
+     * reconnect backoff was already at its 5 min cap, and no "Streaming timeout" ever fired
+     * because the disconnect cleared the watchdog and left the phase at STREAMING.
+     */
+    @Test
+    fun aStreamingLinkThatDropsIsStillReplacedAfterTheTimeout() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        f.disconnect()
+        f.nowMs += SibionicsBleManager.STREAMING_TIMEOUT_MS + 1
+        f.idle(SibionicsBleManager.STREAMING_TIMEOUT_MS + 1)
+
+        assertTrue(f.listener.statuses.contains("Streaming timeout"))
+    }
+
+    @Test
+    fun aPacketAt170SecondsReArmsTheStreamingWatchdog() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        f.nowMs += 170_000
+        f.idle(170_000)
+        f.page(index = 6)
+        f.nowMs += 10_001
+        f.idle(10_001)
+        assertFalse(f.listener.statuses.contains("Streaming timeout"))
+
+        f.nowMs += SibionicsBleManager.STREAMING_TIMEOUT_MS
+        f.idle(SibionicsBleManager.STREAMING_TIMEOUT_MS + 1)
+        assertTrue(f.listener.statuses.contains("Streaming timeout"))
+    }
+
+    @Test
+    fun aJournalGapPageReArmsTheStreamingWatchdog() {
+        val f = Fixture(
+            SibionicsConstants.Variant.SIBIONICS2,
+            SibionicsConstants.ProtocolMode.V120,
+            cursor = 26,
+            seeded = listOf(1..10, 20..25),
+        )
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        // The gap page is served on the backfill turn: every sample is behind the cursor and is
+        // dropped from emission, but the packet still proves that the link works.
+        f.pageFrom(baseIndex = 11, count = 4)
+        assertTrue(f.listener.readings.isEmpty())
+
+        // A history-only page gets a settle window, then the link is re-established.
+        f.nowMs += SibionicsBleManager.JOURNAL_BACKFILL_PAGE_SETTLE_MS + 1
+        f.idle(SibionicsBleManager.JOURNAL_BACKFILL_PAGE_SETTLE_MS + 1)
+        f.ready()
+        f.ack()
+        f.handshake(STREAMING_READY)
+
+        f.nowMs += 170_000
+        f.idle(170_000)
+        f.pageFrom(baseIndex = 15, count = 4)
+        f.nowMs += 10_001
+        f.idle(10_001)
+        assertFalse(f.listener.statuses.contains("Streaming timeout"))
+
+        f.nowMs += SibionicsBleManager.STREAMING_TIMEOUT_MS
+        f.idle(SibionicsBleManager.STREAMING_TIMEOUT_MS + 1)
+        assertTrue(f.listener.statuses.contains("Streaming timeout"))
+    }
+
+    @Test
+    fun theStreamingWatchdogDoesNothingOutsideStreaming() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        // A mid-stream auth challenge moves the same link back into the handshake.
+        f.packet(AUTH_MARKER)
+        f.ack()
+        f.handshake(AUTH_ACCEPTED)
+        f.ack()
+
+        f.nowMs += SibionicsBleManager.STREAMING_TIMEOUT_MS + 1
+        f.idle(SibionicsBleManager.STREAMING_TIMEOUT_MS + 1)
+
+        assertFalse(f.listener.statuses.contains("Streaming timeout"))
     }
 
     @Test
@@ -315,18 +451,22 @@ class SibionicsProtocolTimeoutTest {
     }
 }
 
-private fun v120PageFrame(index: Int, seconds: Long, rawGlucose: Int = 100): ByteArray {
-    val plain = ByteArray(18)
-    plain[0] = 17
+private fun v120PageFrame(index: Int, seconds: Long, rawGlucose: Int = 100, count: Int = 1): ByteArray {
+    val length = 9 + count * 8
+    val plain = ByteArray(length + 1)
+    plain[0] = length.toByte()
     plain[1] = 0x08
-    plain[2] = 1
+    plain[2] = count.toByte()
     plain[3] = (index and 0xFF).toByte()
     plain[4] = ((index shr 8) and 0xFF).toByte()
     for (i in 0..3) plain[5 + i] = (seconds shr (8 * i)).toByte()
-    plain[13] = (rawGlucose and 0xFF).toByte()
-    plain[14] = ((rawGlucose shr 8) and 0xFF).toByte()
-    plain[15] = 0x20
-    plain[17] = SibionicsProtocol.checksum(plain, 17)
+    for (i in 0 until count) {
+        val o = 9 + i * 8
+        plain[o + 4] = (rawGlucose and 0xFF).toByte()
+        plain[o + 5] = ((rawGlucose shr 8) and 0xFF).toByte()
+        plain[o + 6] = 0x20
+    }
+    plain[length] = SibionicsProtocol.checksum(plain, length)
     return SibionicsProtocol.encrypt(plain)
 }
 

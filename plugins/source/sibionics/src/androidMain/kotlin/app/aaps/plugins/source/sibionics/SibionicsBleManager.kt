@@ -126,6 +126,9 @@ internal class SibionicsBleManager(
     private var latestRateMgdlPerMin = Float.NaN
     private var latestReadingTimeMs = 0L
 
+    /** Phone-clock time of the last packet on this link; the streaming watchdog measures from it. */
+    private var lastPacketAtMs = 0L
+
     private val autoResetDays = SibionicsResetPolicy.normalizedDays(
         record.variant,
         registry.loadAutoResetDays(record.sensorId),
@@ -630,6 +633,7 @@ internal class SibionicsBleManager(
 
     private fun handlePacket(bytes: ByteArray) {
         if (stopped) return
+        lastPacketAtMs = clock()
         if (phase == Phase.STREAMING) scheduleStreamingTimeout()
         // Frame-level trace: the 2026-11-22 hardware log had no packet visibility, which turned
         // a diagnosable sensor behaviour into a guessing session.
@@ -1168,7 +1172,9 @@ internal class SibionicsBleManager(
         handler.removeCallbacks(chineseProbeTimeoutRunnable)
         handler.removeCallbacks(chineseDataTimeoutRunnable)
         handler.removeCallbacks(chinesePollRunnable)
-        handler.removeCallbacks(streamingTimeoutRunnable)
+        // The streaming watchdog is not a protocol timer: it guards Phase.STREAMING for as long
+        // as the driver is on that phase. Clearing it here left a dropped link in STREAMING with
+        // no guard at all (live log 2026-12-15, 14:03:26 drop, next connect 14:08:26).
     }
 
     private val connectCallbackTimeoutRunnable = Runnable {
@@ -1238,12 +1244,19 @@ internal class SibionicsBleManager(
         }
     }
 
-    /** A link that stays up but stops delivering readings would otherwise never reconnect. */
+    /**
+     * A link that stays up but stops delivering packets would otherwise never reconnect. The
+     * guard re-arms itself while the driver streams: one fire that finds nothing to do (a packet
+     * arrived, or the phase moved on) must never leave the link unguarded.
+     */
     private val streamingTimeoutRunnable = Runnable {
-        if (!stopped && phase == Phase.STREAMING && clock() - latestReadingTimeMs > STREAMING_TIMEOUT_MS) {
+        if (stopped || phase != Phase.STREAMING) return@Runnable
+        val lastSeenAtMs = if (lastPacketAtMs > 0L) lastPacketAtMs else latestReadingTimeMs
+        if (clock() - lastSeenAtMs >= STREAMING_TIMEOUT_MS) {
             listener.onStatus("Streaming timeout")
             reconnect(RECONNECT_DELAY_MS)
         }
+        scheduleStreamingTimeout()
     }
 
     companion object {
