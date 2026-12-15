@@ -156,3 +156,26 @@ revalidate them before Adaptive V2 is recommended to anyone.
 >
 > Best,
 > [name]
+
+## Session state 2026-12-16 (pickup notes for the next session)
+
+Branch `sibionics-raw-rework`, tip `f2312e5081`, pushed to pr-fork. Everything below is verified by live phone logs unless marked otherwise.
+
+### Field validation (real sensor, real phone)
+
+- Alert stack: one LINK raise per >=360 s silence, resolved by the first reading, user silence holds, re-raise on app start keeps the same occurrence. Verified across three log captures.
+- Recovery layers, each with its log marker: connect backoff 8 s..300 s cap; `Handshake timeout (2), relinking` (auth ok, activation silent); `Streaming timeout` 180 s (link up, no packets); `Setup timeout` 15 s (connected, no frame yet - covers a stale STREAMING phase via `frameReceivedThisLink`); pending connects cancelled with disconnect-then-close (fixed the 93-minute no-callback BT wedge class; precedent: `AndroidBleCentral.release()`).
+- Sensor-side session reset (memory cleared by the vendor app behind the driver's back): the sensor refuses the dead cursor and serves zero pages; after 2 zero-data links the driver probes idx 0, adopts the new session (cursor/journal/checkpoint wiped, warm-up gate applied). Upstream JugglucoNG has the same blind spot (its detection is page-based, and there are no pages); our fallback route is documented in PORT-NOTES.
+- Data integrity across all captures: no duplicates, no future timestamps, backfills complete.
+
+### Open decisions (do not lose these)
+
+1. **Warm-up gate on a session reset of a KNOWN sensor** — user challenged it: the insertion site is old, there is no physiological warm-up; JugglucoNG emits immediately (its WARMUP_MINUTES only inflates noise). Agreed proposal, NOT yet implemented: gate only on a fresh pairing, emit immediately when a reset session is adopted on an already-known sensor identity. One small fix + two tests.
+2. **`SibionicsSensorLife` pair uncommitted in the worktree** (Hematonix -> shared 572 h minus 19 min limit): field-proven (sensor died at day 23 pre-reset), held for Milos's answer on official-15-days vs memory-limit policy (asked in PR, unanswered).
+3. **Milos pending**: lifetime policy + re-review of the rework branch. PR comments are deliberately short now (user preference): announce once, let commits speak.
+4. **CGM acceptance**: audit vs upstream `CGM_DRIVER_ACCEPTANCE.md` done (5 PASS / 16 PARTIAL / 24 FAIL); B1/D6/D9, alarms section, B7/B6 (sensorLifetimeHours, GS3 invented expiry removed), D7 unpair, warm-up policy all DONE. Named exceptions for E1-E6/S1-S9/K1-K3 go into the PR body at merge time.
+5. Fingerstick acceptance on a healthy sensor still to run (the Hematonix memory keeps being reset; works via JugglucoNG concurrently).
+
+### Build/install for field testing
+
+Release APK: `./gradlew :app:assembleFullRelease --no-daemon` + the four `-Pandroid.injected.signing.*` properties (values in the user's memory, not here). Install with `adb install -r -d` (versionCode 1500 < the store's 2000; DB schema identical). Logcat: `adb logcat -G 16M` first, capture in the background, the app rotates a small buffer in minutes. Hand log zips to a subagent with the failure-shape taxonomy and redaction rules.
