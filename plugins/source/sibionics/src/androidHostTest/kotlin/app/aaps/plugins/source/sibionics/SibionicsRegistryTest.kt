@@ -27,6 +27,30 @@ class SibionicsRegistryTest {
     }
 
     @Test
+    fun removingASensorDropsItsRecordItsFieldsAndTheActiveId() {
+        val record = registry.addSensorAndStart("06830130000001", "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        registry.saveLastIndex(record.sensorId, 42)
+
+        registry.removeSensor(record.sensorId)
+
+        assertNull(registry.findRecord(record.sensorId))
+        assertEquals("", registry.activeSensorId())
+        assertNull(registry.activeRecord())
+        assertEquals(0, registry.loadLastIndex(record.sensorId))
+    }
+
+    @Test
+    fun removingASensorCanKeepItsResumeState() {
+        val record = registry.addSensorAndStart("06830130000001", "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        registry.saveLastIndex(record.sensorId, 42)
+
+        registry.removeSensor(record.sensorId, preserveResumeState = true)
+
+        assertNull(registry.findRecord(record.sensorId))
+        assertEquals(42, registry.loadLastIndex(record.sensorId))
+    }
+
+    @Test
     fun integratedCalibrationBaselineRoundTripsAndClears() {
         val record = registry.addSensorAndStart(null, "AA:BB:CC:DD:EE:03", null, SibionicsConstants.Variant.EU, "Sibionics2_003")
         val baseline = SibionicsRegistry.IntegratedCalibrationBaseline(

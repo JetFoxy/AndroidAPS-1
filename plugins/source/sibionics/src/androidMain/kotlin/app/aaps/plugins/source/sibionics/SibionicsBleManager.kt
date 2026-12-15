@@ -458,11 +458,13 @@ internal class SibionicsBleManager(
         batteryStabilizationComplete = false
     }
 
-    private fun hardDeadlineMs(): Long =
-        SibionicsResetPolicy.hardDeadlineMs(startTimeMs, record.variant.expectedLifetimeMs)
+    /** The reset deadline, or null when the sensor type has no known lifetime (B6: nothing is invented). */
+    private fun hardDeadlineMs(): Long? =
+        record.variant.expectedLifetimeMs?.let { SibionicsResetPolicy.hardDeadlineMs(startTimeMs, it) }
 
     private fun announceExpiryIfDue(nowMs: Long) {
-        if (startTimeMs > 0L && nowMs >= hardDeadlineMs()) listener.onSensorExpired()
+        val deadline = hardDeadlineMs() ?: return
+        if (startTimeMs > 0L && nowMs >= deadline) listener.onSensorExpired()
     }
 
     private val expiryCheckRunnable = object : Runnable {
@@ -480,11 +482,11 @@ internal class SibionicsBleManager(
      */
     private fun runResetMaintenance(nowMs: Long) {
         if (startTimeMs <= 0L) return
-        val hardDeadline = hardDeadlineMs()
         announceExpiryIfDue(nowMs)
         if (record.variant != SibionicsConstants.Variant.SIBIONICS2) return
         if (autoResetScheduled || pendingResetCommand) return
         if (nowMs < autoResetNotBeforeMs) return
+        val hardDeadline = hardDeadlineMs() ?: return
         val decision = SibionicsResetPolicy.evaluate(
             nowMs = nowMs,
             startTimeMs = startTimeMs,

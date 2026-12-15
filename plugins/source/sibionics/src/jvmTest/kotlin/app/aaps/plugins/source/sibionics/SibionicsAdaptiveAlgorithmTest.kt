@@ -445,9 +445,10 @@ class SibionicsAdaptiveAlgorithmTest {
         assertEquals(14L * day, SibionicsConstants.Variant.HEMATONIX.officialLifetimeMs)
         assertEquals(14L * day, SibionicsConstants.Variant.CHINESE.officialLifetimeMs)
         assertEquals(22L * day, SibionicsConstants.Variant.SIBIONICS2.officialLifetimeMs)
-        assertEquals(23L * day, SibionicsConstants.Variant.SIBIONICS2.expectedLifetimeMs)
+        assertEquals(23L * day, SibionicsConstants.Variant.SIBIONICS2.expectedLifetimeMs!!)
         assertEquals(14L * day, SibionicsConstants.Variant.GS3.officialLifetimeMs)
-        assertEquals(14L * day + 36L * 60L * 60L * 1000L, SibionicsConstants.Variant.GS3.expectedLifetimeMs)
+        // No lifetime is known for a GS3: an expiry for it would be invented (B6)
+        assertEquals(null, SibionicsConstants.Variant.GS3.expectedLifetimeMs)
     }
 
     @Test

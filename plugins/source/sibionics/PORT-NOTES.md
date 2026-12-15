@@ -85,6 +85,12 @@ this module. Glucose now comes from the validated raw sensor value with our own 
 The mode that used to be called "STOCK (vendor app)" is now "RAW sensor value". It passes the
 raw value through after a range check. It does not copy the vendor app.
 
+## Lifetime, unpair and stop (2026-12-15)
+
+- The sensor lifetime is reported through `BgSource.sensorLifetimeHours` (whole hours from the variant's memory limit, 0 when unknown); core keeps it.
+- Unpair stops the driver, removes the record and the pairing keys, resolves the alerts and removes the Bluetooth bond; when the bond cannot be removed the screen says to forget the device.
+- Stop clears the battery and last-reading state, so a reload shows nothing stale from the old link.
+
 ## Limitations
 
 - Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live

@@ -38,7 +38,8 @@ enum class SibionicsAlertKind(
     /** A write or setup step failed: a message to read, usually gone with the next try. */
     ERROR(SibionicsStrings.sibionics_sensor_error, DosingEffect.INFO, "error");
 
-    override val id: String = "$SOURCE.${(title as TextRef.Named).name}"
+    // A getter, not an initializer: the companion is not initialized while the entries are
+    override val id: String get() = "$SOURCE.${(title as TextRef.Named).name}"
     override val source: String get() = SOURCE
     override val origin: AlertOrigin get() = AlertOrigin.CGM
     override val isProtected: Boolean = effect.affectsDosing

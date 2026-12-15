@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -53,6 +55,11 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
     ) {
         var pairing by rememberSaveable { mutableStateOf(false) }
         var askToPair by rememberSaveable { mutableStateOf(false) }
+        var askToUnpair by rememberSaveable { mutableStateOf(false) }
+        var bondNotRemoved by rememberSaveable { mutableStateOf(false) }
+        // Bumped after an unpair, so the record shown is read again
+        var registryVersion by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
         if (pairing) {
             // The sensor is let go for as long as the wizard is on screen, however it is left.
             // A finished pairing has already started the driver, so resume does nothing then.
@@ -71,7 +78,7 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
         }
         // Hoisted: a slider drag recomposes this content per frame, and reading the registry
         // snapshot (a decoded preference blob) on every frame is needless work.
-        val record = remember { plugin.activeRecord() }
+        val record = remember(registryVersion) { plugin.activeRecord() }
 
         var model by remember(record?.sensorId) { mutableStateOf(plugin.currentModel()) }
         var calibrated by remember(record?.sensorId) { mutableStateOf(plugin.sensorCalibration()) }
@@ -113,7 +120,10 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { if (record == null) pairing = true else askToPair = true },
+                onClick = {
+                    bondNotRemoved = false
+                    if (record == null) pairing = true else askToPair = true
+                },
             ) { Text(stringResource(if (record == null) R.string.sibionics_pair_sensor else R.string.sibionics_pair_new_sensor)) }
 
             if (askToPair) {
@@ -125,6 +135,34 @@ internal class SibionicsPluginComposeContent(private val plugin: SibionicsPlugin
                         pairing = true
                     },
                     onDismiss = { askToPair = false },
+                )
+            }
+
+            if (record != null) {
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { askToUnpair = true },
+                ) { Text(stringResource(R.string.sibionics_unpair_sensor)) }
+            }
+            if (bondNotRemoved) {
+                Text(
+                    stringResource(R.string.sibionics_unpair_forget_device),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (askToUnpair) {
+                OkCancelDialog(
+                    title = stringResource(R.string.sibionics_unpair_sensor),
+                    message = stringResource(R.string.sibionics_unpair_sensor_message),
+                    onConfirm = {
+                        askToUnpair = false
+                        scope.launch {
+                            bondNotRemoved = !plugin.unpair()
+                            registryVersion++
+                        }
+                    },
+                    onDismiss = { askToUnpair = false },
                 )
             }
 

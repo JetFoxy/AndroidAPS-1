@@ -14,6 +14,11 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.pump.ble.BleBonding
+import app.aaps.core.interfaces.pump.ble.BleCentral
+import app.aaps.core.interfaces.pump.ble.BleResult
+import app.aaps.core.interfaces.pump.ble.BondState
+import app.aaps.core.interfaces.pump.ble.DeviceId
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.plugins.source.sibionics.alerts.SibionicsAlertKind
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
@@ -21,9 +26,12 @@ import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsRegistryKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -37,6 +45,7 @@ import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
 
 class SibionicsPluginTest {
 
@@ -45,6 +54,7 @@ class SibionicsPluginTest {
         persistenceLayer: PersistenceLayer = mock(PersistenceLayer::class.java),
         config: Config = mock(Config::class.java),
         alerts: Alerts = mock(Alerts::class.java),
+        bleCentral: BleCentral = mock(BleCentral::class.java),
     ): SibionicsPlugin =
         SibionicsPlugin(
             mock(Context::class.java),
@@ -56,7 +66,18 @@ class SibionicsPluginTest {
             persistenceLayer,
             mock(ActivePlugin::class.java),
             { alerts },
+            bleCentral,
         )
+
+    private class RecordingBonding(private val result: BleResult<Unit>) : BleBonding {
+        val removed = mutableListOf<DeviceId>()
+        override fun bondState(device: DeviceId): Flow<BondState> = emptyFlow()
+        override suspend fun createBond(device: DeviceId, timeout: Duration, pin: String?): BleResult<Unit> = BleResult.Ok(Unit)
+        override suspend fun removeBond(device: DeviceId): BleResult<Unit> {
+            removed += device
+            return result
+        }
+    }
 
     private fun sensorChange(timestamp: Long): TE =
         TE(timestamp = timestamp, type = TE.Type.SENSOR_CHANGE, glucoseUnit = GlucoseUnit.MGDL)
@@ -226,6 +247,66 @@ class SibionicsPluginTest {
         runBlocking { plugin.onStop() }
 
         verify(alerts).resolveAll(SibionicsAlertKind.SOURCE)
+    }
+
+    @Test
+    fun theSensorLifetimeIsReportedThroughBgSource() {
+        val prefs = FakePreferences()
+        SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+
+        assertEquals(572, plugin(prefs).sensorLifetimeHours)
+    }
+
+    @Test
+    fun noSensorReportsNoLifetime() {
+        assertEquals(0, plugin(FakePreferences()).sensorLifetimeHours)
+    }
+
+    @Test
+    fun unpairingRemovesTheSensorClearsItAndResolvesItsAlerts() {
+        val prefs = FakePreferences()
+        SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        prefs.store[SibionicsPluginKey.QrPayload.key] = "SIBI:06830130000001"
+        prefs.store[SibionicsPluginKey.BleAddress.key] = "AA:BB:CC:DD:EE:01"
+        prefs.store[SibionicsPluginKey.Variant.key] = SibionicsPluginKey.VARIANT_SIBIONICS2
+        val alerts: Alerts = mock()
+        val bonding = RecordingBonding(BleResult.Ok(Unit))
+        val central = mock(BleCentral::class.java)
+        whenever(central.bonding).thenReturn(bonding)
+        val plugin = plugin(prefs, alerts = alerts, bleCentral = central)
+
+        assertTrue(runBlocking { plugin.unpair() })
+
+        assertNull(SibionicsRegistry(prefs.prefs).activeRecord())
+        assertEquals("", SibionicsRegistry(prefs.prefs).activeSensorId())
+        assertEquals(listOf(DeviceId("AA:BB:CC:DD:EE:01")), bonding.removed)
+        verify(alerts).resolveAll(SibionicsAlertKind.SOURCE)
+        assertEquals("", prefs.prefs.get(SibionicsPluginKey.QrPayload))
+        assertEquals("", prefs.prefs.get(SibionicsPluginKey.BleAddress))
+        assertEquals(SibionicsPluginKey.VARIANT_EU, prefs.prefs.get(SibionicsPluginKey.Variant))
+    }
+
+    @Test
+    fun unpairingWithoutABondToRemoveTellsTheUserToForgetTheDevice() {
+        val prefs = FakePreferences()
+        SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
+        val central = mock(BleCentral::class.java)
+        val plugin = plugin(prefs, bleCentral = central)
+
+        assertFalse(runBlocking { plugin.unpair() })
+
+        assertNull(SibionicsRegistry(prefs.prefs).activeRecord())
+    }
+
+    @Test
+    fun stoppingTheSourceClearsTheSensorBattery() {
+        val plugin = plugin(FakePreferences())
+        plugin.sensorBatteryLevel = 77
+
+        runBlocking { plugin.onStop() }
+
+        assertEquals(-1, plugin.sensorBatteryLevel)
+        assertEquals(0L, plugin.lastReadingMs.value)
     }
 
     @Test

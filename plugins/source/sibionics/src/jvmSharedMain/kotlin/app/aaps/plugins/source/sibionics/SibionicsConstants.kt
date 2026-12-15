@@ -30,7 +30,6 @@ object SibionicsConstants {
     const val EXTENDED_CHINESE_LIFETIME_MS = 572L * 60L * 60L * 1000L - 19L * 60L * 1000L
     const val SIBIONICS2_OFFICIAL_LIFETIME_MS = 22L * DAY_MS
     const val SIBIONICS2_EXPECTED_LIFETIME_MS = 23L * DAY_MS
-    const val GS3_EXPECTED_LIFETIME_MS = DEFAULT_EXPECTED_LIFETIME_MS + 36L * 60L * 60L * 1000L
 
     const val MANAGED_PREFIX = "SIBI:"
 
@@ -111,10 +110,14 @@ object SibionicsConstants {
                 else -> DEFAULT_EXPECTED_LIFETIME_MS
             }
 
-        val expectedLifetimeMs: Long
+        /**
+         * The sensor's memory limit, or null when it is not known for this type (GS3): no end date
+         * and no expiry may be invented for it (CGM acceptance B6).
+         */
+        val expectedLifetimeMs: Long?
             get() = when (this) {
                 SIBIONICS2 -> SIBIONICS2_EXPECTED_LIFETIME_MS
-                GS3 -> GS3_EXPECTED_LIFETIME_MS
+                GS3 -> null
                 else -> EXTENDED_CHINESE_LIFETIME_MS
             }
 

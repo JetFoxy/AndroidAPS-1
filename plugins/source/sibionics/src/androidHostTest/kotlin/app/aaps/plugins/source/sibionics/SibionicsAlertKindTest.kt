@@ -53,9 +53,9 @@ class SibionicsAlertKindTest {
     @Test
     fun eachKindIsInTheCgmGroupOfItsEffect() {
         SibionicsAlertKind.entries.forEach { kind ->
-            assertEquals(AlertGroup.of(AlertOrigin.CGM, listOf(kind.effect)), kind.group, kind.id)
-            assertEquals(kind.group.isProtected, kind.isProtected, kind.id)
-            assertEquals(setOfNotNull(kind.effect.severity), kind.levels, kind.id)
+            assertEquals(kind.id, AlertGroup.of(AlertOrigin.CGM, listOf(kind.effect)), kind.group)
+            assertEquals(kind.id, kind.group.isProtected, kind.isProtected)
+            assertEquals(kind.id, setOfNotNull(kind.effect.severity), kind.levels)
         }
     }
 

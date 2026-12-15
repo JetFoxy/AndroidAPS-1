@@ -20,6 +20,9 @@ import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
 import app.aaps.core.interfaces.plugin.PluginDescription
+import app.aaps.core.interfaces.pump.ble.BleCentral
+import app.aaps.core.interfaces.pump.ble.BleResult
+import app.aaps.core.interfaces.pump.ble.DeviceId
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.source.BgSource
 import app.aaps.core.keys.BooleanKey
@@ -64,6 +67,8 @@ class SibionicsPlugin(
     private val activePlugin: ActivePlugin,
     // A provider: the alert core reaches the plugins, this one among them
     private val alerts: () -> Alerts,
+    // Only the bond removal of an unpair goes through it: the driver has its own GATT client
+    private val bleCentral: BleCentral,
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.BGSOURCE)
@@ -94,6 +99,15 @@ class SibionicsPlugin(
 
     @Volatile
     override var sensorBatteryLevel: Int = -1
+
+    /**
+     * The memory limit of the paired sensor type, in whole hours, or 0 when no sensor is paired or
+     * its type has no known lifetime (GS3). Core keeps it in `IntNonKey.SensorLifetimeHours`.
+     */
+    override val sensorLifetimeHours: Int
+        get() = activeRecord()?.variant?.expectedLifetimeMs
+            ?.let { ((it + HOUR_MS / 2) / HOUR_MS).toInt() }
+            ?: 0
 
     private var driverListener: SibionicsPluginListener? = null
 
@@ -206,6 +220,47 @@ class SibionicsPlugin(
         if (manager == null && isEnabled()) startDriver()
     }
 
+    /**
+     * Drops what the last link left in memory: a reload must not show the previous sensor's
+     * battery or last reading, and a stopped driver must not keep a listener alive.
+     */
+    private fun clearDriverState() {
+        manager?.stop()
+        manager = null
+        driverListener = null
+        mutableLinkState.value = SibionicsLinkState.STOPPED
+        mutableLastReadingMs.value = 0L
+        mutableWarmUpMinutesLeft.value = null
+        sensorBatteryLevel = -1
+    }
+
+    /**
+     * Forgets the active sensor: stops its driver, removes its record and pairing keys, ends its
+     * alerts, and removes the phone's Bluetooth bond with the transmitter where the platform can.
+     *
+     * @return false when the bond could not be removed, so the user has to forget the transmitter
+     * in the phone's Bluetooth settings before pairing it again (D7)
+     */
+    internal suspend fun unpair(): Boolean {
+        val record = registry.activeRecord()
+        clearDriverState()
+        record?.let { registry.removeSensor(it.sensorId) }
+        // Otherwise the next start would pair the old sensor again from these keys.
+        prefs.put(SibionicsPluginKey.QrPayload, "")
+        prefs.put(SibionicsPluginKey.BleAddress, "")
+        prefs.put(SibionicsPluginKey.Variant, SibionicsPluginKey.VARIANT_EU)
+        alertsSensorId = null
+        alerts().resolveAll(SibionicsAlertKind.SOURCE)
+        return record != null && removeBond(record.address)
+    }
+
+    /** The shared phone bonding, as the other drivers use it. False: the user must forget the device. */
+    private suspend fun removeBond(address: String): Boolean {
+        val normalized = SibionicsConstants.normalizeBleAddress(address) ?: return false
+        val bonding = bleCentral.bonding ?: return false
+        return runCatching { bonding.removeBond(DeviceId(normalized)) }.getOrNull() is BleResult.Ok<*>
+    }
+
     private fun startDriver() {
         val record = registry.activeRecord() ?: pairFromPreferences() ?: return
         manager?.stop()
@@ -250,14 +305,11 @@ class SibionicsPlugin(
 
     override suspend fun onStop() {
         SibionicsPairingRequest.onSubmitted = null
-        manager?.stop()
-        manager = null
-        mutableLinkState.value = SibionicsLinkState.STOPPED
+        clearDriverState()
         cgmInsertChannel?.close()
         withTimeoutOrNull(2_000L) { cgmInsertJob?.join() }
         cgmInsertChannel = null
         cgmInsertJob = null
-        driverListener = null
         alertsSensorId = null
         // Stopped, another source chosen or unpaired: nothing could end its alerts any more (A6)
         alerts().resolveAll(SibionicsAlertKind.SOURCE)
@@ -441,6 +493,7 @@ class SibionicsPlugin(
     private companion object {
         const val SENSOR_CHANGE_PROXIMITY_MS = 60L * 60L * 1000L
         const val MAX_SESSION_START_FUTURE_MS = 5L * 60L * 1000L
+        const val HOUR_MS = 60L * 60L * 1000L
     }
 }
 

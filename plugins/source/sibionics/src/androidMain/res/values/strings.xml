@@ -23,6 +23,9 @@
     <string name="sibionics_pair_sensor">Pair a sensor</string>
     <string name="sibionics_pair_new_sensor">Pair a new sensor</string>
     <string name="sibionics_pair_new_sensor_message">The sensor you use now is disconnected while you pair. If you leave without pairing, it is connected again.</string>
+    <string name="sibionics_unpair_sensor">Unpair sensor</string>
+    <string name="sibionics_unpair_sensor_message">The sensor is disconnected and removed from AAPS. Pair it again to use it.</string>
+    <string name="sibionics_unpair_forget_device">The phone could not remove the Bluetooth bond. Forget the transmitter in the Android Bluetooth settings before you pair it again.</string>
     <string name="sibionics_step_sensor_title">Scan the sensor code</string>
     <string name="sibionics_step_sensor_hint">Point the camera at the small square code printed on the sensor or on its box.</string>
     <string name="sibionics_code_read" comment="%1$s is the text of the code the camera read">Code read: %1$s</string>

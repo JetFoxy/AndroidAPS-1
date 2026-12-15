@@ -247,7 +247,7 @@ class SibionicsResetFlowTest {
     fun anEuSensorAnnouncesExpiryWithoutSendingAReset() {
         val f = Fixture(variant = SibionicsConstants.Variant.EU)
         f.ready()
-        f.nowMs = START_MS + SibionicsConstants.Variant.EU.expectedLifetimeMs
+        f.nowMs = START_MS + SibionicsConstants.Variant.EU.expectedLifetimeMs!!
 
         f.live()
 
@@ -265,11 +265,24 @@ class SibionicsResetFlowTest {
     fun anExpiredSensorIsAnnouncedWithoutANewPage() {
         val f = Fixture(variant = SibionicsConstants.Variant.EU)
         f.ready()
-        f.nowMs = START_MS + SibionicsConstants.Variant.EU.expectedLifetimeMs
+        f.nowMs = START_MS + SibionicsConstants.Variant.EU.expectedLifetimeMs!!
 
         f.idle(SibionicsBleManager.EXPIRY_CHECK_INTERVAL_MS + 1)
 
         assertEquals(1, f.listener.expired)
+        f.manager.stop()
+    }
+
+    /** The lifetime of a GS3 is not known, so no expiry is invented for it (B6). */
+    @Test
+    fun aGs3HasNoInventedExpiry() {
+        val f = Fixture(variant = SibionicsConstants.Variant.GS3)
+        f.ready()
+        f.nowMs = START_MS + 400 * SibionicsConstants.DAY_MS
+
+        f.idle(SibionicsBleManager.EXPIRY_CHECK_INTERVAL_MS + 1)
+
+        assertEquals(0, f.listener.expired)
         f.manager.stop()
     }
 
