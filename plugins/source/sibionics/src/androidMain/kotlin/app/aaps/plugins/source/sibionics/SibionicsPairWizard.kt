@@ -83,7 +83,7 @@ internal fun SibionicsPairWizard(
         when (step) {
             PairStep.SENSOR_CODE -> SensorCodeStep(
                 onCode = { code ->
-                    SibionicsLog.i(SibionicsLog.TAG, "setup: sensor code read: ${SibionicsSetupCodes.readable(code)}")
+                    SibionicsLog.i(SibionicsLog.TAG, "setup: sensor code read: ${SibionicsLog.redact(code)}")
                     sensorCode = code
                     step = PairStep.SENSOR_TYPE
                 },
@@ -209,7 +209,10 @@ private fun Sibionics2TransmitterStep(
                     // The sensor code scanned a second time is not the transmitter code.
                     val read = SibionicsSetupCodes.transmitterName(code)?.takeIf { code.trim() != sensorCode.trim() }
                     if (read != transmitterName || read == null) {
-                        SibionicsLog.i(SibionicsLog.TAG, "setup: transmitter code read: ${SibionicsSetupCodes.readable(code)} -> ${read ?: "not a transmitter code"}")
+                        SibionicsLog.i(
+                            SibionicsLog.TAG,
+                            "setup: transmitter code read: ${SibionicsLog.redact(code)} -> ${read?.let(SibionicsLog::redact) ?: "not a transmitter code"}",
+                        )
                     }
                     wrongCode = read == null
                     transmitterName = read
@@ -219,7 +222,7 @@ private fun Sibionics2TransmitterStep(
             Text(stringResource(R.string.sibionics_transmitter_name, name), style = MaterialTheme.typography.bodyLarge)
             val found = address
             if (found == null) {
-                FindTransmitter(name = name, onFound = { address = it })
+                FindTransmitter(onFound = { address = it })
             } else {
                 Text(stringResource(R.string.sibionics_transmitter_found, found), style = MaterialTheme.typography.bodyMedium)
             }
@@ -242,22 +245,19 @@ private fun Sibionics2TransmitterStep(
     if (typingAddress) AddressDialog(onAddress = { address = it; typingAddress = false }, onDismiss = { typingAddress = false })
 }
 
-/** Looks over Bluetooth for the transmitter with this name and says so while it looks. */
+/** Looks over Bluetooth for a device carrying the transmitter's service and says so while it looks. */
 @Composable
-private fun FindTransmitter(name: String, onFound: (String) -> Unit) {
-    var unavailable by remember { mutableStateOf(false) }
+private fun FindTransmitter(onFound: (String) -> Unit) {
+    var ended by remember { mutableStateOf<SibionicsScanPolicy.End?>(null) }
     BluetoothPermissionsHost(
         deniedContent = { requestAgain -> BluetoothDenied(requestAgain) },
         content = {
             BluetoothScan(
-                active = !unavailable,
-                sibionicsServiceOnly = false,
-                onDevice = { device -> if (SibionicsSetupCodes.isTransmitter(device.name, name)) onFound(device.address) },
-                onUnavailable = { unavailable = true },
+                active = ended == null,
+                onDevice = { device -> onFound(device.address) },
+                onEnded = { ended = it },
             )
-            if (unavailable) {
-                Text(stringResource(R.string.sibionics_bluetooth_unavailable), color = MaterialTheme.colorScheme.error)
-            } else {
+            ScanEndState(end = ended, onScanAgain = { ended = null }) {
                 Searching(stringResource(R.string.sibionics_transmitter_searching))
             }
         },
@@ -269,7 +269,7 @@ private fun FindTransmitter(name: String, onFound: (String) -> Unit) {
 private fun PickTransmitterStep(onBack: () -> Unit, onPair: (address: String) -> Unit) {
     val devices = remember { mutableStateListOf<DiscoveredDevice>() }
     var address by rememberSaveable { mutableStateOf<String?>(null) }
-    var unavailable by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf<SibionicsScanPolicy.End?>(null) }
     var typingAddress by rememberSaveable { mutableStateOf(false) }
 
     WizardStepLayout(
@@ -285,14 +285,11 @@ private fun PickTransmitterStep(onBack: () -> Unit, onPair: (address: String) ->
             deniedContent = { requestAgain -> BluetoothDenied(requestAgain) },
             content = {
                 BluetoothScan(
-                    active = !unavailable,
-                    sibionicsServiceOnly = true,
+                    active = ended == null,
                     onDevice = { device -> if (devices.none { it.address == device.address }) devices.add(device) },
-                    onUnavailable = { unavailable = true },
+                    onEnded = { ended = it },
                 )
-                if (unavailable) {
-                    Text(stringResource(R.string.sibionics_bluetooth_unavailable), color = MaterialTheme.colorScheme.error)
-                } else {
+                ScanEndState(end = ended, onScanAgain = { ended = null }) {
                     Searching(stringResource(CoreUiR.string.ble_scan_scanning))
                 }
             },
@@ -313,6 +310,29 @@ private fun Searching(text: String) {
         CircularProgressIndicator(modifier = Modifier.size(AapsSpacing.xxLarge))
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/** What a scan shows once it has ended, with a button that starts it again. */
+@Composable
+private fun ScanEndState(
+    end: SibionicsScanPolicy.End?,
+    onScanAgain: () -> Unit,
+    scanningContent: @Composable () -> Unit,
+) {
+    if (end == null) {
+        scanningContent()
+        return
+    }
+    Text(
+        when (end) {
+            SibionicsScanPolicy.End.TIMEOUT -> stringResource(R.string.sibionics_scan_timeout)
+            SibionicsScanPolicy.End.BLUETOOTH_OFF -> stringResource(CoreUiR.string.ble_scan_bluetooth_off)
+            SibionicsScanPolicy.End.NOT_ALLOWED -> stringResource(CoreUiR.string.ble_scan_not_allowed)
+            SibionicsScanPolicy.End.FAILED -> stringResource(R.string.sibionics_bluetooth_unavailable)
+        },
+        color = MaterialTheme.colorScheme.error,
+    )
+    TextButton(onClick = onScanAgain) { Text(stringResource(R.string.sibionics_scan_again)) }
 }
 
 @Composable

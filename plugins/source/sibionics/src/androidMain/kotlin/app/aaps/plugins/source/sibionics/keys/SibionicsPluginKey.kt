@@ -13,10 +13,11 @@ enum class SibionicsPluginKey(
     override val isPassword: Boolean = false,
     override val isPin: Boolean = false,
     override val entries: Map<String, TextRef> = emptyMap(),
+    override val exportable: Boolean = true,
 ) : StringPreferenceKey, PreferenceKey {
 
-    QrPayload("sibionics_qr_payload", "", SibionicsStrings.sibionics_qr_payload),
-    BleAddress("sibionics_ble_address", "", SibionicsStrings.sibionics_ble_address),
+    QrPayload("sibionics_qr_payload", "", SibionicsStrings.sibionics_qr_payload, exportable = false),
+    BleAddress("sibionics_ble_address", "", SibionicsStrings.sibionics_ble_address, exportable = false),
     Variant(
         "sibionics_variant",
         "eu",

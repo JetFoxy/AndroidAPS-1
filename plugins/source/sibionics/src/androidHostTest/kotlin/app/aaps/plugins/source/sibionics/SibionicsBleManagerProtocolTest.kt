@@ -314,13 +314,15 @@ class SibionicsBleManagerProtocolTest {
     @Test
     fun readingsCarryANoiseEstimate() {
         val baseSeconds = 1_700_000_000L
-        val f = Fixture(clock = { baseSeconds * 1000L })
+        var nowSeconds = baseSeconds
+        val f = Fixture(clock = { nowSeconds * 1000L })
         f.manager.start()
         f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
         f.transport.onEvent(SibionicsGattClient.Event.Services(0))
         f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
 
         repeat(10) { i ->
+            nowSeconds = baseSeconds + i * 60L
             f.transport.onEvent(
                 SibionicsGattClient.Event.Packet(
                     f.transport.generation,
@@ -494,5 +496,38 @@ class SibionicsBleManagerProtocolTest {
         assertTrue("statuses=" + listener.statuses, listener.statuses.any { it.startsWith("rebuilt-") })
         assertEquals(5, registry.loadLastIndex(record.sensorId))
         manager.stop()
+    }
+
+    @Test
+    fun aReadingMoreThanTwoMinutesAheadIsNotEmitted() {
+        val baseSeconds = 1_700_000_000L
+        val f = Fixture(clock = { baseSeconds * 1000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(5, baseSeconds + 180)))
+
+        assertTrue("readings=" + f.listener.readings, f.listener.readings.isEmpty())
+        assertTrue("session starts=" + f.listener.sessionStarts, f.listener.sessionStarts.isEmpty())
+        assertTrue("statuses=" + f.listener.statuses, f.listener.statuses.any { it == "drop-future-5" })
+        f.manager.stop()
+    }
+
+    @Test
+    fun aReadingNinetySecondsAheadIsEmitted() {
+        val baseSeconds = 1_700_000_000L
+        val f = Fixture(clock = { baseSeconds * 1000L })
+        f.manager.start()
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.transport.onEvent(SibionicsGattClient.Event.Services(0))
+        f.transport.onEvent(SibionicsGattClient.Event.NotificationsEnabled(0))
+
+        f.transport.onEvent(SibionicsGattClient.Event.Packet(f.transport.generation, v120Frame(5, baseSeconds + 90)))
+
+        assertEquals("statuses=" + f.listener.statuses, 1, f.listener.readings.size)
+        assertEquals(5, f.listener.readings[0].index)
+        f.manager.stop()
     }
 }

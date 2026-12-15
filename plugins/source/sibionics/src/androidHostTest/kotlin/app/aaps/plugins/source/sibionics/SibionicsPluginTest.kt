@@ -18,8 +18,10 @@ import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedBooleanKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedDoubleKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsAdvancedKey
 import app.aaps.plugins.source.sibionics.keys.SibionicsPluginKey
+import app.aaps.plugins.source.sibionics.keys.SibionicsRegistryKey
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -295,5 +297,12 @@ class SibionicsPluginTest {
         val record = SibionicsRegistry(prefs.prefs).addSensorAndStart(null, "AA:BB:CC:DD:EE:01", null, SibionicsConstants.Variant.EU, "Sibionics2_001")
         assertEquals(SibionicsAlgorithmSelection.RAW, SibionicsRegistry(prefs.prefs).loadAlgorithmSelection(record.sensorId))
         assertTrue(SibionicsPluginKey.QrPayload.key == "sibionics_qr_payload")
+    }
+
+    @Test
+    fun identityMaterialIsNotExported() {
+        assertFalse(SibionicsPluginKey.QrPayload.exportable)
+        assertFalse(SibionicsPluginKey.BleAddress.exportable)
+        assertFalse(SibionicsRegistryKey.State.exportable)
     }
 }

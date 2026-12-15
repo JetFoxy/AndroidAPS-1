@@ -660,7 +660,7 @@ internal class SibionicsBleManager(
                 val now = clock()
                 emitEntries(parsed.entries.map {
                     val current = it.eventTimeMs in
-                        (now - CURRENT_FRESH_MS)..(now + MAX_FUTURE_DRIFT_MS)
+                        (now - CURRENT_FRESH_MS)..(now + SibionicsConstants.MAX_SAMPLE_FUTURE_MS)
                     Sample(it.index, it.eventTimeMs, it.rawMmol, it.temperatureC, it.rawImpedance.toFloat(), current, it.trend)
                 })
                 scheduleStreamingTimeout()
@@ -806,7 +806,8 @@ internal class SibionicsBleManager(
 
     private fun emitEntries(samples: List<Sample>) {
         if (stopped) return
-        if (emissionFloorMs > clock()) emissionFloorMs = clock()
+        val nowMs = clock()
+        if (emissionFloorMs > nowMs) emissionFloorMs = nowMs
         if (samples.isNotEmpty()) reconnectAttempts.set(0)
         if (restartDownloadPending) { listener.onStatus("drop-restart-download-pending"); return }
         if (!handleSessionRestart(samples)) return
@@ -841,8 +842,9 @@ internal class SibionicsBleManager(
         samples.forEach { sample ->
             if (sample.index <= 0 || sample.eventMs <= 0L || !sample.rawMmol.isFinite() || sample.rawMmol <= 0f) { listener.onStatus("drop-input-${sample.index}-${sample.eventMs}-${sample.rawMmol}"); return@forEach }
             if (sample.index < lastIndex) { listener.onStatus("drop-stale-${sample.index}-$lastIndex"); return@forEach }
-            val emit = sample.eventMs >= emissionFloorMs
-            if (!emit) listener.onStatus("drop-pre-start-${sample.index}")
+            val future = sample.eventMs > nowMs + SibionicsConstants.MAX_SAMPLE_FUTURE_MS
+            val emit = sample.eventMs >= emissionFloorMs && !future
+            if (!emit) listener.onStatus(if (future) "drop-future-${sample.index}" else "drop-pre-start-${sample.index}")
             val noiseEstimate = noiseEstimator.observe(sample.eventMs, sample.rawMmol * SibionicsConstants.MGDL_PER_MMOLL)
             if (startTimeMs <= 0L && sample.live) {
                 startTimeMs = sample.eventMs - sample.index * SibionicsConstants.READING_INTERVAL_MS
@@ -1233,7 +1235,6 @@ internal class SibionicsBleManager(
         const val AUTO_RESET_BACKOFF_MS = 6L * 60L * 60L * 1000L
         const val RESET_RECONNECT_DELAY_MS = 10_000L
         const val CURRENT_FRESH_MS = 90_000L
-        const val MAX_FUTURE_DRIFT_MS = 10L * 60L * 1000L
         const val JOURNAL_BACKFILL_RECONNECT_DELAY_MS = 1_000L
         const val JOURNAL_BACKFILL_PAGE_SETTLE_MS = 5_000L
         const val CONNECT_CALLBACK_TIMEOUT_MS = 20_000L

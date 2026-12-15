@@ -38,6 +38,7 @@
     <string name="sibionics_transmitter_searching">Looking for the transmitter over Bluetooth. Keep it near the phone.</string>
     <string name="sibionics_transmitter_found" comment="%1$s is a Bluetooth address, like AA:BB:CC:DD:EE:FF">Bluetooth address: %1$s</string>
     <string name="sibionics_scan_again">Scan again</string>
+    <string name="sibionics_scan_timeout">No transmitter found. Move it closer to the phone and scan again.</string>
     <string name="sibionics_type_address">Type the address</string>
     <string name="sibionics_reset_transmitter">Reset the transmitter</string>
     <string name="sibionics_reset_transmitter_summary">Clears the transmitter memory. Keep this on when you put a new sensor into a transmitter that was used before.</string>

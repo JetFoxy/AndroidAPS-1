@@ -1,14 +1,21 @@
 package app.aaps.plugins.source.sibionics
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -169,43 +176,80 @@ private fun decodeCodeFromPhoto(context: Context, uri: Uri): String? {
 }
 
 /**
- * Scans for Bluetooth devices while [active] is true. With [sibionicsServiceOnly] the phone
- * reports only devices that advertise the Sibionics service; without it every device is
- * reported, so a transmitter can be found by its name alone.
+ * Scans for Bluetooth devices that advertise the transmitter's service,
+ * [SibionicsConstants.SERVICE_FF30]. The scan ends by itself after
+ * [SibionicsScanPolicy.SCAN_TIMEOUT_MS], and at once when Bluetooth goes off.
+ *
+ * @param active false stops the scan
+ * @param onDevice one device that carries the service
+ * @param onEnded why the scan ended; the caller shows it and may start another one
  */
 @Composable
 internal fun BluetoothScan(
     active: Boolean,
-    sibionicsServiceOnly: Boolean,
     onDevice: (DiscoveredDevice) -> Unit,
-    onUnavailable: () -> Unit,
+    onEnded: (SibionicsScanPolicy.End) -> Unit,
 ) {
     val context = LocalContext.current
     val currentOnDevice by rememberUpdatedState(onDevice)
-    val currentOnUnavailable by rememberUpdatedState(onUnavailable)
-    DisposableEffect(active, sibionicsServiceOnly) {
+    val currentOnEnded by rememberUpdatedState(onEnded)
+    DisposableEffect(active) {
         if (!active) return@DisposableEffect onDispose { }
-        val scanner = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.bluetoothLeScanner
-        if (scanner == null) {
-            currentOnUnavailable()
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        val scanner = adapter?.bluetoothLeScanner
+        val bluetoothOn = adapter != null && runCatching { adapter.isEnabled }.getOrDefault(false)
+        val endAtStart = SibionicsScanPolicy.endReason(bluetoothOn = bluetoothOn, bluetoothAllowed = true, elapsedMs = 0L)
+        if (scanner == null || endAtStart != null) {
+            currentOnEnded(endAtStart ?: SibionicsScanPolicy.End.BLUETOOTH_OFF)
             return@DisposableEffect onDispose { }
         }
+        val handler = Handler(Looper.getMainLooper())
         val callback = object : ScanCallback() {
             @SuppressLint("MissingPermission")
             override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (!SibionicsScanPolicy.advertisesService(result.scanRecord?.serviceUuids?.map { it.uuid })) return
                 val name = result.scanRecord?.deviceName ?: runCatching { result.device.name }.getOrNull()
                 currentOnDevice(DiscoveredDevice(name.orEmpty(), result.device.address))
             }
+
+            override fun onScanFailed(errorCode: Int) {
+                currentOnEnded(SibionicsScanPolicy.End.FAILED)
+            }
         }
-        val filters = if (sibionicsServiceOnly) {
-            listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(SibionicsConstants.SERVICE_FF30)).build())
-        } else {
-            emptyList()
-        }
-        runCatching { scanner.startScan(filters, ScanSettings.Builder().build(), callback) }
-            .onFailure { currentOnUnavailable() }
-        onDispose {
+        val stopScan = {
             runCatching { scanner.stopScan(callback) }
+            Unit
+        }
+        val timeout = Runnable {
+            stopScan()
+            currentOnEnded(SibionicsScanPolicy.End.TIMEOUT)
+        }
+        handler.postDelayed(timeout, SibionicsScanPolicy.SCAN_TIMEOUT_MS)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                if (state != BluetoothAdapter.STATE_OFF && state != BluetoothAdapter.STATE_TURNING_OFF) return
+                handler.removeCallbacks(timeout)
+                stopScan()
+                currentOnEnded(SibionicsScanPolicy.End.BLUETOOTH_OFF)
+            }
+        }
+        val stateFilter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, stateFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, stateFilter)
+        }
+        val filters = listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(SibionicsConstants.SERVICE_FF30)).build())
+        runCatching { scanner.startScan(filters, ScanSettings.Builder().build(), callback) }
+            .onFailure {
+                handler.removeCallbacks(timeout)
+                currentOnEnded(SibionicsScanPolicy.End.NOT_ALLOWED)
+            }
+        onDispose {
+            handler.removeCallbacks(timeout)
+            runCatching { context.unregisterReceiver(receiver) }
+            stopScan()
         }
     }
 }

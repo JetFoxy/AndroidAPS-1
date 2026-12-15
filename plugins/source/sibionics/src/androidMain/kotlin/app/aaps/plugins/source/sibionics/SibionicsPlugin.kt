@@ -133,7 +133,7 @@ class SibionicsPlugin(
                     inserted = runCatching {
                         persistenceLayer.insertCgmSourceData(Sources.Sibionics, buildGlucoseValues(loopReadings), emptyList(), null)
                     }.onFailure {
-                        aapsLogger.error(LTag.BGSOURCE, "Sibionics: CGM insert failed for ${batch.sensorId} (attempt ${attempt + 1})", it)
+                        aapsLogger.error(LTag.BGSOURCE, "Sibionics: CGM insert failed for ${SibionicsLog.redact(batch.sensorId)} (attempt ${attempt + 1})", it)
                     }.isSuccess
                     if (!inserted) {
                         attempt++
@@ -427,7 +427,7 @@ class SibionicsPlugin(
                 ValueWithUnit.TEType(TE.Type.SENSOR_CHANGE),
             ),
         )
-        aapsLogger.debug(LTag.BGSOURCE) { "Sibionics: recorded SENSOR_CHANGE at $startMs (sensor $sensorId)" }
+        aapsLogger.debug(LTag.BGSOURCE) { "Sibionics: recorded SENSOR_CHANGE at $startMs (sensor ${SibionicsLog.redact(sensorId)})" }
     }
 
     private companion object {

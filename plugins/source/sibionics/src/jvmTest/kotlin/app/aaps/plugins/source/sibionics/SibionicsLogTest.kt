@@ -1,6 +1,7 @@
 package app.aaps.plugins.source.sibionics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -32,5 +33,18 @@ class SibionicsLogTest {
         } finally {
             SibionicsLog.sink = null
         }
+    }
+
+    @Test
+    fun aCodeIsRedactedToItsEndsAndLength() {
+        assertEquals("P2..EP(10)", SibionicsLog.redact("P22411J6EP"))
+        assertEquals("(0)", SibionicsLog.redact(null))
+        assertEquals("(0)", SibionicsLog.redact(""))
+        assertEquals("(3)", SibionicsLog.redact("ABC"))
+
+        val full = "0106972831641483112411201726051910LT46241155C"
+        val short = SibionicsLog.redact(full)
+        assertEquals("01..5C(${full.length})", short)
+        assertFalse(short.contains("0697283164"))
     }
 }

@@ -10,6 +10,13 @@ object SibionicsConstants {
     const val READING_INTERVAL_MS = 60_000L
 
     /**
+     * A reading more than this far ahead of the phone is not stored (CGM acceptance B1). As the
+     * newest stored reading it would make every real one look "not newer" until the clock passes
+     * it. The two minutes allow for a transmitter clock that is a little ahead.
+     */
+    const val MAX_SAMPLE_FUTURE_MS = 2L * 60L * 1000L
+
+    /**
      * Sensor warm-up in minutes. The first readings of a session are not trustworthy, so they are
      * collected, journaled and fed to the models, but not given to the loop. The value is the
      * JugglucoNG constant (WARMUP_MINUTES in AdaptiveV2Observation,

@@ -25,6 +25,17 @@ object SibionicsLog {
     fun w(tag: String?, message: String) = dispatch(WARN, tag, message)
     fun e(tag: String?, message: String) = dispatch(ERROR, tag, message)
 
+    /**
+     * A code or identifier as it may appear in a log: the first and the last two characters and
+     * the length. Two and two, no more: a transmitter name has ten characters, and a longer share
+     * would almost rebuild it.
+     */
+    fun redact(value: String?): String {
+        val clean = value.orEmpty().filter { !it.isISOControl() }
+        if (clean.length < 8) return "(${clean.length})"
+        return clean.take(2) + ".." + clean.takeLast(2) + "(${clean.length})"
+    }
+
     private fun dispatch(level: Int, tag: String?, message: String) {
         sink?.invoke(level, tag, message)
     }

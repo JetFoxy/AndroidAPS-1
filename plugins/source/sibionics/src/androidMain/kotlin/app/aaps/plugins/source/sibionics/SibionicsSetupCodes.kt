@@ -52,8 +52,4 @@ internal object SibionicsSetupCodes {
      */
     fun readable(code: String?): String =
         code.orEmpty().replace(GROUP_SEPARATOR.toString(), "<GS>").filter { !it.isISOControl() }
-
-    /** True when a device seen in a Bluetooth scan is the transmitter with this name. */
-    fun isTransmitter(advertisedName: String?, transmitterName: String): Boolean =
-        transmitterName.isNotEmpty() && SibionicsConstants.normalizeBleName(advertisedName) == transmitterName
 }

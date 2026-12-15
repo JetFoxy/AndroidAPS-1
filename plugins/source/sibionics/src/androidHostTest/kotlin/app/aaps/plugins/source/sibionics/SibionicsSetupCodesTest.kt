@@ -44,15 +44,6 @@ class SibionicsSetupCodesTest {
     }
 
     @Test
-    fun aDeviceIsTheTransmitterOnlyWithTheSameName() {
-        assertTrue(SibionicsSetupCodes.isTransmitter("P22411J6EP", "P22411J6EP"))
-        assertTrue(SibionicsSetupCodes.isTransmitter("p22411j6ep", "P22411J6EP"))
-        assertFalse(SibionicsSetupCodes.isTransmitter("P22411J6EQ", "P22411J6EP"))
-        assertFalse(SibionicsSetupCodes.isTransmitter(null, "P22411J6EP"))
-        assertFalse(SibionicsSetupCodes.isTransmitter("", ""))
-    }
-
-    @Test
     fun aCodeIsShownWithItsGroupSeparatorsWrittenOut() {
         assertEquals("<GS>0106972831641483112411201726051910LT46241155C<GS>21P22411J6EP", SibionicsSetupCodes.readable(transmitterCode))
         assertEquals("", SibionicsSetupCodes.readable(null))
