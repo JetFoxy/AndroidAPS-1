@@ -51,7 +51,7 @@ internal enum class SibionicsLinkState {
             "Auth failed"                            -> SIGN_IN_FAILED
 
             "Handshake timeout", "Streaming timeout",
-            "connect-callback-timeout", "gatt-setup-timeout" -> LOST
+            "connect-callback-timeout", "Setup timeout" -> LOST
 
             else                                     -> null
         }

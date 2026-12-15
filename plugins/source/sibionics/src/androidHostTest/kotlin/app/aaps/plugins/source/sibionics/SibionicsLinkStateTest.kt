@@ -21,6 +21,7 @@ class SibionicsLinkStateTest {
         assertEquals(SibionicsLinkState.SIGN_IN_FAILED, SibionicsLinkState.fromStatus("Auth failed"))
         assertEquals(SibionicsLinkState.LOST, SibionicsLinkState.fromStatus("Handshake timeout"))
         assertEquals(SibionicsLinkState.LOST, SibionicsLinkState.fromStatus("Streaming timeout"))
+        assertEquals(SibionicsLinkState.LOST, SibionicsLinkState.fromStatus("Setup timeout"))
     }
 
     @Test

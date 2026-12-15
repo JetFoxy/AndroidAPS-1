@@ -99,6 +99,10 @@ raw value through after a range check. It does not copy the vendor app.
 
 - A streaming link that brings no packet for 180 s is replaced (close and reconnect), per the acceptance's link-replacement rule (D4); every packet re-arms the window, journal-gap pages included.
 
+## Setup link replacement (2026-12-15)
+
+- A connected link that never finishes setup is replaced after the setup timeout (15 s, any phase but STREAMING); GATT status codes are logged.
+
 ## Limitations
 
 - Adaptive V2 artifact quality flags are not yet derived from raw telemetry. Until live

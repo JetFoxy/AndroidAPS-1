@@ -134,8 +134,8 @@ class SibionicsProtocolTimeoutTest {
             transport.onEvent(SibionicsGattClient.Event.WriteResult(transport.generation, 0))
         }
 
-        fun disconnect() {
-            transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 0))
+        fun disconnect(status: Int = 0) {
+            transport.onEvent(SibionicsGattClient.Event.ConnectionState(transport.generation, 0, status))
         }
 
         fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -285,6 +285,74 @@ class SibionicsProtocolTimeoutTest {
         f.idle(SibionicsBleManager.STREAMING_TIMEOUT_MS + 1)
 
         assertFalse(f.listener.statuses.contains("Streaming timeout"))
+    }
+
+    /**
+     * Live evidence 2026-12-15, 17:34:01: the GATT link connected but service discovery and the
+     * notification setup never completed, and no protocol frame arrived. It recovered only
+     * because the phase was still STREAMING and the streaming watchdog fired. The setup timeout
+     * used to act only in Phase.IDLE, so the same stall in AUTHENTICATING (the phase a dropped
+     * link leaves behind) hung forever.
+     */
+    @Test
+    fun aConnectedLinkThatNeverFinishesSetupIsReplacedWhateverThePhase() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.disconnect()
+        val closesBefore = f.ops.closes
+        val connectsBefore = f.ops.connects
+
+        // The link comes back, but services and notifications never arrive and the phase is
+        // still AUTHENTICATING from the previous link.
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+        f.idle(SibionicsBleManager.SETUP_STAGE_TIMEOUT_MS + 1)
+
+        assertTrue(f.listener.statuses.contains("Setup timeout"))
+        assertEquals(closesBefore + 1, f.ops.closes)
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        assertEquals(connectsBefore + 1, f.ops.connects)
+    }
+
+    @Test
+    fun aConnectedLinkWithNoServiceSetupIsStillReplaced() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.transport.onEvent(SibionicsGattClient.Event.ConnectionState(f.transport.generation, 2))
+
+        f.idle(SibionicsBleManager.SETUP_STAGE_TIMEOUT_MS + 1)
+
+        assertTrue(f.listener.statuses.contains("Setup timeout"))
+        assertEquals(1, f.ops.closes)
+        f.idle(SibionicsBleManager.RECONNECT_DELAY_MS + 1)
+        assertEquals(2, f.ops.connects)
+    }
+
+    @Test
+    fun aStreamingSessionDoesNotHitTheSetupTimeout() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+        f.ready()
+        f.ack()
+        f.handshake(DATA_REQUESTED)
+        f.ack()
+        f.page(index = 5)
+
+        f.idle(SibionicsBleManager.SETUP_STAGE_TIMEOUT_MS + 1)
+
+        assertFalse(f.listener.statuses.contains("Setup timeout"))
+        assertEquals(0, f.ops.closes)
+    }
+
+    @Test
+    fun aGattStatusAndALinkDownAreLogged() {
+        val f = Fixture(SibionicsConstants.Variant.EU, SibionicsConstants.ProtocolMode.V120)
+
+        f.disconnect(status = 133)
+        assertTrue(f.listener.statuses.contains("GATT status 133"))
+        assertTrue(f.listener.statuses.contains("Link down"))
+
+        f.disconnect()
+        assertEquals(2, f.listener.statuses.count { it == "Link down" })
+        assertEquals(1, f.listener.statuses.count { it == "GATT status 133" })
     }
 
     @Test

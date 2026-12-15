@@ -62,6 +62,17 @@ class SibionicsGattClientTest {
     }
 
     @Test
+    fun theGattStatusOfAConnectionChangeReachesTheListener() {
+        val listener = RecordingListener()
+        val client = SibionicsGattClient("SIBI:test", FakeOps(), listener)
+        client.connect(0)
+
+        client.onEvent(SibionicsGattClient.Event.ConnectionState(client.generation, 0, status = 133))
+
+        assertTrue(listener.events.contains("disconnected:133"))
+    }
+
+    @Test
     fun staleGenerationPacketsAndCallbacksAreRejected() {
         val listener = RecordingListener()
         val client = SibionicsGattClient("SIBI:test", FakeOps(), listener)

@@ -209,7 +209,7 @@ internal class SibionicsBleManager(
         }
 
         override fun onServicesReady() {
-            handler.removeCallbacks(setupStageTimeoutRunnable)
+            // The setup watchdog stays armed: it covers the whole window until the first frame.
             // A sensor that signs in takes the reset only after the sign-in, see handleHandshake.
             if (pendingResetCommand && linkTakesReset()) {
                 writePendingReset()
@@ -240,6 +240,8 @@ internal class SibionicsBleManager(
         }
 
         override fun onDisconnected(status: Int) {
+            if (status != 0) listener.onStatus("GATT status $status")
+            listener.onStatus("Link down")
             dispatcher.invalidateSession()
             clearProtocolTimeouts()
             marshal { resetBatterySession() }
@@ -634,6 +636,8 @@ internal class SibionicsBleManager(
     private fun handlePacket(bytes: ByteArray) {
         if (stopped) return
         lastPacketAtMs = clock()
+        // The first frame proves the GATT setup works; the stage timeouts guard the rest.
+        handler.removeCallbacks(setupStageTimeoutRunnable)
         if (phase == Phase.STREAMING) scheduleStreamingTimeout()
         // Frame-level trace: the 2026-11-22 hardware log had no packet visibility, which turned
         // a diagnosable sensor behaviour into a guessing session.
@@ -1184,11 +1188,17 @@ internal class SibionicsBleManager(
         }
     }
 
+    /**
+     * The outer backstop of the setup window: it runs from the GATT connect until the first
+     * protocol frame, whatever phase the previous link left behind. Without it a connected link
+     * that never finishes service discovery or the notification setup hung forever outside
+     * STREAMING (live log 2026-12-15, 17:34:01: connected, no frames, recovered only because the
+     * phase was still STREAMING and the streaming watchdog fired).
+     */
     private val setupStageTimeoutRunnable = Runnable {
-        if (!stopped && transport.isConnected && phase == Phase.IDLE) {
-            listener.onStatus("gatt-setup-timeout")
-            reconnect(SETUP_STAGE_RETRY_DELAY_MS)
-        }
+        if (stopped || !transport.isConnected || phase == Phase.STREAMING) return@Runnable
+        listener.onStatus("Setup timeout")
+        reconnect(RECONNECT_DELAY_MS)
     }
 
     /** The sensor never acknowledged the auth: walk the variant key groups, then re-link. */
@@ -1271,7 +1281,6 @@ internal class SibionicsBleManager(
         const val JOURNAL_BACKFILL_PAGE_SETTLE_MS = 5_000L
         const val CONNECT_CALLBACK_TIMEOUT_MS = 20_000L
         const val SETUP_STAGE_TIMEOUT_MS = 15_000L
-        const val SETUP_STAGE_RETRY_DELAY_MS = 500L
         const val AUTH_TIMEOUT_MS = 5_000L
         const val CHINESE_PROBE_TIMEOUT_MS = 5_000L
         const val CHINESE_DATA_TIMEOUT_MS = 30_000L

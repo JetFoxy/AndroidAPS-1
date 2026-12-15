@@ -55,7 +55,7 @@ internal class SibionicsGattClient(
     }
 
     sealed class Event {
-        data class ConnectionState(val generation: Long, val state: Int) : Event()
+        data class ConnectionState(val generation: Long, val state: Int, val status: Int = 0) : Event()
         data class Services(val status: Int) : Event()
         data class NotificationsEnabled(val status: Int) : Event()
         data class Packet(val generation: Long, val bytes: ByteArray) : Event()
@@ -149,7 +149,7 @@ internal class SibionicsGattClient(
                 } else if (event.state == BluetoothProfile.STATE_DISCONNECTED) {
                     connected = false
                     servicesReady = false
-                    listener.onDisconnected(event.generation.toInt())
+                    listener.onDisconnected(event.status)
                 }
             }
 
@@ -274,7 +274,7 @@ internal class SibionicsGattClient(
 
         private val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-                onEvent(Event.ConnectionState(generation(), newState))
+                onEvent(Event.ConnectionState(generation(), newState, status))
             }
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
